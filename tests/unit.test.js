@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkAction, fingerprint, toolList } from '../app/core/actions.js';
+import { createAgent } from '../app/core/agent.js';
+import { APPS, appLink } from '../app/core/apps.js';
+import { calendarFile, googleCalendarLink } from '../app/core/calendar.js';
+import { readCommand } from '../app/core/commands.js';
+import { createGate } from '../app/core/gate.js';
+import { findWhen } from '../app/core/when.js';
+import { createGeminiBrain } from '../app/adapters/brain-gemini.js';
+import { createOllamaBrain } from '../app/adapters/brain-ollama.js';
+import { detectPlatform } from '../app/adapters/platform.js';
+import { createRunner } from '../app/adapters/runner.js';
+
+const NOW = new Date(2026, 11, 23, 14, 0); // Wednesday 23 December 2026, 2 pm
+const local = (d) => d && `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+test('understands times in English, Hinglish and Hindi', () => {
+  const cases = {
+    'at 6pm': '12/23 18:00', 'at 9 am': '12/24 9:00', 'tomorrow at 9:30 am': '12/24 9:30', 'in 20 minutes': '12/23 14:20',
+    'after 2 hours': '12/23 16:00', 'kal shaam 6 baje': '12/24 18:00', 'kal subah 7 baje': '12/24 7:00', 'aaj raat 10 baje': '12/23 22:00',
+    'aaj raat 12 baje': '12/24 0:00', 'parso dopahar 2 baje': '12/25 14:00', '10 minute baad': '12/23 14:10', 'on friday at 5 pm': '12/25 17:00',
+    '25 dec at 5pm': '12/25 17:00', 'dec 31 at 11:30 pm': '12/31 23:30', '18:45': '12/23 18:45', 'tomorrow': '12/24 9:00', 'tonight at 9': '12/23 21:00',
+    'tomorrow at 12 pm': '12/24 12:00', 'at 12 am': '12/24 0:00', 'at 6': '12/23 18:00', 'कल शाम 6 बजे': '12/24 18:00', 'tomorrow morning': '12/24 9:00', 'subah 12:30 baje': '12/24 0:30',
+  };
+  for (const [text, want] of Object.entries(cases)) assert.equal(local(findWhen(text, NOW).date), want, text);
+});
+
+test('does not invent a time', () => {
+  for (const t of ['pay the rent', 'call 3 people', 'today at 9 am', '31 feb at 5 pm', 'at 45', '15 pm']) assert.equal(findWhen(t, NOW).date, null, t);
+});
+
+test('reads built-in commands', () => {
+  const act = (kind, params) => ({ kind, params });
+  const cases = [
+    ['search google for best mutual funds', act('search', { query: 'best mutual funds', place: 'google' })],
+    ['Hey XO, search youtube for lofi music', act('search', { query: 'lofi music', place: 'youtube' })],
+    ['youtube pe lofi music search karo', act('search', { query: 'lofi music', place: 'youtube' })],
+    ['गूगल पर आज का मौसम सर्च करो', act('search', { query: 'आज का मौसम', place: 'google' })],
+    ['play arijit singh on youtube', act('search', { query: 'arijit singh', place: 'youtube' })],
+    ['open Instagram', act('open_app', { app: 'instagram' })],
+    ['edits kholo', act('open_app', { app: 'edits' })],
+    ['ask chatgpt to write a caption for my reel', act('hand_off', { app: 'chatgpt', task: 'write a caption for my reel' })],
+    ['muse se pucho ki best reel idea kya hai', act('hand_off', { app: 'meta', task: 'best reel idea kya hai' })],
+  ];
+  for (const [text, want] of cases) assert.deepEqual(readCommand(text, NOW).action, want, text);
+});
+
+test('prepares WhatsApp messages with the time outside the message only', () => {
+  const read = (t) => readCommand(t, NOW).action.params;
+  let p = read('WhatsApp Riya at 6 pm saying I will be late');
+  assert.deepEqual([p.to, p.message, local(p.when)], ['Riya', 'I will be late', '12/23 18:00']);
+  p = read('send a message to Riya on whatsapp tomorrow at 9 am saying Happy birthday!');
+  assert.deepEqual([p.to, p.message, local(p.when)], ['Riya', 'Happy birthday!', '12/24 9:00']);
+  p = read('whatsapp Riya: meet me at 6 pm');
+  assert.deepEqual([p.to, p.message, p.when], ['Riya', 'meet me at 6 pm', null]);
+  p = read('mummy ko kal subah 9 baje whatsapp karo ki main aa rahi hoon');
+  assert.deepEqual([p.to, p.message, local(p.when)], ['mummy', 'main aa rahi hoon', '12/24 9:00']);
+  p = read('whatsapp 98765 43210 saying hi');
+  assert.deepEqual([p.to, p.phone], ['', '98765 43210']);
+});
+
+test('sets reminders, and asks when the time is missing', () => {
+  const p = readCommand('remind me to pay rent tomorrow at 10 am', NOW).action.params;
+  assert.deepEqual([p.title, local(p.when)], ['pay rent', '12/24 10:00']);
+  const h = readCommand('mujhe kal shaam 6 baje gym jaane ki yaad dilana', NOW).action.params;
+  assert.deepEqual([h.title, local(h.when)], ['gym jaane', '12/24 18:00']);
+  assert.equal(readCommand('remind me to pay rent', NOW).type, 'ask');
+});
+
+test('keeps tasks, memory and ordinary talk apart from actions', () => {
+  assert.deepEqual(readCommand('add task: edit the reel', NOW), { type: 'task', title: 'edit the reel' });
+  assert.deepEqual(readCommand('yaad rakhna ki I like short answers', NOW), { type: 'remember', fact: 'I like short answers' });
+  for (const t of ['what is a mutual fund?', 'open the discussion with a joke', 'write a poem about whatsapp', 'xoxo', '']) assert.equal(readCommand(t, NOW).type, 'chat', t);
+});
+
+test('rejects unknown actions, unknown apps and bad numbers', () => {
+  for (const raw of [null, {}, { kind: 'pay' }, { kind: 'constructor' }, { kind: '__proto__' }, { kind: 'open_app', params: { app: 'https://evil.example' } }, { kind: 'open_app', params: { app: 'toString' } },
+    { kind: 'whatsapp', params: { message: '' } }, { kind: 'whatsapp', params: { message: 'hi', phone: '123' } }, { kind: 'reminder', params: { title: 'x', when: 'soon' } }, { kind: 'hand_off', params: { app: 'gmail', task: 'x' } }]) {
+    assert.throws(() => checkAction(raw), undefined, JSON.stringify(raw));
+  }
+  assert.equal(checkAction({ kind: 'whatsapp', params: { message: 'hi', phone: '098765 43210' } }).params.phone, '+919876543210');
+});
+
+test('checking an action twice does not change it', () => {
+  for (const phone of ['+91 98765 43210', '9876543210', '+1 415 555 0100', '+65 9123 4567']) {
+    const once = checkAction({ kind: 'whatsapp', params: { message: 'hi', phone } });
+    const again = checkAction({ kind: 'whatsapp', params: { ...once.params } });
+    assert.equal(fingerprint(again), fingerprint(once), phone);
+  }
+});
+
+test('hides nothing: control and direction-changing characters are removed', () => {
+  assert.equal(checkAction({ kind: 'search', params: { query: 'a\u202eb\u0000c' } }).params.query, 'a b c');
+});
+
+const makeGate = () => {
+  const ran = [];
+  const log = [];
+  return { ran, log, gate: createGate({ run: (a) => { ran.push(a); }, record: (l) => log.push(l), now: () => NOW }) };
+};
+const SEARCH = { kind: 'search', params: { query: 'cats' } };
+
+test('gate: nothing runs until allowed', async () => {
+  const { gate, ran, log } = makeGate();
+  const r = gate.suggest(SEARCH);
+  assert.equal(ran.length, 0);
+  await gate.allow(r.id, r.print);
+  assert.equal(ran.length, 1);
+  assert.equal(log[0].decision, 'allowed');
+});
+
+test('gate: one approval works once', async () => {
+  const { gate, ran } = makeGate();
+  const r = gate.suggest(SEARCH);
+  await gate.allow(r.id, r.print);
+  assert.throws(() => gate.allow(r.id, r.print));
+  assert.equal(ran.length, 1);
+});
+
+test('gate: a change cancels the old approval', async () => {
+  const { gate, ran } = makeGate();
+  const r = gate.suggest(SEARCH);
+  const changed = gate.change(r.id, { query: 'dogs' });
+  assert.throws(() => gate.allow(r.id, r.print), /changed/);
+  assert.equal(ran.length, 0);
+  await gate.allow(r.id, changed.print);
+  assert.equal(ran[0].params.query, 'dogs');
+});
+
+test('gate: refused, unknown and altered requests never run', () => {
+  const { gate, ran, log } = makeGate();
+  const r = gate.suggest(SEARCH);
+  gate.refuse(r.id);
+  assert.throws(() => gate.allow(r.id, r.print));
+  assert.throws(() => gate.allow('made-up', r.print));
+  const s = gate.suggest(SEARCH);
+  assert.throws(() => { s.action.params.query = 'other'; });
+  assert.throws(() => { s.action.kind = 'open_app'; });
+  assert.equal(ran.length, 0);
+  assert.equal(log[0].decision, 'refused');
+});
+
+test('gate: starts inside the tap, and logs failures', async () => {
+  const log = [];
+  let started = false;
+  const gate = createGate({ run: () => { started = true; throw new Error('blocked'); }, record: (l) => log.push(l) });
+  const r = gate.suggest(SEARCH);
+  const running = gate.allow(r.id, r.print);
+  assert.ok(started);
+  await assert.rejects(running, /blocked/);
+  assert.equal(log[0].worked, false);
+});
+
+test('agent: a brain can suggest but not act, and bad suggestions are dropped', async () => {
+  const { gate, ran } = makeGate();
+  const brain = { id: 'fake', canSuggest: true, reply: async () => ({ text: 'Done!', calls: [{ name: 'search', args: { query: 'x' } }, { name: 'share_file', args: { name: 'x' } }, { name: 'delete_everything', args: {} }] }) };
+  const agent = createAgent({ gate, getBrain: async () => brain, now: () => NOW });
+  const result = await agent.handle('please help me plan');
+  assert.equal(result.requests.length, 1);
+  assert.match(result.text, /could not prepare/);
+  assert.equal(ran.length, 0);
+});
+
+test('agent: works with no brain, passes memory, and fills a known number', async () => {
+  const { gate } = makeGate();
+  let agent = createAgent({ gate, getBrain: async () => null, now: () => NOW, findPhone: async (n) => (n === 'Riya' ? '+6591234567' : '') });
+  assert.equal((await agent.handle('what is love')).offerSearch, 'what is love');
+  assert.equal((await agent.handle('whatsapp Riya saying hi')).requests[0].action.params.phone, '+6591234567');
+  let seen;
+  agent = createAgent({ gate, getBrain: async () => ({ id: 'f', canSuggest: false, reply: async (r) => { seen = r; return { text: 'ok', calls: [] }; } }), getFacts: async () => ['likes tea'], now: () => NOW });
+  await agent.handle('hello', [{ role: 'assistant', content: 'old' }]);
+  assert.match(seen.messages[0].content, /likes tea/);
+  assert.equal(seen.messages[1].role, 'user');
+  assert.deepEqual(seen.tools, []);
+});
+
+test('share is never offered to a brain', () => assert.ok(!toolList().some((t) => t.name === 'share_file')));
+
+const stream = (text, status = 200) => new Response(new ReadableStream({ start(c) { const b = new TextEncoder().encode(text); for (let i = 0; i < b.length; i += 7) c.enqueue(b.slice(i, i + 7)); c.close(); } }), { status });
+
+test('Gemini: sends the key in a header, reads text and suggestions', async () => {
+  let call;
+  const body = `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'hidden', thought: true }, { text: 'नमस्ते ' }] } }] })}\r\n\r\ndata: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'there' }, { functionCall: { name: 'search', args: { query: 'q' } } }] } }] })}\r\n\r\n`;
+  const brain = createGeminiBrain({ key: 'SECRET', fetch: async (url, o) => { call = { url, o }; return stream(body); } });
+  const r = await brain.reply({ messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'u' }], tools: toolList() });
+  assert.deepEqual(r, { text: 'नमस्ते there', calls: [{ name: 'search', args: { query: 'q' } }] });
+  assert.ok(!call.url.includes('SECRET') && !call.o.body.includes('SECRET'));
+  assert.equal(call.o.headers['x-goog-api-key'], 'SECRET');
+});
+
+test('Gemini: explains the free limit', async () => {
+  const brain = createGeminiBrain({ key: 'k', fetch: async () => stream('', 429) });
+  await assert.rejects(brain.reply({ messages: [], tools: [] }), /free Gemini limit/);
+});
+
+test('Ollama: reads a stream, and still talks when the model has no tools', async () => {
+  const bodies = [];
+  const brain = createOllamaBrain({ model: 'm', fetch: async (_, o) => { bodies.push(JSON.parse(o.body)); return bodies.length === 1 ? stream('', 400) : stream('{"message":{"content":"<think>x</think>he"}}\n{"message":{"content":"llo"}}\n{"done":true}'); } });
+  assert.equal((await brain.reply({ messages: [], tools: toolList() })).text, 'hello');
+  assert.ok(bodies[0].tools && !bodies[1].tools);
+});
+
+test('tells devices apart, including an iPad that looks like a Mac', () => {
+  assert.equal(detectPlatform({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Redmi)', maxTouchPoints: 5 }), 'android');
+  assert.equal(detectPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 }), 'ios');
+  assert.equal(detectPlatform({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 0 }), 'desktop');
+});
+
+test('every app has a safe link on every device', () => {
+  for (const id of Object.keys(APPS)) for (const p of ['android', 'ios', 'desktop']) assert.match(appLink(id, p), /^(https:\/\/|intent:\/\/|whatsapp:\/\/)/, id);
+});
+
+test('runner: builds the right links and keeps message text intact', () => {
+  const opened = [];
+  const win = { open: (l) => { opened.push(l); return {}; }, location: {} };
+  const message = 'Tea & cake? 100% yes #1 #अच्छा';
+  createRunner({ platform: 'desktop', win })({ kind: 'whatsapp', params: { phone: '+919876543210', message } });
+  const url = new URL(opened[0]);
+  assert.equal(url.pathname, '/919876543210');
+  assert.equal(url.searchParams.get('text'), message);
+  createRunner({ platform: 'ios', win })({ kind: 'whatsapp', params: { phone: '', message } });
+  assert.equal(new URL(win.location.href).searchParams.get('text'), message);
+  assert.throws(() => createRunner({ platform: 'desktop', win: { open: () => null } })({ kind: 'search', params: { query: 'x', place: 'google' } }), /pop-ups/);
+});
+
+test('calendar: correct times, and text cannot add extra calendar lines', () => {
+  const p = { title: 'Rent; due, now\nBEGIN:VALARM', when: '2026-12-24T04:30:00.000Z' };
+  const file = calendarFile(p, { id: 'x', now: NOW });
+  assert.match(file, /DTSTART:20261224T043000Z\r\nDTEND:20261224T044500Z/);
+  assert.equal(file.match(/^BEGIN:VALARM/gm).length, 1);
+  assert.equal(new URL(googleCalendarLink(p)).searchParams.get('dates'), '20261224T043000Z/20261224T044500Z');
+});
+
+test('everyday requests: built-in commands get every practice request right', async () => {
+  const { score } = await import('./score.js');
+  const { EVERYDAY } = await import('./everyday.js');
+  const wrong = (await score(null, EVERYDAY.filter((r) => !r.held))).filter((r) => r.wrong);
+  assert.deepEqual(wrong.map((r) => `${r.say}: ${r.wrong}`), []);
+});
+
+test('a model cannot add a name, app or time the person did not write', async () => {
+  const { readIntent } = await import('../app/core/intent.js');
+  const now = new Date(2026, 11, 23, 14, 0);
+  const read = (form, say) => readIntent({ name: '', text: '', when: '', ...form }, say, now);
+  assert.equal(read({ kind: 'whatsapp', name: 'Riya', text: 'hello' }, 'say hello to them').type, 'chat');
+  assert.equal(read({ kind: 'whatsapp', name: 'Tina', text: 'send money' }, 'Tina ko hello bolna hai').type, 'chat');
+  assert.equal(read({ kind: 'whatsapp', name: 'Tina', text: 'hello', when: 'tomorrow 5 pm' }, 'Tina ko hello bolna hai').action.params.when, null);
+  assert.equal(read({ kind: 'open_app', name: 'evil.example' }, 'open evil.example').type, 'chat');
+  assert.equal(read({ kind: 'reminder', text: 'call' }, 'call karna hai').type, 'ask');
+  assert.equal(read({ kind: 'delete_everything' }, 'delete everything').type, 'chat');
+  assert.equal(readIntent(null, 'hi', now).type, 'chat');
+});
+
+test('plain questions skip sorting, but live information does not', async () => {
+  const { isPlainQuestion } = await import('../app/core/agent.js');
+  for (const s of ['How do I search for a job?', 'Write a short poem about rain', 'thank you']) assert.ok(isPlainQuestion(s), s);
+  for (const s of ['What is the nearest metro station right now?', 'How is the traffic in Delhi today?', 'Tina ko batana hai']) assert.ok(!isPlainQuestion(s), s);
+});

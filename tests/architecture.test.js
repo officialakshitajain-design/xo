@@ -1,0 +1,100 @@
+// Reads XO's own source code and fails if it stops following the agreed design.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+
+const ROOT = path.resolve(import.meta.dirname, '../app');
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(path.join(dir, f.name)) : [path.join(dir, f.name)]));
+const all = walk(ROOT).map((f) => path.relative(ROOT, f).split(path.sep).join('/'));
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const own = all.filter((f) => f.endsWith('.js') && !f.startsWith('vendor/'));
+
+// Source without comments, so a comment can neither trip nor hide a rule.
+const code = (f) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\/])\/\/[^\n]*/gm, '$1');
+const imports = (f) => [...code(f).matchAll(/(?:from\s*|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)].map((m) => {
+  assert.ok(m[1].startsWith('.'), `${f} imports ${m[1]}, which is not one of XO's own files`);
+  return path.posix.join(path.posix.dirname(f), m[1]);
+});
+const usedBy = (target) => own.filter((f) => imports(f).includes(target));
+const filesWith = (re) => own.filter((f) => re.test(code(f)));
+
+test('the parts exist', () => {
+  for (const f of ['core/gate.js', 'core/actions.js', 'core/agent.js', 'adapters/runner.js', 'ui/main.js', 'ui/card.js']) assert.ok(own.includes(f), f);
+});
+
+test('PERMISSION: only the start-up file touches the runner, and hands it straight to the gate', () => {
+  assert.deepEqual(usedBy('adapters/runner.js'), ['ui/main.js']);
+  const uses = code('ui/main.js').match(/createRunner/g).length;
+  assert.equal(uses, 2, 'createRunner may appear only in its import and in createGate');
+  assert.match(code('ui/main.js'), /createGate\(\{\s*run: createRunner\(\{ platform \}\),/);
+});
+
+test('PERMISSION: only the runner can open apps, copy, share or download', () => {
+  assert.deepEqual(filesWith(/\.open\(\s*link|window\.open|\.share\(|\.canShare|clipboard|location\.(href\s*=|assign|replace)|\.download\s*=|\.click\(\)/), ['adapters/runner.js']);
+});
+
+test('PERMISSION: only the card can allow, and only from a tap', () => {
+  assert.deepEqual(filesWith(/\.allow\(/), ['ui/card.js']);
+  assert.match(code('ui/card.js'), /allow\.addEventListener\('click', \(\) => \{[\s\S]*?gate\.allow\(current\.id, current\.print\)/);
+  assert.equal(code('ui/card.js').match(/gate\.allow/g).length, 1);
+});
+
+test('PERMISSION: brains and the agent cannot reach the runner or the screen', () => {
+  for (const f of own.filter((x) => x.startsWith('adapters/brain-') || x === 'core/agent.js')) {
+    assert.ok(!imports(f).some((i) => /runner|gate|ui\//.test(i)), f);
+    assert.ok(!/\bdocument\b|\bwindow\b|\.allow\b/.test(code(f)), f);
+  }
+});
+
+test('LAYERS: core knows nothing about devices, screens or the internet', () => {
+  for (const f of own.filter((x) => x.startsWith('core/'))) {
+    for (const i of imports(f)) assert.ok(i.startsWith('core/'), `${f} imports ${i}`);
+    assert.ok(!/\bfetch\(|\bwindow\b|\bdocument\b|\bnavigator\b|indexedDB|localStorage/.test(code(f)), f);
+  }
+});
+
+test('LAYERS: adapters do not depend on screens', () => {
+  for (const f of own.filter((x) => x.startsWith('adapters/'))) for (const i of imports(f)) assert.ok(!i.startsWith('ui/'), `${f} imports ${i}`);
+});
+
+test('LAYERS: no circular imports', () => {
+  const visit = (f, trail) => {
+    assert.ok(!trail.includes(f), [...trail, f].join(' -> '));
+    for (const i of imports(f)) if (own.includes(i)) visit(i, [...trail, f]);
+  };
+  own.forEach((f) => visit(f, []));
+});
+
+test('PRIVACY: only the brains go online, and only to listed places', () => {
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'sw.js']);
+  const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co'].sort());
+});
+
+test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
+  assert.deepEqual(filesWith(/geminiKey/), ['ui/main.js']);
+  assert.match(code('adapters/store.js'), /const SAVED = \['messages', 'tasks', 'log', 'memory'\]/);
+});
+
+test('PRIVACY: phone numbers are not part of what brains are told', () => {
+  assert.match(code('ui/main.js'), /getFacts: async \(\) => \(await memory\('fact'\)\)/);
+});
+
+test('SAFETY: text can never become page code', () => {
+  assert.deepEqual(filesWith(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/), []);
+  const policy = read('index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.ok(!/unsafe-inline|'unsafe-eval'/.test(policy));
+  assert.ok(policy.startsWith("default-src 'none'"));
+});
+
+test('FREE: there is no server part and nothing to pay for', () => {
+  for (const f of all) assert.match(f, /\.(html|css|js|svg|png|webmanifest|wasm|txt)$/, f);
+  assert.deepEqual(filesWith(/require\(|from ['"]node:|process\.env/), []);
+});
+
+test('OFFLINE: every file the app needs is saved on the device', () => {
+  const saved = [...read('sw.js').match(/const FILES = \[([\s\S]*?)\];/)[1].matchAll(/'\.\/([^']*)'/g)].map((m) => m[1]);
+  for (const f of own.filter((x) => x !== 'sw.js')) assert.ok(saved.includes(f), `${f} is missing from sw.js`);
+  for (const f of saved.filter(Boolean)) assert.ok(all.includes(f), `${f} is listed in sw.js but does not exist`);
+});

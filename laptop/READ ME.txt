@@ -1,0 +1,10 @@
+XO on your laptop
+
+1. Right-click the downloaded zip and choose Extract All.
+2. Open the extracted folder and double-click "Start XO".
+3. XO opens in your browser. Keep the small black window open while you use it.
+
+If Windows shows "Windows protected your PC", it is because this file is new and unsigned.
+Choose More info, then Run anyway, only if you got this folder from your own XO project.
+
+Everything you type stays in that browser on this laptop.

@@ -1,0 +1,16 @@
+{
+  "name": "xo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit.test.js tests/architecture.test.js",
+    "test:e2e": "node --test tests/e2e.test.js",
+    "test:model": "node tests/model.check.js"
+  },
+  "devDependencies": {
+    "@wllama/wllama": "4.1.0",
+    "@wllama/wllama-compat": "4.1.0",
+    "mediabunny": "1.66.8",
+    "playwright-core": "1.66.1"
+  }
+}

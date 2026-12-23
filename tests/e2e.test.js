@@ -1,0 +1,235 @@
+// Runs the real app in a real browser, at the size of each device.
+// Opening other apps is recorded instead of done, so tests never leave XO.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright-core';
+import { serve } from './serve.js';
+
+const SHOTS = process.env.SHOTS;
+const DEVICES = {
+  phone: { viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Linux; Android 15; Redmi) AppleWebKit/537.36 Chrome/143 Mobile Safari/537.36' },
+  tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15' },
+  laptop: { viewport: { width: 1440, height: 900 } },
+};
+let browser;
+let server;
+before(async () => {
+  server = await serve();
+  browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+async function start(device = 'phone', options = {}) {
+  const context = await browser.newContext({ ...DEVICES[device], timezoneId: 'Asia/Kolkata', acceptDownloads: true, ...options });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await context.addInitScript(() => { window.opened = []; window.open = (link) => { window.opened.push(link); return {}; }; });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(`${server.url}/xo/`);
+  await page.waitForSelector('html[data-ready=yes]');
+  const say = async (text) => { await page.getByLabel('Message to XO').fill(text); await page.getByRole('button', { name: 'Send', exact: true }).click(); };
+  const go = (name) => page.locator('#nav').getByRole('button', { name }).click();
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
+  return { context, page, errors, say, go, shot, opened: () => page.evaluate(() => window.opened) };
+}
+
+for (const device of Object.keys(DEVICES)) {
+  test(`${device}: asks first, then acts only after Allow`, async () => {
+    const { page, say, opened, errors, context, shot } = await start(device);
+    await shot(`${device}-welcome`);
+    await say('youtube pe lofi music search karo');
+    const card = page.locator('.permission').last();
+    await card.waitFor();
+    assert.deepEqual(await opened(), []);
+    await card.getByRole('button', { name: 'Allow', exact: true }).click();
+    assert.deepEqual(await opened(), ['https://www.youtube.com/results?search_query=lofi%20music']);
+    await say('open gmail');
+    await page.locator('.permission').last().getByRole('button', { name: "Don't allow" }).click();
+    assert.equal((await opened()).length, 1);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(overflow <= 0, `page is ${overflow}px too wide`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('WhatsApp: shows the full text, sends what was edited, and remembers the number', async () => {
+  const { page, say, go, opened, context, shot } = await start('phone');
+  await say('WhatsApp Riya at 6 pm saying I will be late');
+  const card = page.locator('.permission').last();
+  await card.waitFor();
+  assert.equal(await card.getByLabel('Message').inputValue(), 'I will be late');
+  assert.match(await card.getByLabel('Send later at').inputValue(), /T18:00$/);
+  await shot('phone-permission');
+  await card.getByLabel('Phone number').fill('123');
+  assert.ok(await card.getByRole('button', { name: 'Allow', exact: true }).isDisabled());
+  await card.getByLabel('Phone number').fill('98765 43210');
+  await card.getByLabel('Message').fill('I will be 10 minutes late');
+  await card.getByRole('button', { name: 'Allow', exact: true }).click();
+  assert.deepEqual(await opened(), ['https://wa.me/919876543210?text=I%20will%20be%2010%20minutes%20late']);
+  await say('whatsapp riya saying hi');
+  await page.locator('.permission').nth(1).waitFor();
+  assert.equal(await page.locator('.permission').nth(1).getByLabel('Phone number').inputValue(), '+919876543210');
+  await go('Memory');
+  await page.getByText('Riya: +919876543210').waitFor();
+  await page.getByText('Allowed', { exact: true }).waitFor();
+  await shot('phone-memory');
+  await context.close();
+});
+
+test('tasks: add, hand to ChatGPT, finish, and survive a restart', async () => {
+  const { page, say, go, opened, context, shot } = await start('tablet');
+  await say('add task Edit the Diwali reel');
+  await page.getByText('Added to your tasks').waitFor();
+  await say('add task Compare two term insurance plans');
+  await page.getByText('Added to your tasks: Compare two term insurance plans').waitFor();
+  await go('Tasks');
+  await page.getByLabel('Give this task to').first().selectOption('chatgpt');
+  assert.deepEqual(await opened(), []);
+  await shot('tablet-tasks');
+  await page.getByRole('button', { name: 'Allow', exact: true }).click();
+  assert.deepEqual(await opened(), ['https://chatgpt.com/']);
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'Compare two term insurance plans');
+  await page.getByRole('checkbox', { name: 'Edit the Diwali reel' }).check();
+  await page.getByRole('heading', { name: 'Done' }).waitFor();
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  await go('Tasks');
+  assert.ok(await page.getByRole('checkbox', { name: 'Edit the Diwali reel' }).isChecked());
+  await context.close();
+});
+
+test('reminder: a calendar file has the right time in India', async () => {
+  const { page, say, context } = await start('tablet');
+  await say('remind me to pay rent on 5 jan at 10 am');
+  const card = page.locator('.permission').last();
+  await card.getByLabel('Add it with').selectOption('file');
+  const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Allow', exact: true }).click()]);
+  assert.match(fs.readFileSync(await download.path(), 'utf8'), /DTSTART:\d{4}0105T043000Z/);
+  await context.close();
+});
+
+test('opens and works with no internet', async () => {
+  const { page, say, context } = await start('phone');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  assert.ok(await page.evaluate(() => crossOriginIsolated), 'the model can use several processor cores');
+  await context.setOffline(true);
+  server.close();
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  await say('add task works offline');
+  await page.getByText('Added to your tasks: works offline').waitFor();
+  await context.close();
+  server = await serve();
+});
+
+test('Gemini (stand-in): suggestion waits for permission, and the key stays out of a backup', async () => {
+  const { page, say, go, opened, context } = await start('laptop', { serviceWorkers: 'block' });
+  let sent;
+  await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
+    sent = route.request();
+    if (sent.method() === 'OPTIONS') { await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }); return; }
+    const withTools = sent.postDataJSON().tools;
+    const parts = withTools ? [{ text: 'I can set that up. <img src=x onerror=alert(1)>' }, { functionCall: { name: 'search', args: { query: 'SIP calculator' } } }] : [{ text: 'ready' }];
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify({ candidates: [{ content: { parts } }] })}\n\n` });
+  });
+  await go('Settings');
+  await page.getByRole('radio', { name: /Gemini/ }).check();
+  await page.getByLabel('Gemini key').fill('test-key-123');
+  await page.getByRole('button', { name: 'Save and check' }).click();
+  await page.getByText('Gemini is ready.').waitFor();
+  await go('Chat');
+  await say('remember that I am new to investing');
+  await page.getByText('I will remember').waitFor();
+  await say('I want to start a SIP, help me');
+  await page.locator('.permission').waitFor();
+  assert.deepEqual(await opened(), []);
+  assert.equal(await page.locator('.feed img').count(), 0);
+  assert.match(sent.postData(), /new to investing/);
+  await go('Settings');
+  await page.getByRole('button', { name: 'Save a backup' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Allow', exact: true }).click()]);
+  const backup = fs.readFileSync(await download.path(), 'utf8');
+  assert.ok(!backup.includes('test-key-123') && backup.includes('new to investing'));
+
+  const other = await start('tablet');
+  await other.go('Settings');
+  await other.page.getByLabel('Restore a backup').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+  await other.page.getByText(/Restored \d+ items/).waitFor();
+  await other.go('Memory');
+  await other.page.getByText('I am new to investing').waitFor();
+  await other.context.close();
+  await context.close();
+});
+
+test('video: trims, makes vertical, adds a caption and keeps the sound', async () => {
+  const { page, go, context, shot } = await start('tablet', { userAgent: undefined });
+  const clip = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'xo-')), 'xo-clip.webm');
+  // Makes a 4 second clip with a tone, inside the browser.
+  const bytes = await page.evaluate(async () => {
+    const lib = await import('./vendor/mediabunny.js');
+    const canvas = new OffscreenCanvas(1280, 720);
+    const ctx = canvas.getContext('2d');
+    const output = new lib.Output({ format: new lib.WebMOutputFormat(), target: new lib.BufferTarget() });
+    const video = new lib.CanvasSource(canvas, { codec: 'vp8', bitrate: 2e6 });
+    const audio = new lib.AudioBufferSource({ codec: 'opus', bitrate: 96000 });
+    output.addVideoTrack(video);
+    output.addAudioTrack(audio);
+    await output.start();
+    for (let i = 0; i < 96; i += 1) {
+      ctx.fillStyle = `hsl(${200 + i} 45% 45%)`; ctx.fillRect(0, 0, 1280, 720);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(640, 330, 90 + i, 0, 7); ctx.fill();
+      await video.add(i / 24, 1 / 24);
+    }
+    const sound = new AudioBuffer({ length: 48000 * 4, sampleRate: 48000 });
+    sound.getChannelData(0).forEach((_, i, a) => { a[i] = Math.sin(i / 17) * 0.2; });
+    await audio.add(sound);
+    await output.finalize();
+    return Array.from(new Uint8Array(output.target.buffer));
+  });
+  fs.writeFileSync(clip, Buffer.from(bytes));
+  await go('Video');
+  await page.getByLabel('Choose a video').setInputFiles(clip);
+  await page.getByLabel('Start (seconds)').fill('1');
+  await page.getByLabel('End (seconds)').fill('3');
+  await page.getByLabel('Caption').fill('My first reel, made with XO');
+  await page.getByRole('button', { name: 'Make video' }).click();
+  await page.getByText(/2\.0 seconds, 720 × 1280/).waitFor({ timeout: 60000 }).catch(async (e) => { throw new Error(`${e.message}\nThe page showed: ${await page.locator('main').innerText()} bar ${await page.locator('progress').evaluateAll((b) => b.map((x) => x.value))}`); });
+  await page.locator('.page video').nth(1).evaluate(async (v) => {
+    // Before the video's details load, a jump in time gives no event to wait for.
+    if (v.readyState < 1) await new Promise((r) => { v.onloadedmetadata = r; });
+    await new Promise((r) => { v.onseeked = r; v.currentTime = 1; });
+  });
+  await shot('tablet-video');
+  await page.getByRole('button', { name: 'Share to Edits or save' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Allow', exact: true }).click()]);
+  const made = [...fs.readFileSync(await download.path())];
+  const facts = await page.evaluate(async (data) => {
+    const lib = await import('./vendor/mediabunny.js');
+    const input = new lib.Input({ source: new lib.BlobSource(new Blob([new Uint8Array(data)])), formats: lib.ALL_FORMATS });
+    return { seconds: await input.computeDuration(), video: (await input.getPrimaryVideoTrack()).codec, audio: (await input.getPrimaryAudioTrack())?.codec, type: (await input.getFormat()).name };
+  }, made);
+  console.log('made video:', JSON.stringify(facts));
+  assert.ok(Math.abs(facts.seconds - 2) < 0.15);
+  assert.ok(facts.audio);
+  await context.close();
+});
+
+test('a bad file and an unknown request are handled in plain words', async () => {
+  const { page, say, go, context } = await start('phone');
+  await say('what is a mutual fund?');
+  await page.getByRole('button', { name: 'Google it' }).click();
+  assert.match(await page.locator('.permission').last().getByLabel('Search for').inputValue(), /mutual fund/);
+  await go('Video');
+  await page.getByLabel('Choose a video').setInputFiles({ name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
+  await page.getByRole('button', { name: 'Make video' }).click();
+  await page.locator('.problem').waitFor();
+  await context.close();
+});

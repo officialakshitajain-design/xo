@@ -1,0 +1,74 @@
+// Runs XO in WebKit, the engine Safari uses on the iPad. Linux only.
+// Needs: apt install webkit2gtk-driver xvfb. Usage: xvfb-run -a node tests/webkit.check.js [model.gguf] [clip]
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { serve } from './serve.js';
+
+const [model, clip] = process.argv.slice(2);
+const server = await serve({ ...(model && { '/model.gguf': path.resolve(model) }), ...(clip && { '/clip': path.resolve(clip) }) });
+const port = 4600 + (process.pid % 300);
+const driver = spawn('WebKitWebDriver', [`--port=${port}`], { stdio: 'ignore' });
+await new Promise((r) => { setTimeout(r, 800); });
+const call = async (method, url, body) => {
+  const r = await (await fetch(`http://127.0.0.1:${port}${url}`, { method, body: body && JSON.stringify(body) })).json();
+  if (r.value?.error) throw new Error(`${r.value.error}: ${r.value.message}`);
+  return r.value;
+};
+let failed = false;
+let base;
+try {
+  const { sessionId } = await call('POST', '/session', { capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: '/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser', args: ['--automation'] } } } });
+  base = `/session/${sessionId}`;
+  await call('POST', `${base}/timeouts`, { script: 80000 });
+  await call('POST', `${base}/window/rect`, { width: 820, height: 1180 });
+  const run = async (body, ...args) => {
+    const out = await call('POST', `${base}/execute/async`, { script: `const done = arguments[arguments.length - 1]; const args = [...arguments].slice(0, -1); (async () => { ${body} })().then((v) => done({ ok: v ?? null }), (e) => done({ error: e.name + ': ' + e.message }));`, args });
+    if (out.error) throw new Error(out.error);
+    return out.ok;
+  };
+  const step = async (name, fn) => { try { console.log(`ok      ${name}`, JSON.stringify(await fn()) ?? ''); } catch (e) { failed = true; console.log(`FAILED  ${name}: ${e.message.slice(0, 400)}`); } };
+  const ready = `for (let i = 0; i < 100 && document.documentElement.dataset.ready !== 'yes'; i++) await new Promise(r => setTimeout(r, 100)); if (document.documentElement.dataset.ready !== 'yes') throw new Error('app did not start');`;
+  const send = `const say = async (t) => { const a = document.querySelector('.composer textarea'); a.value = t; document.querySelector('.composer').requestSubmit(); await new Promise(r => setTimeout(r, 700)); };`;
+
+  await call('POST', `${base}/url`, { url: `${server.url}/xo/` });
+  await step('starts', () => run(`${ready} return navigator.userAgent;`));
+  await step('installs for offline use', () => run('await navigator.serviceWorker.ready; return true;'));
+  await call('POST', `${base}/refresh`, {});
+  await step('starts again, isolated', () => run(`${ready} return { crossOriginIsolated, webgpu: !!navigator.gpu, videoEncoder: 'VideoEncoder' in window, audioEncoder: 'AudioEncoder' in window };`));
+  await step('asks before acting, then acts', () => run(`${send} window.opened = []; window.open = (l) => { opened.push(l); return {}; };
+    await say('youtube pe lofi music search karo'); if (opened.length) throw new Error('acted early');
+    [...document.querySelectorAll('.permission button')].find(b => b.textContent === 'Allow').click();
+    if (opened.length !== 1) throw new Error('did not act'); return opened;`));
+  await step('keeps tasks after a restart', () => run(`${send} await say('add task iPad test'); return document.querySelector('.feed').lastElementChild.textContent;`));
+  await call('POST', `${base}/refresh`, {});
+  await step('tasks are still there, page fits', () => run(`${ready} document.querySelector('[data-id=tasks]').click(); await new Promise(r => setTimeout(r, 500));
+    if (!document.querySelector('main').textContent.includes('iPad test')) throw new Error('task lost');
+    if (document.documentElement.scrollWidth > innerWidth) throw new Error('too wide'); return innerWidth;`));
+  if (clip) await step('video', () => run(`const { editVideo } = await import('./adapters/video.js'); const b = await (await fetch(args[0])).blob();
+    const r = await editVideo(new File([b], 'c.webm'), { start: 1, end: 3, vertical: true, caption: 'Hi' }); return [r.file.name, r.file.size, r.lostSound];`, `${server.url}/clip`));
+  // Known: in WebKitGTK the model loads but does not answer, and can freeze the page.
+  if (model) await step('on-device brain', async () => {
+    // Polled, because WebDriver gives up on one long call.
+    await run(`const { createDeviceBrain, loadDeviceModel } = await import('./adapters/brain-device.js'); const t = performance.now(); const since = () => Math.round((performance.now() - t) / 1000);
+      window.brain = { stage: 'loading' };
+      loadDeviceModel({ url: args[0] }).then(async () => { brain.loaded = since(); brain.stage = 'answering';
+        const r = await createDeviceBrain({ url: args[0] }).reply({ messages: [{ role: 'user', content: 'Say hello in five words.' }], tools: [], onText: () => { brain.firstWord ??= since(); } });
+        brain.text = r.text; brain.total = since(); brain.stage = 'done'; }).catch((e) => { brain.stage = 'failed'; brain.error = e.message; });`, `${server.url}/model.gguf`);
+    let state;
+    for (let i = 0; i < Number(process.env.WAIT || 90); i += 1) {
+      await new Promise((r) => { setTimeout(r, 1000); });
+      state = await run('return brain;');
+      if (state.stage === 'done') return state;
+      if (state.stage === 'failed') break;
+    }
+    throw new Error(JSON.stringify(state));
+  });
+  const shot = await call('GET', `${base}/screenshot`);
+  fs.writeFileSync(process.env.SHOT || '/tmp/xo-webkit.png', Buffer.from(shot, 'base64'));
+} catch (e) { failed = true; console.log('FAILED ', e.message); } finally {
+  if (base) await call('DELETE', base).catch(() => {});
+  driver.kill();
+  server.close();
+}
+process.exit(failed ? 1 : 0);

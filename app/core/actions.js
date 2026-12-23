@@ -1,0 +1,134 @@
+// Every action XO knows. Anything not listed here cannot be suggested or run.
+// This file only checks and describes actions. It never performs them.
+
+import { APPS, AI_APPS, findApp } from './apps.js';
+
+const clean = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max);
+const need = (v, what) => { if (!v) throw new Error(`${what} is missing.`); return v; };
+
+function toDate(v, required) {
+  if (v === undefined || v === null || v === '') {
+    if (required) throw new Error('The time is missing.');
+    return null;
+  }
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) throw new Error('That time could not be understood.');
+  return d.toISOString();
+}
+
+export function phoneDigits(v) {
+  let digits = String(v ?? '').trim();
+  if (!digits) return '';
+  const international = /^(\+|00)/.test(digits);
+  digits = digits.replace(/\D/g, '').replace(/^00/, '');
+  if (!international && digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  if (!international && digits.length === 10) digits = `91${digits}`; // Indian mobile typed without +91
+  if (digits.length < 8 || digits.length > 15) throw new Error('That phone number does not look right.');
+  return `+${digits}`; // the plus keeps a foreign number from being read as Indian later
+}
+
+export const showTime = (iso) => new Date(iso).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+const SEARCH_PLACES = { google: 'Google', youtube: 'YouTube', maps: 'Google Maps' };
+
+export const ACTIONS = {
+  search: {
+    about: 'Search Google, YouTube or Google Maps and open the results.',
+    args: { query: 'what to search for', place: 'google, youtube or maps' },
+    required: ['query'],
+    check: (p) => ({ query: need(clean(p.query, 400), 'What to search for'), place: Object.hasOwn(SEARCH_PLACES, p.place) ? p.place : 'google' }),
+    title: (p) => `Search ${SEARCH_PLACES[p.place]}`,
+    fields: [{ key: 'query', label: 'Search for' }],
+  },
+  open_app: {
+    about: `Open one app or site. Allowed: ${Object.keys(APPS).join(', ')}.`,
+    args: { app: 'name of the app' },
+    required: ['app'],
+    check: (p) => ({ app: need(findApp(p.app ?? ''), 'An app XO knows') }),
+    title: (p) => `Open ${APPS[p.app].name}`,
+    fields: [],
+    note: (p) => (APPS[p.app].viaStore ? 'This opens its store page. Tap Open there.' : ''),
+  },
+  whatsapp: {
+    about: 'Prepare a WhatsApp message. The person presses send in WhatsApp.',
+    args: { to: 'who it is for', phone: 'phone number, only if the person gave one', message: 'full text of the message', when: 'ISO date and time, only if they want it sent later' },
+    required: ['message'],
+    check: (p) => ({ to: clean(p.to, 80), phone: phoneDigits(p.phone), message: need(clean(p.message, 3000), 'The message'), when: toDate(p.when, false) }),
+    title: (p) => `${p.when ? 'Schedule' : 'Prepare'} a WhatsApp message${p.to ? ` to ${p.to}` : ''}`,
+    fields: [
+      { key: 'message', label: 'Message', long: true },
+      { key: 'phone', label: 'Phone number (leave empty to pick the chat in WhatsApp)', type: 'tel' },
+      { key: 'when', label: 'Send later at (optional)', type: 'datetime-local' },
+    ],
+    note: (p, now) => {
+      if (!p.when) return 'WhatsApp opens with the message filled in. You press Send.';
+      const minutes = (new Date(p.when) - now) / 60000;
+      if (minutes < 10 || minutes > 14 * 1440) return 'WhatsApp can only schedule from 10 minutes to 14 days ahead. Change the time, or send it yourself then.';
+      return `WhatsApp opens with the message filled in. Hold the Send button and choose ${showTime(p.when)}.`;
+    },
+  },
+  reminder: {
+    about: 'Add a reminder to the calendar.',
+    args: { title: 'what to be reminded of', when: 'ISO date and time' },
+    required: ['title', 'when'],
+    check: (p) => ({ title: need(clean(p.title, 200), 'The reminder'), when: toDate(p.when, true), via: p.via === 'file' ? 'file' : 'google' }),
+    title: () => 'Add a reminder to your calendar',
+    fields: [
+      { key: 'title', label: 'Remind me to' },
+      { key: 'when', label: 'At', type: 'datetime-local' },
+      { key: 'via', label: 'Add it with', options: { google: 'Google Calendar', file: 'Calendar file (Apple Calendar and others)' } },
+    ],
+    note: (p) => (p.via === 'google' ? 'Google Calendar opens with the details filled in. You press Save.' : 'You get a calendar file with an alarm. Open it to add it.'),
+  },
+  hand_off: {
+    about: `Copy a task and open another AI app: ${AI_APPS.join(', ')}.`,
+    args: { app: 'which AI app', task: 'the full task to paste there' },
+    required: ['app', 'task'],
+    check: (p) => {
+      const app = findApp(p.app ?? '');
+      if (!AI_APPS.includes(app)) throw new Error('That AI app is not on the list.');
+      return { app, task: need(clean(p.task, 8000), 'The task') };
+    },
+    title: (p) => `Give this task to ${APPS[p.app].name}`,
+    fields: [{ key: 'task', label: 'Task', long: true }],
+    note: (p) => `The task is copied and ${APPS[p.app].name} opens. Paste it there. The answer stays in that app.`,
+  },
+  share_file: {
+    about: 'Share a finished video.',
+    internal: true, // only the video screen can suggest this, never a brain
+    args: { name: 'file name' },
+    required: ['name'],
+    check: (p) => ({ name: need(clean(p.name, 120), 'The file') }),
+    title: () => 'Share or save this video',
+    fields: [],
+    note: () => 'Your device asks where to send it. Pick Edits, or save it to your gallery.',
+  },
+};
+
+// Turns a suggestion into a checked, unchangeable action. Throws if it is not allowed.
+export function checkAction(raw) {
+  const kind = raw?.kind;
+  if (typeof kind !== 'string' || !Object.hasOwn(ACTIONS, kind)) throw new Error('XO does not know that action.');
+  return Object.freeze({ kind, params: Object.freeze(ACTIONS[kind].check(raw.params ?? {})) });
+}
+
+export function describeAction(action, now = new Date()) {
+  const spec = ACTIONS[action.kind];
+  return { title: spec.title(action.params), note: spec.note?.(action.params, now) || '', fields: spec.fields };
+}
+
+// The exact content a person approves. Any change gives a different value.
+export const fingerprint = (action) => JSON.stringify([action.kind, Object.entries(action.params).sort(([a], [b]) => (a < b ? -1 : 1))]);
+
+// What a brain is told it may suggest.
+export function toolList() {
+  return Object.entries(ACTIONS).filter(([, a]) => !a.internal).map(([name, a]) => ({
+    name,
+    description: `${a.about} This only suggests it; the person must allow it.`,
+    parameters: {
+      type: 'object',
+      properties: Object.fromEntries(Object.entries(a.args).map(([k, description]) => [k, { type: 'string', description }])),
+      required: a.required,
+    },
+  }));
+}
