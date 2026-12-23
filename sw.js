@@ -1,0 +1,47 @@
+// Keeps the app on the device, so it opens with no internet.
+// It only stores XO's own files. Requests to other sites pass through untouched.
+
+const VERSION = 'xo-2';
+const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
+  './ui/main.js', './ui/dom.js', './ui/card.js',
+  './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/when.js',
+  './adapters/brain-device.js', './adapters/brain-gemini.js', './adapters/brain-ollama.js', './adapters/lines.js',
+  './adapters/platform.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js',
+  './vendor/mediabunny.js', './vendor/wllama.js'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(VERSION)
+    .then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.keys()
+    .then((names) => Promise.all(names.filter((n) => n.startsWith('xo-') && n !== VERSION).map((n) => caches.delete(n))))
+    .then(() => self.clients.claim()));
+});
+
+// These two headers let the on-device model use more than one processor core.
+function isolated(response) {
+  const headers = new Headers(response.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+async function answer(request) {
+  const cache = await caches.open(VERSION);
+  const key = request.mode === 'navigate' ? './' : request;
+  const saved = await cache.match(key, { ignoreSearch: true });
+  if (saved) return isolated(saved);
+  const fresh = await fetch(request);
+  if (fresh.ok && fresh.status === 200) await cache.put(key, fresh.clone());
+  return isolated(fresh);
+}
+
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  event.respondWith(answer(event.request));
+});
