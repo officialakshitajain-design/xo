@@ -5,15 +5,15 @@
 
 import { checkAction, describeAction, fingerprint } from './actions.js';
 
-export function createGate({ run, record = () => {}, now = () => new Date(), newId = () => crypto.randomUUID() }) {
+export function createGate({ run, env = {}, record = () => {}, now = () => new Date(), newId = () => crypto.randomUUID() }) {
   const waiting = new Map();
 
-  const view = (id, entry) => ({ id, action: entry.action, print: fingerprint(entry.action), ...describeAction(entry.action, now()) });
-  const log = (decision, action, extra = {}) => record({ at: now().toISOString(), decision, kind: action.kind, title: describeAction(action, now()).title, params: action.params, ...extra });
+  const view = (id, entry) => ({ id, action: entry.action, print: fingerprint(entry.action), ...describeAction(entry.action, now(), env) });
+  const log = (decision, action, extra = {}) => record({ at: now().toISOString(), decision, kind: action.kind, title: describeAction(action, now(), env).title, params: action.params, ...extra });
 
   return {
     suggest(raw, attachment = null) {
-      const entry = { action: checkAction(raw), attachment };
+      const entry = { action: checkAction(raw, env), attachment };
       const id = newId();
       waiting.set(id, entry);
       return view(id, entry);
@@ -22,7 +22,7 @@ export function createGate({ run, record = () => {}, now = () => new Date(), new
     change(id, params) {
       const entry = waiting.get(id);
       if (!entry) throw new Error('This request is no longer waiting.');
-      entry.action = checkAction({ kind: entry.action.kind, params: { ...entry.action.params, ...params } });
+      entry.action = checkAction({ kind: entry.action.kind, params: { ...entry.action.params, ...params } }, env);
       return view(id, entry);
     },
 

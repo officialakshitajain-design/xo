@@ -31,6 +31,11 @@ export const showTime = (iso) => new Date(iso).toLocaleString('en-IN', { weekday
 
 const SEARCH_PLACES = { google: 'Google', youtube: 'YouTube', maps: 'Google Maps' };
 
+const remindWith = (env) => (env.phoneApp
+  ? { phone: 'Notification from XO', alarm: 'Alarm in the Clock app', google: 'Google Calendar' }
+  : { google: 'Google Calendar', file: 'Calendar file (Apple Calendar and others)' });
+
+// `env.phoneApp` is true inside XO's Android app, which can do more than a browser.
 export const ACTIONS = {
   search: {
     about: 'Search Google, YouTube or Google Maps and open the results.',
@@ -47,7 +52,16 @@ export const ACTIONS = {
     check: (p) => ({ app: need(findApp(p.app ?? ''), 'An app XO knows') }),
     title: (p) => `Open ${APPS[p.app].name}`,
     fields: [],
-    note: (p) => (APPS[p.app].viaStore ? 'This opens its store page. Tap Open there.' : ''),
+    note: (p, now, env) => (APPS[p.app].viaStore && !env.phoneApp ? 'This opens its store page. Tap Open there.' : ''),
+  },
+  call: {
+    about: 'Open the phone dialler with a number filled in. The person presses call.',
+    args: { to: 'who to call', phone: 'phone number, only if the person gave one' },
+    required: ['to'],
+    check: (p) => ({ to: clean(p.to, 80), phone: phoneDigits(p.phone) }),
+    title: (p) => `Call ${p.to || p.phone || 'someone'}`,
+    fields: [{ key: 'phone', label: 'Phone number', type: 'tel' }],
+    note: (p) => (p.phone ? 'Your phone app opens with the number filled in. You press Call.' : `XO has no number for ${p.to || 'this person'}. Type it here, or pick them in your phone app. XO remembers the number you type.`),
   },
   whatsapp: {
     about: 'Prepare a WhatsApp message. The person presses send in WhatsApp.',
@@ -60,9 +74,11 @@ export const ACTIONS = {
       { key: 'phone', label: 'Phone number (leave empty to pick the chat in WhatsApp)', type: 'tel' },
       { key: 'when', label: 'Send later at (optional)', type: 'datetime-local' },
     ],
-    note: (p, now) => {
+    note: (p, now, env) => {
       if (!p.when) return 'WhatsApp opens with the message filled in. You press Send.';
       const minutes = (new Date(p.when) - now) / 60000;
+      if (minutes <= 0) return 'That time has already passed. Change it, or clear it to send now.';
+      if (env.phoneApp) return `XO notifies you at ${showTime(p.when)}. Tap it, and WhatsApp opens with the message filled in. You press Send.`;
       if (minutes < 10 || minutes > 14 * 1440) return 'WhatsApp can only schedule from 10 minutes to 14 days ahead. Change the time, or send it yourself then.';
       return `WhatsApp opens with the message filled in. Hold the Send button and choose ${showTime(p.when)}.`;
     },
@@ -71,14 +87,22 @@ export const ACTIONS = {
     about: 'Add a reminder to the calendar.',
     args: { title: 'what to be reminded of', when: 'ISO date and time' },
     required: ['title', 'when'],
-    check: (p) => ({ title: need(clean(p.title, 200), 'The reminder'), when: toDate(p.when, true), via: p.via === 'file' ? 'file' : 'google' }),
-    title: () => 'Add a reminder to your calendar',
-    fields: [
+    check: (p, env) => {
+      const ways = Object.keys(remindWith(env));
+      return { title: need(clean(p.title, 200), 'The reminder'), when: toDate(p.when, true), via: ways.includes(p.via) ? p.via : ways[0] };
+    },
+    title: (p) => ({ phone: 'Set a reminder on this phone', alarm: 'Set an alarm in your Clock app' }[p.via] || 'Add a reminder to your calendar'),
+    fields: (env) => [
       { key: 'title', label: 'Remind me to' },
       { key: 'when', label: 'At', type: 'datetime-local' },
-      { key: 'via', label: 'Add it with', options: { google: 'Google Calendar', file: 'Calendar file (Apple Calendar and others)' } },
+      { key: 'via', label: 'Add it with', options: remindWith(env) },
     ],
-    note: (p) => (p.via === 'google' ? 'Google Calendar opens with the details filled in. You press Save.' : 'You get a calendar file with an alarm. Open it to add it.'),
+    note: (p, now) => {
+      if (new Date(p.when) <= now) return 'That time has already passed. Change it first.';
+      if (p.via === 'phone') return 'XO notifies you then, even if the app is closed.';
+      if (p.via === 'alarm') return new Date(p.when) - now < 864e5 ? 'It rings like your normal alarm.' : 'The Clock app can only take an alarm for the next 24 hours. Choose a notification instead.';
+      return (p.via === 'google' ? 'Google Calendar opens with the details filled in. You press Save.' : 'You get a calendar file with an alarm. Open it to add it.');
+    },
   },
   hand_off: {
     about: `Copy a task and open another AI app: ${AI_APPS.join(', ')}.`,
@@ -106,15 +130,15 @@ export const ACTIONS = {
 };
 
 // Turns a suggestion into a checked, unchangeable action. Throws if it is not allowed.
-export function checkAction(raw) {
+export function checkAction(raw, env = {}) {
   const kind = raw?.kind;
   if (typeof kind !== 'string' || !Object.hasOwn(ACTIONS, kind)) throw new Error('XO does not know that action.');
-  return Object.freeze({ kind, params: Object.freeze(ACTIONS[kind].check(raw.params ?? {})) });
+  return Object.freeze({ kind, params: Object.freeze(ACTIONS[kind].check(raw.params ?? {}, env)) });
 }
 
-export function describeAction(action, now = new Date()) {
+export function describeAction(action, now = new Date(), env = {}) {
   const spec = ACTIONS[action.kind];
-  return { title: spec.title(action.params), note: spec.note?.(action.params, now) || '', fields: spec.fields };
+  return { title: spec.title(action.params), note: spec.note?.(action.params, now, env) || '', fields: typeof spec.fields === 'function' ? spec.fields(env) : spec.fields };
 }
 
 // The exact content a person approves. Any change gives a different value.
