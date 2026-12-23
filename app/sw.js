@@ -1,12 +1,12 @@
 // Keeps the app on the device, so it opens with no internet.
 // It only stores XO's own files. Requests to other sites pass through untouched.
 
-const VERSION = 'xo-2';
+const VERSION = 'xo-3';
 const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './ui/main.js', './ui/dom.js', './ui/card.js',
   './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/when.js',
   './adapters/brain-device.js', './adapters/brain-gemini.js', './adapters/brain-ollama.js', './adapters/lines.js',
-  './adapters/platform.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js',
+  './adapters/phone.js', './adapters/platform.js', './adapters/runner-phone.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js',
   './vendor/mediabunny.js', './vendor/wllama.js'];
 
 self.addEventListener('install', (event) => {

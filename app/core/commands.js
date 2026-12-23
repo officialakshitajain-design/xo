@@ -52,6 +52,7 @@ const WHATSAPP = [
   /^text\s+(?!(?:me|us|the|a|an|to|message|editor)\b)(?<to>\S+)\s+(?<message>.+)$/isu,
 ];
 
+const ALARM = /^(?:set\s+(?:an?\s+)?(?:alarm|timer)|wake me up)\b/iu;
 const REMIND = [
   /^remind me\s+(?<body>.+)$/isu,
   /^(?:set|add|create)\s+(?:a\s+)?reminder\s+(?:to\s+|for\s+)?(?<body>.+)$/isu,
@@ -65,6 +66,10 @@ const REMIND = [
   /^(?:mujhe\s+)?yaad (?:dilana|dila dena)\s+(?:ki\s+)?(?<body>.+)$/isu,
 ];
 
+const CALL = [
+  /^(?:call|phone|ring|dial)\s+(?:up\s+)?(?!(?:it|me|this|that)\b)(?<to>.{2,60})$/isu,
+  /^(?<to>.{2,60}?)\s+(?:ko|को)\s+(?:call|phone|फोन|कॉल)\s*(?:karo|kar do|kardo|lagao|laga do|milao|mila do|करो|कर दो|लगाओ)$/isu,
+];
 const HAND_OFF = /^(?:ask|tell|get|have|let|give(?:\s+this)?\s+to|send\s+this\s+to)\s+(chat ?gpt|claude|gemini|google gemini|meta ai|muse|meta muse)\s*(?:to\s+|:\s*|about\s+|,\s*)?(.+)$/isu;
 const HAND_OFF_HI = /^(chat ?gpt|claude|gemini|meta ai|muse)\s+(?:se|ko)\s+(?:pucho|poocho|puchho|bolo|bol do|kaho|keh do)\s*(?:ki\s+)?(.+)$/isu;
 const TASK = /^(?:add(?:\s+a)?\s+(?:task|to-?do)|new task|task|to-?do)\s*[:\-]?\s*(?:to\s+)?(.+)$/isu;
@@ -111,7 +116,14 @@ export function readCommand(input, now = new Date()) {
     const title = strip(rest.replace(/^(?:to|that|about|for|ki|कि)\s+/iu, '').replace(/^to\s+/iu, '').replace(/\s+(?:to|ko|को)$/iu, ''));
     if (!title) break;
     if (!date) return { type: 'ask', text: `When should I remind you to ${title}? Say it with a time, like "remind me to ${title} tomorrow at 6 pm".` };
-    return action('reminder', { title, when: date });
+    return action('reminder', { title, when: date, ...(ALARM.test(short) && { via: 'alarm' }) });
+  }
+
+  for (const re of CALL) {
+    if (!(m = short.match(re))) continue;
+    const who = strip(m.groups.to);
+    const isNumber = /^\+?[\d\s()-]{8,}$/.test(who);
+    return action('call', { to: isNumber ? '' : who, phone: isNumber ? who : '' });
   }
 
   for (const re of OPEN) {

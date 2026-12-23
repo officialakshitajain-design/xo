@@ -1,11 +1,12 @@
 // Puts the parts together: storage, brains, the permission gate and the screens.
 import { createAgent } from '../core/agent.js';
-import { AI_APPS, APPS } from '../core/apps.js';
+import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { showTime } from '../core/actions.js';
 import { createGate } from '../core/gate.js';
 import { createDeviceBrain, DEVICE_MODELS, removeDeviceModel, testDeviceModel } from '../adapters/brain-device.js';
 import { createGeminiBrain, GEMINI_MODEL } from '../adapters/brain-gemini.js';
 import { createOllamaBrain, listOllamaModels } from '../adapters/brain-ollama.js';
+import { connectPhone } from '../adapters/phone.js';
 import { detectPlatform } from '../adapters/platform.js';
 import { createRunner } from '../adapters/runner.js';
 import { openStore } from '../adapters/store.js';
@@ -15,10 +16,13 @@ import { el, icon } from './dom.js';
 
 const store = await openStore();
 const platform = detectPlatform();
+const phone = connectPhone(); // only inside XO's Android app
+if (phone) addInstalledApps(phone.apps());
 const newRow = (row) => ({ id: crypto.randomUUID(), at: new Date().toISOString(), ...row });
 
 const gate = createGate({
-  run: createRunner({ platform }),
+  run: createRunner({ platform, phone }),
+  env: { phoneApp: Boolean(phone) },
   record: (entry) => { store.put('log', newRow(entry)).catch(() => notice('XO could not save the permission log.')); },
 });
 
@@ -60,7 +64,7 @@ const oops = (error) => notice(error?.message || 'Something went wrong. Please t
 
 async function learnContact(action) {
   const { to, phone } = action.params;
-  if (action.kind !== 'whatsapp' || !to || !phone) return;
+  if (!['whatsapp', 'call'].includes(action.kind) || !to || !phone) return;
   const known = (await memory('contact')).find((m) => m.text.toLowerCase() === to.toLowerCase());
   if (known?.phone === phone) return;
   await store.put('memory', { ...(known || newRow({ type: 'contact', text: to })), phone, changed: new Date().toISOString() });
@@ -94,6 +98,7 @@ const composer = el('form', { class: 'composer', onsubmit: (e) => { e.preventDef
 
 // Talk to XO, where the browser offers speech input. Only listens after a tap.
 function talkButton() {
+  if (phone) return el('button', { class: 'talk', type: 'button', 'aria-label': 'Talk', onclick: () => { try { phone.listen(); } catch (error) { oops(error); } } }, icon('mic'));
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   // Safari's speech input is unreliable once XO is on the iPad's Home Screen. The keyboard's microphone works there.
   if (!Speech || (platform === 'ios' && navigator.standalone)) return null;
@@ -184,6 +189,14 @@ async function chatScreen() {
 
 // ---------- tasks ----------
 
+// Reminders and timed messages waiting on this phone.
+function upcomingList() {
+  const waiting = phone?.upcoming() ?? [];
+  return waiting.length > 0 && [el('h2', {}, 'Coming up'), el('ul', { class: 'list' }, waiting.map((w) => el('li', {}, el('div', { class: 'row' },
+    el('span', { class: 'grow' }, w.type === 'whatsapp' ? `WhatsApp to ${w.title}` : w.title), el('time', {}, showTime(w.at)),
+    el('button', { type: 'button', class: 'quiet', 'aria-label': `Cancel ${w.title}`, onclick: () => { phone.cancel(w.id); show('tasks'); } }, 'Cancel')))))];
+}
+
 async function tasksScreen() {
   const tasks = (await store.all('tasks')).reverse();
   const title = el('input', { type: 'text', placeholder: 'What needs doing?', 'aria-label': 'New task' });
@@ -213,6 +226,7 @@ async function tasksScreen() {
   const done = tasks.filter((t) => t.done);
   return el('div', { class: 'page' }, el('h1', {}, 'Tasks'),
     el('form', { class: 'inline', onsubmit: (e) => add(e).catch(oops) }, title, el('button', { class: 'primary' }, 'Add')),
+    ...(upcomingList() || []),
     open.length ? el('ul', { class: 'list' }, open.map(row)) : el('p', { class: 'empty' }, 'Nothing open. Add a task here, or tell XO "add task …".'),
     done.length > 0 && el('h2', {}, 'Done'), done.length > 0 && el('ul', { class: 'list' }, done.map(row)));
 }
@@ -319,7 +333,7 @@ async function settingsScreen() {
         el('option', { value: 'large', selected: saved === 'large' }, `Stronger, ${DEVICE_MODELS.large.size}: laptop`));
       return [
       el('label', {}, el('span', {}, 'Size'), size),
-      platform === 'ios' && el('p', { class: 'problem' }, 'Not proven on iPad yet. It may be slow or freeze. If it does, close XO, open it again and choose built-in commands or Gemini.'),
+      (platform === 'ios' || phone) && el('p', { class: 'problem' }, 'Not proven on iPad or in the Android app yet. It may be slow or freeze. If it does, close XO, open it again and choose built-in commands or Gemini.'),
       el('p', { class: 'note' }, 'Download it on Wi-Fi. It works offline afterwards. It understands more ways of asking, but it is small and often gets facts wrong.'),
       el('button', { type: 'button', class: 'primary', onclick: async (e) => {
         const button = e.currentTarget;
@@ -386,6 +400,8 @@ async function settingsScreen() {
       el('input', { type: 'radio', name: 'brain', value: id, checked: id === choice, onchange: async () => { await store.set('brain', id); await openPanel(id); } }),
       el('span', {}, el('strong', {}, name), el('small', {}, about))))),
     extra, bar, status,
+    phone && el('h2', {}, 'Reminders on this phone'), phone && el('p', {}, 'Xiaomi phones stop apps in the background. So that reminders arrive on time, turn on Autostart for XO and set Battery saver to No restrictions.'),
+    phone && el('button', { type: 'button', onclick: () => phone.openAppSettings() }, 'Open XO\'s phone settings'),
     el('h2', {}, 'Your data'), el('p', {}, 'Everything is stored on this device. To move it to another device, save a backup here and restore it there. Your Gemini key is not included.'),
     el('button', { type: 'button', onclick: async () => {
       const file = new File([await store.backup()], `xo-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
@@ -426,6 +442,21 @@ nav.append(el('div', { class: 'brand', 'aria-hidden': 'true' }, 'X', el('i', {},
 await show('chat');
 document.documentElement.dataset.ready = 'yes';
 
-if ('serviceWorker' in navigator) {
+// The Android app can bring words in: spoken, or shared from another app.
+function fromPhone({ heard, shared, talk, problem }) {
+  if (problem) notice(problem);
+  if (talk) try { phone.listen(); } catch (error) { oops(error); }
+  if (!heard && !shared) return;
+  if (stopReply) return;
+  show('chat').then(() => {
+    ask.value = heard || shared;
+    grow();
+    if (heard) submit(); else ask.focus(); // acting still needs a tap on the permission card
+  });
+}
+if (phone) {
+  phone.on(fromPhone);
+  fromPhone(phone.ready());
+} else if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => notice('XO works, but could not be saved for offline use.'));
 }

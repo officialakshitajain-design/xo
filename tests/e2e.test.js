@@ -233,3 +233,43 @@ test('a bad file and an unknown request are handled in plain words', async () =>
   await page.locator('.problem').waitFor();
   await context.close();
 });
+
+test('Android app (stand-in phone): apps, reminders, voice and sharing go through the card', async () => {
+  const { page, go, context, shot } = await start('phone');
+  await page.addInitScript(() => {
+    const ok = (value = null) => JSON.stringify({ value });
+    window.calls = [];
+    let list = [];
+    window.XOPhone = {
+      act: (what, details) => { const d = JSON.parse(details); calls.push([what, d]); if (what === 'schedule') list.push({ id: String(list.length), ...d }); return ok(); },
+      apps: () => ok([{ name: 'Swiggy', package: 'in.swiggy.android' }]),
+      upcoming: () => ok(list),
+      cancel: (id) => { list = list.filter((x) => x.id !== id); return ok(); },
+      listen: () => { setTimeout(() => window.dispatchEvent(new CustomEvent('xophone', { detail: { heard: 'open Swiggy' } })), 50); return ok(); },
+      openAppSettings: () => ok(),
+      ready: () => ok({ shared: 'words from another app' }),
+    };
+  });
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  const ask = page.getByLabel('Message to XO');
+  assert.equal(await ask.inputValue(), 'words from another app');
+  await ask.fill('');
+  await page.getByRole('button', { name: 'Talk' }).click();
+  await page.getByRole('heading', { name: 'Open Swiggy' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => calls), []);
+  await page.getByRole('button', { name: 'Allow', exact: true }).click();
+  assert.equal(await page.evaluate(() => calls[0][1].package), 'in.swiggy.android');
+
+  await ask.fill('WhatsApp Riya tomorrow at 9 am saying good luck');
+  await ask.press('Enter');
+  await page.getByText(/XO notifies you at/).waitFor();
+  if (shot) await shot('android-card');
+  await page.getByRole('button', { name: 'Allow', exact: true }).click();
+  await go('Tasks');
+  await page.getByText('WhatsApp to Riya').waitFor();
+  if (shot) await shot('android-tasks');
+  await page.getByRole('button', { name: 'Cancel Riya' }).click();
+  await page.getByText('WhatsApp to Riya').waitFor({ state: 'detached' });
+  await context.close();
+});

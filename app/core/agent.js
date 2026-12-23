@@ -22,7 +22,7 @@ export const isPlainQuestion = (text) => ASKS.test(text.trim()) && !LIVE.test(te
 export function createAgent({ gate, getBrain, getFacts = async () => [], findPhone = async () => '', now = () => new Date() }) {
   // Fills in a number the person used before. The card still shows it for checking.
   const suggest = async (raw) => {
-    if (raw.kind === 'whatsapp' && raw.params?.to && !raw.params.phone) {
+    if (['whatsapp', 'call'].includes(raw.kind) && raw.params?.to && !raw.params.phone) {
       const phone = await findPhone(raw.params.to);
       if (phone) return gate.suggest({ ...raw, params: { ...raw.params, phone } });
     }

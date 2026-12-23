@@ -4,9 +4,20 @@ A free personal assistant that runs in the browser on each device. It asks befor
 
 - `app/` is the whole app. It needs no build step and no server beyond a plain file host with HTTPS.
 - `laptop/` starts it on Windows.
+- `android/` wraps the same `app/` in a small Android app. `android/build.sh` builds it.
 - `npm install`, then `npm test` (rules and architecture), `npm run test:e2e` (real browser, needs Chrome),
   `npm run test:model -- path/to/model.gguf` (the on-device model).
 - `node tests/webkit.check.js` runs it in WebKit, the engine behind Safari (Linux only, see the file).
+
+## The Android app
+
+It adds what a browser cannot do: open any installed app, notify at a set time with XO closed, set a Clock alarm, open the
+dialler, use the phone's speech input, and open from the phone's assistant button or another app's Share menu.
+`app/adapters/phone.js` is the only link to `Bridge.java`, and only the runner may use its `act`, so the permission card still
+comes first. It never reads messages or contacts, presses buttons in other apps, sends or calls by itself.
+A timed WhatsApp message becomes a notification: tapping it opens WhatsApp with the text ready, and the person presses Send.
+
+`tests/android.test.js` checks the code. The app has not yet run on an Android phone or emulator.
 
 ## How well it understands
 

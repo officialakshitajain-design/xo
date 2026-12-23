@@ -3,6 +3,7 @@
 
 import { appLink } from '../core/apps.js';
 import { calendarFile, googleCalendarLink } from '../core/calendar.js';
+import { phoneActions } from './runner-phone.js';
 
 const SEARCH_LINK = {
   google: (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`,
@@ -17,7 +18,11 @@ export function whatsappLink({ phone, message }, platform) {
   return `https://wa.me/${number}?text=${text}`;
 }
 
-export function createRunner({ platform, win = window }) {
+export function createRunner({ platform, phone = null, win = window }) {
+  if (phone) {
+    const run = phoneActions(phone, { searchLink: SEARCH_LINK, whatsappLink });
+    return (action, attachment) => run[action.kind](action.params, attachment);
+  }
   const open = (link) => {
     if (link.startsWith('https://')) {
       const opened = win.open(link, '_blank');
@@ -38,6 +43,7 @@ export function createRunner({ platform, win = window }) {
   const run = {
     search: ({ query, place }) => open(SEARCH_LINK[place](query)),
     open_app: ({ app }) => open(appLink(app, platform)),
+    call: ({ phone: number }) => { win.location.href = `tel:${number}`; },
     whatsapp: (p) => open(whatsappLink(p, platform)),
     reminder: (p) => {
       if (p.via === 'google') return open(googleCalendarLink(p));
