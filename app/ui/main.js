@@ -3,9 +3,11 @@ import { createAgent } from '../core/agent.js';
 import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { showTime } from '../core/actions.js';
 import { createGate } from '../core/gate.js';
+import { VERSION } from '../core/version.js';
 import { createDeviceBrain, DEVICE_MODELS, removeDeviceModel, testDeviceModel } from '../adapters/brain-device.js';
 import { createGeminiBrain, GEMINI_MODEL } from '../adapters/brain-gemini.js';
 import { createOllamaBrain, listOllamaModels } from '../adapters/brain-ollama.js';
+import { createLookup } from '../adapters/lookup.js';
 import { connectPhone } from '../adapters/phone.js';
 import { detectPlatform } from '../adapters/platform.js';
 import { createRunner } from '../adapters/runner.js';
@@ -31,7 +33,7 @@ async function getBrain() {
   const choice = await store.get('brain', 'commands');
   if (choice === 'gemini') {
     const key = await store.get('geminiKey', '');
-    if (!key) throw new Error('Add your free Gemini key in Settings first.');
+    if (!key) return null; // the chat then offers to add the key
     return createGeminiBrain({ key, model: await store.get('geminiModel', GEMINI_MODEL) });
   }
   if (choice === 'device') return createDeviceBrain({ size: await store.get('deviceModel', 'small') });
@@ -46,6 +48,8 @@ async function getBrain() {
 const memory = async (type) => (await store.all('memory')).filter((m) => m.type === type);
 const agent = createAgent({
   gate, getBrain, env,
+  getTasks: () => store.all('tasks'),
+  lookup: { ...createLookup(), allowed: () => store.get('lookups') },
   getFacts: async () => (await memory('fact')).map((m) => m.text),
   findPhone: async (name) => (await memory('contact')).find((m) => m.text.toLowerCase() === name.toLowerCase())?.phone || '',
 });
@@ -147,14 +151,20 @@ async function submit() {
   ask.value = '';
   grow();
   feed.querySelector('.welcome')?.remove();
+  const live = bubble('assistant thinking', 'Thinking…');
+  await reply(text, live, true);
+}
+
+async function reply(text, live, isNew) {
   const controller = new AbortController();
   busy(controller);
-  const live = bubble('assistant thinking', 'Thinking…');
   try {
     const history = (await store.all('messages')).slice(-12).map(({ role, content }) => ({ role, content }));
-    feed.append(bubble('user', text), live);
+    if (isNew) {
+      feed.append(bubble('user', text), live);
+      await remember('user', text);
+    }
     toEnd();
-    await remember('user', text);
     const result = await agent.handle(text, history, {
       signal: controller.signal,
       onText: (t) => { live.className = 'message assistant'; live.textContent = t; toEnd(); },
@@ -167,6 +177,46 @@ async function submit() {
     busy(null);
     toEnd();
   }
+}
+
+// Asks once whether XO may look things up. The answer can be changed in Settings.
+function lookupCard(question) {
+  const decide = async (yes) => {
+    await store.set('lookups', yes);
+    await store.put('log', newRow({ decision: yes ? 'allowed' : 'refused', title: 'Look things up on Wikipedia and Open-Meteo', worked: true }));
+    card.querySelector('.asks').textContent = yes ? 'You allowed look-ups' : 'You did not allow look-ups';
+    card.classList.add('finished');
+    card.querySelector('.buttons').remove();
+    await again(question);
+  };
+  const card = el('section', { class: 'permission', 'aria-label': 'Permission needed' },
+    el('p', { class: 'asks' }, 'XO needs your permission'), el('h3', {}, 'Look things up from now on?'),
+    el('p', { class: 'note' }, 'Facts come from Wikipedia and weather from Open-Meteo. Both are free. XO sends them only the topic or the city, never your chat. You can turn this off in Settings.'),
+    el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => decide(true).catch(oops) }, 'Allow look-ups'),
+      el('button', { type: 'button', onclick: () => decide(false).catch(oops) }, "Don't allow")));
+  return card;
+}
+
+// Lets the person add the free brain without leaving the chat, then answers the question.
+function brainOffer(question) {
+  const area = el('div', { class: 'offer' });
+  area.append(el('button', { type: 'button', class: 'primary', onclick: async () => {
+    area.className = 'permission';
+    area.replaceChildren(el('h3', {}, 'Add the free Gemini brain'), ...await geminiSetup(async () => {
+      area.replaceChildren(el('p', { class: 'asks' }, 'Gemini is ready'));
+      await again(question);
+    }));
+    toEnd();
+  } }, 'Add the free brain'));
+  return area;
+}
+
+// Asks the same question again, without showing it twice.
+async function again(question) {
+  if (stopReply) return;
+  const live = bubble('assistant thinking', 'Thinking…');
+  feed.append(live);
+  await reply(question, live, false);
 }
 
 async function showResult(result, live) {
@@ -184,6 +234,9 @@ async function showResult(result, live) {
     return;
   } else {
     live.textContent = result.text;
+    if (result.source) feed.append(el('p', { class: 'source' }, el('a', { href: result.link, target: '_blank', rel: 'noopener' }, result.source)));
+    if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
+    if (result.offerBrain) feed.append(brainOffer(result.offerBrain));
     if (result.offerSearch) {
       feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', onclick: (e) => {
         e.currentTarget.remove();
@@ -334,6 +387,34 @@ async function memoryScreen() {
 
 // ---------- settings ----------
 
+// The steps for a free Gemini key, used in Settings and in the chat.
+async function geminiSetup(onReady) {
+  const status = el('p', { class: 'note', role: 'status' });
+  const key = el('input', { type: 'password', autocomplete: 'off', value: await store.get('geminiKey', '') });
+  const model = el('input', { type: 'text', value: await store.get('geminiModel', GEMINI_MODEL) });
+  const save = el('button', { type: 'button', class: 'primary', onclick: async () => {
+    if (!key.value.trim()) { status.textContent = 'Paste your key first.'; return; }
+    save.disabled = true;
+    status.textContent = 'Checking the key…';
+    try {
+      const chosen = { key: key.value.trim(), model: model.value.trim() || GEMINI_MODEL };
+      await createGeminiBrain(chosen).reply({ messages: [{ role: 'user', content: 'Reply with the word ready.' }], tools: [] });
+      await store.set('geminiKey', chosen.key);
+      await store.set('geminiModel', chosen.model);
+      await store.set('brain', 'gemini');
+      status.textContent = 'Gemini is ready.';
+      await onReady?.();
+    } catch (error) { status.textContent = error.message; } finally { save.disabled = false; }
+  } }, 'Save and check');
+  return [
+    el('ol', {}, el('li', {}, 'Open ', el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), ' and sign in with your Google account.'),
+      el('li', {}, 'Tap Create API key, then copy it. Do not add billing, so it stays free.'), el('li', {}, 'Paste it here.')),
+    el('label', {}, el('span', {}, 'Gemini key (kept on this device)'), key),
+    el('details', {}, el('summary', {}, 'Model'), el('label', {}, el('span', {}, 'Model name'), model)),
+    save, status,
+    el('p', { class: 'note' }, 'What you ask goes to Google. On the free tier, Google may use it to improve its products.')];
+}
+
 async function settingsScreen() {
   const choice = await store.get('brain', 'commands');
   const status = el('p', { class: 'note', role: 'status' });
@@ -364,23 +445,7 @@ async function settingsScreen() {
       } }, 'Download and start'),
       el('button', { type: 'button', onclick: async () => { await removeDeviceModel(); status.textContent = 'The model was removed from this device.'; } }, 'Remove the model')];
     },
-    gemini: async () => {
-      const key = el('input', { type: 'password', autocomplete: 'off', value: await store.get('geminiKey', '') });
-      const model = el('input', { type: 'text', value: await store.get('geminiModel', GEMINI_MODEL) });
-      return [
-        el('p', { class: 'note' }, 'Get a free key at ', el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), '. Do not add billing if you want it to stay free. On the free tier, Google may use what you send to improve its products.'),
-        el('label', {}, el('span', {}, 'Gemini key (kept on this device)'), key),
-        el('label', {}, el('span', {}, 'Model'), model),
-        el('button', { type: 'button', class: 'primary', onclick: async () => {
-          await store.set('geminiKey', key.value.trim());
-          await store.set('geminiModel', model.value.trim() || GEMINI_MODEL);
-          status.textContent = 'Checking the key…';
-          try {
-            await (await getBrain()).reply({ messages: [{ role: 'user', content: 'Reply with the word ready.' }], tools: [] });
-            status.textContent = 'Gemini is ready.';
-          } catch (error) { status.textContent = error.message; }
-        } }, 'Save and check')];
-    },
+    gemini: () => geminiSetup(),
     ollama: async () => {
       const saved = await store.get('ollamaModel', '');
       const list = el('select', { onchange: () => store.set('ollamaModel', list.value) }, el('option', { value: saved }, saved || 'No model chosen'));
@@ -418,6 +483,8 @@ async function settingsScreen() {
     extra, bar, status,
     phone && el('h2', {}, 'Reminders on this phone'), phone && el('p', {}, 'Xiaomi phones stop apps in the background. So that reminders arrive on time, turn on Autostart for XO and set Battery saver to No restrictions.'),
     phone && el('button', { type: 'button', onclick: () => phone.openAppSettings() }, 'Open XO\'s phone settings'),
+    el('h2', {}, 'Look-ups'), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(await store.get('lookups')), onchange: (e) => store.set('lookups', e.target.checked).catch(oops) }),
+      el('span', {}, 'Look up facts on Wikipedia and weather on Open-Meteo')),
     el('h2', {}, 'Your data'), el('p', {}, 'Everything is stored on this device. To move it to another device, save a backup here and restore it there. Your Gemini key is not included.'),
     el('button', { type: 'button', onclick: async () => {
       const file = new File([await store.backup()], `xo-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
@@ -431,25 +498,28 @@ async function settingsScreen() {
       feed.replaceChildren();
       show('settings');
       notice('Chat history deleted.');
-    } }, 'Delete chat history'));
+    } }, 'Delete chat history'),
+    el('p', { class: 'note' }, `XO version ${VERSION}`));
 }
 
 // ---------- screens ----------
 
 const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], video: ['Video', videoScreen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
 let currentScreen = null;
+let currentScreenId = '';
 
 async function show(id) {
   try {
     const page = await SCREENS[id][1]();
     currentScreen?.leave?.();
     currentScreen = page;
+    currentScreenId = id;
     main.replaceChildren(page);
     for (const b of nav.querySelectorAll('button')) b.toggleAttribute('aria-current', b.dataset.id === id);
     if (id === 'chat') toEnd();
   } catch (error) { oops(error); }
 }
-nav.append(el('div', { class: 'brand', 'aria-hidden': 'true' }, 'X', el('i', {}, 'O')),
+nav.append(el('div', { class: 'brand', 'aria-hidden': 'true' }, 'X', el('i', {}, 'O'), el('small', {}, `v${VERSION}`)),
   ...Object.entries(SCREENS).map(([id, [name]]) => {
     const button = el('button', { type: 'button', onclick: () => show(id) }, icon(id), el('span', {}, name));
     button.dataset.id = id;
@@ -474,6 +544,14 @@ if (phone) {
   phone.on(fromPhone);
   fromPhone(phone.ready());
 } else if ('serviceWorker' in navigator) {
-  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => notice('XO has been updated. Close it and open it again to use the new version.'), { once: true });
-  navigator.serviceWorker.register('./sw.js').catch(() => notice('XO works, but could not be saved for offline use.'));
+  // Loads a new version by itself, but never while the person is in the middle of something.
+  let updated = false;
+  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !feed.querySelector('.permission:not(.finished)');
+  const refresh = () => { if (updated && idle()) location.reload(); };
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updated = true; refresh(); });
+  setInterval(refresh, 5000);
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((registration) => {
+    // An app left open for days still has to notice a new version.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) refresh(); else registration.update().catch(() => {}); });
+  }, () => notice('XO works, but could not be saved for offline use.'));
 }

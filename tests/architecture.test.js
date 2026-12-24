@@ -66,10 +66,10 @@ test('LAYERS: no circular imports', () => {
   own.forEach((f) => visit(f, []));
 });
 
-test('PRIVACY: only the brains go online, and only to listed places', () => {
-  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'sw.js']);
+test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/lookup.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
-  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co'].sort());
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com'].sort());
 });
 
 test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
@@ -97,4 +97,8 @@ test('OFFLINE: every file the app needs is saved on the device', () => {
   const saved = [...read('sw.js').match(/const FILES = \[([\s\S]*?)\];/)[1].matchAll(/'\.\/([^']*)'/g)].map((m) => m[1]);
   for (const f of own.filter((x) => x !== 'sw.js')) assert.ok(saved.includes(f), `${f} is missing from sw.js`);
   for (const f of saved.filter(Boolean)) assert.ok(all.includes(f), `${f} is listed in sw.js but does not exist`);
+});
+
+test('UPDATES: the version people see is the version that is installed', () => {
+  assert.equal(`xo-${read('core/version.js').match(/VERSION = '(\d+)'/)[1]}`, read('sw.js').match(/VERSION = '([^']+)'/)[1]);
 });

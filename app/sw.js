@@ -1,10 +1,10 @@
 // Keeps the app on the device, so it opens with no internet.
 // It only stores XO's own files. Requests to other sites pass through untouched.
 
-const VERSION = 'xo-4';
+const VERSION = 'xo-5';
 const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './ui/main.js', './ui/dom.js', './ui/card.js',
-  './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/smalltalk.js', './core/when.js',
+  './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/smalltalk.js', './core/when.js', './core/answers.js', './core/lookup.js', './core/version.js', './adapters/lookup.js',
   './adapters/brain-device.js', './adapters/brain-gemini.js', './adapters/brain-ollama.js', './adapters/lines.js',
   './adapters/phone.js', './adapters/platform.js', './adapters/runner-phone.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js',
   './vendor/mediabunny.js', './vendor/wllama.js'];
@@ -17,8 +17,14 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((names) => Promise.all(names.filter((n) => n.startsWith('xo-') && n !== VERSION).map((n) => caches.delete(n))))
-    .then(() => self.clients.claim()));
+    .then(async (names) => {
+      const old = names.filter((n) => n.startsWith('xo-') && n !== VERSION);
+      await Promise.all(old.map((n) => caches.delete(n)));
+      await self.clients.claim();
+      // Versions before 5 cannot reload themselves, so an open page would stay old.
+      if (!old.some((n) => ['xo-1', 'xo-2', 'xo-3', 'xo-4'].includes(n))) return;
+      for (const page of await self.clients.matchAll({ type: 'window' })) page.navigate?.(page.url).catch(() => {});
+    }));
 });
 
 // These two headers let the on-device model use more than one processor core.

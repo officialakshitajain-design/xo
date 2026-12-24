@@ -225,6 +225,7 @@ test('video: trims, makes vertical, adds a caption and keeps the sound', async (
 test('a bad file and an unknown request are handled in plain words', async () => {
   const { page, say, go, context } = await start('phone');
   await say('what is a mutual fund?');
+  await page.locator('.permission').getByRole('button', { name: "Don't allow" }).click();
   await page.getByRole('button', { name: 'Google it' }).click();
   assert.match(await page.locator('.permission').last().getByLabel('Search for').inputValue(), /mutual fund/);
   await go('Video');
@@ -301,6 +302,47 @@ test('iPad: greets, opens Notes after Allow, and late speech cannot refill the b
   await ask.press('Enter');
   await page.getByText('Hi! What should I do for you?').waitFor();
   await shot('ipad-hi-notes');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('answers by itself, looks things up only after a yes, and adds the free brain from the chat', async () => {
+  const { page, say, go, context, shot, errors } = await start('tablet', { serviceWorkers: 'block' });
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const online = [];
+  await page.route('https://en.wikipedia.org/**', (route) => {
+    online.push(new URL(route.request().url()).searchParams.get('gsrsearch'));
+    return route.fulfill({ json: { query: { pages: [{ index: 1, pageid: 7, title: 'Kalpana Chawla', extract: 'Kalpana Chawla was an American astronaut born in Karnal, India.' }] } }, headers: cors });
+  });
+  await page.route('https://generativelanguage.googleapis.com/**', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 200, headers: cors });
+    const text = route.request().postDataJSON().tools ? 'Here is a short poem.' : 'ready';
+    return route.fulfill({ contentType: 'text/event-stream', headers: cors, body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n` });
+  });
+  const last = page.locator('.message.assistant').last();
+  await say('Hi 👋');
+  await page.getByText('What should I do for you?').first().waitFor();
+  await say('18% of 2450');
+  await page.getByText('= 441').waitFor();
+  await say('who is Kalpana Chawla');
+  await page.getByRole('button', { name: 'Allow look-ups' }).waitFor();
+  assert.deepEqual(online, []);
+  await shot('tablet-lookup');
+  await page.getByRole('button', { name: 'Allow look-ups' }).click();
+  await page.getByText('born in Karnal').waitFor();
+  assert.deepEqual(online, ['Kalpana Chawla']);
+  assert.equal(await page.getByText('who is Kalpana Chawla', { exact: true }).count(), 1);
+  await say('write a poem about rain');
+  await page.getByRole('button', { name: 'Add the free brain' }).click();
+  await page.getByLabel('Gemini key').fill('test-key-123');
+  await shot('tablet-add-brain');
+  await page.getByRole('button', { name: 'Save and check' }).click();
+  await page.getByText('Here is a short poem.').waitFor();
+  assert.equal(await last.innerText(), 'Here is a short poem.');
+  await go('Settings');
+  assert.ok(await page.getByRole('radio', { name: /Gemini/ }).isChecked());
+  await page.getByLabel(/Look up facts/).uncheck();
+  await page.getByText(/XO version \d+/).waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });

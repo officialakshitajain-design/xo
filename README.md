@@ -28,4 +28,6 @@ needed for the next fair comparison.
 
 Known: in WebKitGTK the on-device model loads but does not answer. It is untested on a real iPad.
 
-When any file in `app/` changes, raise `VERSION` in `app/sw.js`, or devices keep the old copy.
+When any file in `app/` changes, raise `VERSION` in both `app/sw.js` and `app/core/version.js`, or devices keep the old copy. Open pages then reload by themselves once nothing is typed or waiting.
+
+XO goes online only for the brain you choose and, after you allow it, for facts (Wikipedia) and weather (Open-Meteo, free for non-commercial use).

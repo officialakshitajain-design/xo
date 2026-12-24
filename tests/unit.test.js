@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkAction, fingerprint, toolList } from '../app/core/actions.js';
 import { createAgent } from '../app/core/agent.js';
+import { quickAnswer } from '../app/core/answers.js';
 import { APPS, appLink } from '../app/core/apps.js';
 import { calendarFile, googleCalendarLink } from '../app/core/calendar.js';
 import { readCommand } from '../app/core/commands.js';
 import { createGate } from '../app/core/gate.js';
+import { readLookup } from '../app/core/lookup.js';
 import { findWhen } from '../app/core/when.js';
 import { createGeminiBrain } from '../app/adapters/brain-gemini.js';
 import { createOllamaBrain } from '../app/adapters/brain-ollama.js';
+import { createLookup } from '../app/adapters/lookup.js';
 import { detectPlatform } from '../app/adapters/platform.js';
 import { createRunner } from '../app/adapters/runner.js';
 
@@ -291,4 +294,69 @@ test('open an app: Apple apps on the iPad, and a plain answer for the rest', asy
   assert.match((await make('desktop').handle('open Notes')).text, /only open it on your iPad/);
   assert.match((await make('desktop').handle('open camera')).text, /from a browser/);
   assert.ok(!/can't open/.test((await ipad.handle('open a savings account')).text));
+});
+
+test('answers sums, units, dates and loans by itself', () => {
+  const cases = {
+    'what is 12*13?': '= 156', '18% of 2,450': '= 441', 'What is 15 percent of 200': '= 30', '100 - 20 / 4': '= 95', '(2+3)*4': '= 20', '2 to the power 10': '= 1,024', '-2^2': '= -4', '5 x 6': '= 30',
+    '12 plus 30 kitna hota hai': '= 42', '10/0': 'divides by zero', '100000 + 50000': '= 1,50,000',
+    '5 feet in cm': '= 152.4 cm', 'convert 10 kg to pounds': '= 22.0462 pounds', '100 f to c': '= 37.7778°C', 'how many grams in 2 kg': '= 2,000 grams', '30 celsius to fahrenheit': '= 86°F',
+    'what time is it?': '2:00', 'aaj kya din hai': 'Wednesday', "what's the date today": '23 December 2026', 'how many days until christmas': '2 days', 'what day is 1 january': 'Friday',
+    'EMI on 5 lakh at 10% for 5 years': '₹10,624 a month', 'split 900 between 4': '225 each', 'flip a coin': /Heads|Tails/, 'tell me a joke': /./,
+  };
+  for (const [text, want] of Object.entries(cases)) {
+    const got = quickAnswer(text, NOW);
+    assert.ok(got && (want instanceof RegExp ? want.test(got) : got.includes(want)), `${text}: ${got}`);
+  }
+});
+
+test('does not take other messages for a sum or a date', () => {
+  for (const t of ['98765 43210', '+91 98765 43210', '24/12/2026', 'remind me to split 500 between 3', 'remind me to pay emi of 5000 at 10% for 2 years', 'call 100', '5', 'open youtube', 'add task buy 2 + 1 soap', 'convert 5 kg to km', '5 kg to toString']) assert.equal(quickAnswer(t, NOW), null, t);
+});
+
+test('spots what can be looked up, and keeps personal questions out', () => {
+  const cases = {
+    'weather in Delhi': 'weather:delhi', 'Delhi ka mausam kaisa hai': 'weather:delhi', 'will it rain in Mumbai tomorrow?': 'weather:mumbai', "what's the weather": 'weather:', 'weather today': 'weather:',
+    'who is Kalpana Chawla?': 'fact:kalpana chawla', 'what is photosynthesis': 'fact:photosynthesis', 'capital kya hai': 'fact:capital', 'tell me about the Taj Mahal': 'fact:taj mahal',
+  };
+  for (const [text, want] of Object.entries(cases)) { const r = readLookup(text); assert.equal(`${r?.kind}:${r?.topic}`.toLowerCase(), want, text); }
+  assert.equal(readLookup('will it rain in Mumbai tomorrow?').tomorrow, true);
+  for (const t of ['what is my name', 'who is your boss', 'what should I eat', 'write a poem', 'what is the best phone']) assert.equal(readLookup(t), null, t);
+});
+
+test('looks nothing up until it is allowed, then sends only the topic', async () => {
+  const asked = [];
+  let allowed;
+  const lookup = { allowed: async () => allowed, fact: async (w) => { asked.push(w.topic); return { text: 'An astronaut.', source: 'Wikipedia', link: 'x' }; }, weather: async (w) => { asked.push(w.topic); return { text: 'Sunny.' }; } };
+  const agent = createAgent({ gate: createGate({ run: async () => {}, record: async () => {} }), getBrain: async () => null, now: () => NOW, lookup });
+  assert.equal((await agent.handle('who is Kalpana Chawla')).offerLookup, 'who is Kalpana Chawla');
+  allowed = false;
+  assert.equal((await agent.handle('who is Kalpana Chawla')).offerBrain, 'who is Kalpana Chawla');
+  assert.deepEqual(asked, []);
+  allowed = true;
+  assert.equal((await agent.handle('who is Kalpana Chawla')).text, 'An astronaut.');
+  assert.match((await agent.handle('weather today')).text, /which city/);
+  assert.equal((await agent.handle('Jaipur')).text, 'Sunny.');
+  assert.deepEqual(asked, ['Kalpana Chawla', 'Jaipur']);
+});
+
+test('reads Wikipedia and weather answers', async () => {
+  const calls = [];
+  const replies = [
+    { query: { pages: [{ index: 2, pageid: 9, title: 'Other', extract: 'No.' }, { index: 1, pageid: 7, title: 'Taj Mahal', extract: 'The Taj Mahal is a mausoleum.\nIt is in Agra.' }] } },
+    { results: [{ name: 'Delhi', admin1: 'Delhi', country: 'India', latitude: 28.6, longitude: 77.2 }] },
+    { current: { temperature_2m: 14.4, apparent_temperature: 13.2, weather_code: 45 }, daily: { weather_code: [45, 0], temperature_2m_max: [21, 22], temperature_2m_min: [8, 9], precipitation_probability_max: [5, 0] } },
+    { query: {} },
+  ];
+  const lookup = createLookup({ fetch: async (address) => { calls.push(new URL(address)); return { ok: true, json: async () => replies.shift() }; } });
+  assert.deepEqual(await lookup.fact({ topic: 'taj mahal' }), { text: 'The Taj Mahal is a mausoleum. It is in Agra.', source: 'Wikipedia: Taj Mahal', link: 'https://en.wikipedia.org/?curid=7' });
+  assert.equal((await lookup.weather({ topic: 'delhi' })).text, 'Delhi, India: 14°C and foggy now, feels like 13°C. Today: 8° to 21°C. Chance of rain: 5%.');
+  assert.equal(await lookup.fact({ topic: 'zzzz' }), null);
+  assert.equal(calls[0].searchParams.get('origin'), '*');
+  await assert.rejects(createLookup({ fetch: async () => { throw new TypeError('x'); } }).fact({ topic: 'a' }), /internet/);
+});
+
+test('greets back however hi is written', async () => {
+  const agent = createAgent({ gate: createGate({ run: async () => {}, record: async () => {} }), getBrain: async () => null, now: () => NOW });
+  for (const t of ['hi', 'Hi 👋🏽', 'hiiii', 'hie', 'hy', 'hlo', 'Hello!!', 'हाय', 'हेलो', 'hey xo']) { const r = await agent.handle(t); assert.ok(!r.offerSearch, `${t}: ${r.text}`); }
 });
