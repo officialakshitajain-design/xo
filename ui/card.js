@@ -47,7 +47,8 @@ export function permissionCard(request, gate, { onDone, onError }) {
     const value = shown(field, current.action.params[field.key]);
     let input;
     if (field.options) {
-      input = el('select', {}, Object.entries(field.options).map(([v, label]) => el('option', { value: v, selected: v === value }, label)));
+      const choices = Object.hasOwn(field.options, value) || !field.other ? {} : { [value]: field.other(value) };
+      input = el('select', {}, Object.entries({ ...choices, ...field.options }).map(([v, label]) => el('option', { value: v, selected: v === value }, label)));
     } else if (field.long) {
       input = el('textarea', { rows: Math.min(8, Math.max(2, Math.ceil(value.length / 38))), value });
     } else {

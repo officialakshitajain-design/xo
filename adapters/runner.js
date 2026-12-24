@@ -17,7 +17,7 @@ export function whatsappLink({ phone, message }) {
   return `https://wa.me/${number}?text=${text}`;
 }
 
-export function createRunner({ platform, phone = null, win = window }) {
+export function createRunner({ platform, phone = null, connectors = null, win = window }) {
   if (phone) {
     const run = phoneActions(phone, { searchLink: SEARCH_LINK, whatsappLink });
     return (action, attachment) => run[action.kind](action.params, attachment);
@@ -62,5 +62,5 @@ export function createRunner({ platform, phone = null, win = window }) {
     },
   };
 
-  return (action, attachment) => run[action.kind](action.params, attachment);
+  return (action, attachment) => (connectors?.canChange(action.kind) ? connectors.change(action) : run[action.kind](action.params, attachment));
 }

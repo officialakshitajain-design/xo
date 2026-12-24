@@ -5,6 +5,7 @@ import { toolList } from './actions.js';
 import { quickAnswer } from './answers.js';
 import { newsReport, readBulletin, readHistory } from './bulletins.js';
 import { readCommand } from './commands.js';
+import { readConnectorCommand } from './connector-commands.js';
 import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
 import { findSkill, readSkill } from './skills.js';
@@ -36,10 +37,10 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readLookup(text) && !readBulletin(text) && !readHistory(text)
+export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !readLookup(text) && !readBulletin(text) && !readHistory(text)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Fills in a number the person used before. The card still shows it for checking.
   const suggest = async (raw) => {
     if (['whatsapp', 'call'].includes(raw.kind) && raw.params?.to && !raw.params.phone) {
@@ -99,6 +100,10 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         const skill = findSkill(text, skills);
         if (skill) return { type: 'skill', skill };
       }
+
+      // Calendar and email are handled before any brain, and what they hold never reaches one.
+      const connected = await connectors?.(text, signal);
+      if (connected) return connected;
 
       const chat = smallTalk(text, now());
       if (chat) return { type: 'answer', text: chat, by: 'commands' };

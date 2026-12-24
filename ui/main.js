@@ -1,13 +1,16 @@
 // Puts the parts together: storage, brains, the permission gate and the screens.
 import { createAgent, needsBrain } from '../core/agent.js';
+import { createConnectorAgent } from '../core/connector-agent.js';
+import { CONNECTORS } from '../core/connectors.js';
 import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
-import { showTime } from '../core/actions.js';
+import { ACTIONS, showTime } from '../core/actions.js';
 import { createGate } from '../core/gate.js';
 import { VERSION } from '../core/version.js';
 import { createDeviceBrain, DEVICE_MODELS, removeDeviceModel, testDeviceModel } from '../adapters/brain-device.js';
 import { createGeminiBrain, GEMINI_MODEL } from '../adapters/brain-gemini.js';
 import { createOllamaBrain, listOllamaModels } from '../adapters/brain-ollama.js';
 import { createBulletins } from '../adapters/bulletins.js';
+import { createConnectors } from '../adapters/connectors.js';
 import { createLookup } from '../adapters/lookup.js';
 import { connectPhone } from '../adapters/phone.js';
 import { detectPlatform } from '../adapters/platform.js';
@@ -16,6 +19,7 @@ import { openStore } from '../adapters/store.js';
 import { editVideo } from '../adapters/video.js';
 import { createAlerts, itemList } from './alerts.js';
 import { alwaysCard, permissionCard } from './card.js';
+import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
 import { deleteSkillCard, skillCard } from './skills.js';
 
@@ -26,12 +30,16 @@ if (phone) addInstalledApps(phone.apps());
 const env = { phoneApp: Boolean(phone), platform };
 const newRow = (row) => ({ id: crypto.randomUUID(), at: new Date().toISOString(), ...row });
 
+// Google does not allow its sign-in inside the Android app, so connected apps need a browser.
+const connectors = createConnectors({ settings: store, address: new URL('./', location.href).href, available: !phone });
+
 const gate = createGate({
-  run: createRunner({ platform, phone }),
+  run: createRunner({ platform, phone, connectors }),
   env,
   standing: await store.get('always', []),
   saveStanding: (list) => store.set('always', list).catch(() => notice('XO could not save that choice.')),
-  record: (entry) => { store.put('log', newRow(entry)).catch(() => notice('XO could not save the permission log.')); },
+  // The log keeps what was allowed, but not the text of emails or other details from connected apps.
+  record: ({ params, ...entry }) => { store.put('log', newRow(ACTIONS[entry.kind].connector ? entry : { ...entry, params })).catch(() => notice('XO could not save the permission log.')); },
 });
 
 async function getBrain() {
@@ -61,6 +69,7 @@ const agent = createAgent({
   getTasks: () => store.all('tasks'),
   getSkills: () => memory('skill'),
   getCity: async () => (await memory('city'))[0]?.text || '',
+  connectors: createConnectorAgent({ gate, isConnected: connectors.isConnected, read: connectors.read }),
   lookup: { ...createLookup(), allowed: () => store.get('lookups') },
   getFacts: async () => (await memory('fact')).map((m) => m.text),
   findPhone: async (name) => (await memory('contact')).find((m) => m.text.toLowerCase() === name.toLowerCase())?.phone || '',
@@ -87,7 +96,14 @@ async function learnContact(action) {
   await store.put('memory', { ...(known || newRow({ type: 'contact', text: to })), phone, changed: new Date().toISOString() });
   notice(`XO will remember this number for ${to}. You can remove it in Memory.`);
 }
-const showRequest = (request) => permissionCard(request, gate, { onDone: (a) => learnContact(a).catch(oops), onError: oops });
+function showRequest(request) {
+  const card = permissionCard(request, gate, { onError: oops, onDone: (a) => {
+    const { done } = ACTIONS[a.kind];
+    if (done) card.querySelector('.asks').textContent = done; // only once the other service confirmed it
+    learnContact(a).catch(oops);
+  } });
+  return card;
+}
 
 // Shows the card, unless the person always allows this. A browser may refuse to
 // open something without a tap, and then the card is shown after all.
@@ -281,7 +297,7 @@ async function showResult(result, live) {
   } else if (result.type === 'request') {
     if (result.text) { live.className = 'message assistant'; live.textContent = result.text; } else live.remove();
     for (const request of result.requests) feed.append(await (result.unsure ? showRequest : askOrRun)(request)); // a guess is always asked
-    await remember('assistant', [result.text, ...result.requests.map((r) => `(I prepared: ${r.title})`)].filter(Boolean).join('\n'));
+    await remember('assistant', result.remember ?? [result.text, ...result.requests.map((r) => `(I prepared: ${r.title})`)].filter(Boolean).join('\n'));
     return;
   } else if (result.type === 'skill') {
     live.textContent = `Starting "${result.skill.text}".`;
@@ -293,12 +309,14 @@ async function showResult(result, live) {
     feed.append(removeSkill(result.skill));
   } else {
     live.textContent = result.text;
+    if (result.type === 'linked') feed.append(connectorResult(result, { ask: (raw) => showRequest(gate.suggest(raw)), openMail: (id) => connectors.read('mail', 'message', { id }) }));
+    if (result.offerConnect) feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('settings').then(() => document.getElementById('connected-apps')?.scrollIntoView()) }, 'Open Connected apps')));
     if (result.rememberCity) {
       for (const old of await memory('city')) await store.remove('memory', old.id);
       await store.put('memory', newRow({ type: 'city', text: result.rememberCity }));
       notice(`XO will use ${result.rememberCity} for weather. You can change that in Memory.`);
     }
-    if (result.items?.length) feed.append(itemList(result.items));
+    if (result.items?.length && result.type !== 'linked') feed.append(itemList(result.items));
     if (result.offerBulletins) feed.append(alerts.permission(async (yes) => { if (yes) await again(result.offerBulletins, { step: true }); }));
     if (result.source) feed.append(el('p', { class: 'source' }, el('a', { href: result.link, target: '_blank', rel: 'noopener' }, result.source)));
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
@@ -311,7 +329,7 @@ async function showResult(result, live) {
       } }, 'Google it')));
     }
   }
-  await remember('assistant', live.textContent);
+  await remember('assistant', result.remember ?? live.textContent);
 }
 
 async function chatScreen() {
@@ -567,6 +585,7 @@ async function settingsScreen() {
     extra, bar, status,
     phone && el('h2', {}, 'Reminders on this phone'), phone && el('p', {}, 'Xiaomi phones stop apps in the background. So that reminders arrive on time, turn on Autostart for XO and set Battery saver to No restrictions.'),
     phone && el('button', { type: 'button', onclick: () => phone.openAppSettings() }, 'Open XO\'s phone settings'),
+    el('h2', { id: 'connected-apps' }, 'Connected apps'), await connectorSettings(connectors, { refresh: () => show('settings'), notice }),
     el('h2', {}, 'Always allowed'), el('p', {}, 'XO does these without asking. For everything else it asks every time.'), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(await store.get('lookups')), onchange: (e) => store.set('lookups', e.target.checked).catch(oops) }),
       el('span', {}, 'Look up facts on Wikipedia and weather on Open-Meteo')),
     alwaysList(),
@@ -610,7 +629,14 @@ nav.append(el('div', { class: 'brand', 'aria-hidden': 'true' }, 'X', el('i', {},
     button.dataset.id = id;
     return button;
   }));
-await show('chat');
+// Coming back from Google's sign-in page.
+const cameBack = location.search;
+if (cameBack) history.replaceState(null, '', location.pathname);
+const signIn = await connectors.google.finishSignIn(cameBack).then((id) => ({ id }), (error) => ({ error }));
+if (signIn.id) await store.put('log', newRow({ decision: 'allowed', title: `Connect ${CONNECTORS[signIn.id].name}`, worked: true }));
+await show(signIn.id || signIn.error ? 'settings' : 'chat');
+if (signIn.id) notice(`${CONNECTORS[signIn.id].name} is connected.`);
+if (signIn.error) oops(signIn.error);
 document.documentElement.dataset.ready = 'yes';
 alerts.autoCheck();
 
@@ -632,7 +658,7 @@ if (phone) {
 } else if ('serviceWorker' in navigator) {
   // Loads a new version by itself, but never while the person is in the middle of something.
   let updated = false;
-  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !feed.querySelector('.permission:not(.finished)');
+  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !feed.querySelector('.permission:not(.finished), .mail textarea');
   const refresh = () => { if (updated && idle()) location.reload(); };
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updated = true; refresh(); });
   setInterval(refresh, 5000);
