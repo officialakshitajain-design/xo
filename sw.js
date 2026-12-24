@@ -1,7 +1,7 @@
 // Keeps the app on the device, so it opens with no internet.
 // It only stores XO's own files. Requests to other sites pass through untouched.
 
-const VERSION = 'xo-16';
+const VERSION = 'xo-17';
 const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './ui/main.js', './ui/dom.js', './ui/browse.js', './ui/card.js', './ui/studio.js', './ui/colour.js',
   './core/actions.js', './core/agent.js', './core/browse.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/smalltalk.js', './core/tiny.js', './core/tiny-weights.js', './core/when.js', './core/when-words.js', './core/answers.js', './core/lookup.js', './core/skills.js', './core/site.js', './core/audit.js', './adapters/site.js', './adapters/speed.js', './ui/site.js', './ui/skills.js', './core/version.js', './core/look.js', './core/captions.js', './core/timeline.js', './core/mix.js', './core/lessons.js', './core/studio.js', './core/areas.js', './core/bulletins.js', './core/warnings.js', './adapters/bulletins.js', './ui/alerts.js', './core/paper.js', './ui/paper.js', './watcher.txt', './adapters/lookup.js',
@@ -10,6 +10,8 @@ const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg
   './core/posts.js', './core/ads.js', './core/meta-actions.js', './adapters/meta.js', './adapters/poster.js', './ui/poster.js', './poster.txt', './poster-manifest.txt', './ui/meta.js', './ui/posts.js',
   './adapters/brain-device.js', './adapters/brain-gemini.js', './adapters/brain-ollama.js', './adapters/browser.js', './adapters/lines.js',
   './adapters/phone.js', './adapters/platform.js', './adapters/runner-phone.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js', './adapters/photo.js', './adapters/grade.js', './adapters/scratch.js',
+  './core/design.js', './core/design-layouts.js', './core/design-review.js', './core/design-shapes.js', './core/design-styles.js', './core/design-type.js', './core/design-words.js', './core/picture.js', './adapters/graphic.js', './ui/design.js',
+  './fonts/poster.woff2', './fonts/wide.woff2', './fonts/text.woff2', './fonts/strong.woff2', './fonts/serif.woff2', './fonts/serif-hindi.woff2', './fonts/festive.woff2',
   './vendor/mediabunny.js', './vendor/wllama.js'];
 
 self.addEventListener('install', (event) => {

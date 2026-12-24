@@ -363,7 +363,7 @@ async function showResult(result, live) {
     if (result.source) feed.append(el('p', { class: 'source' }, el('a', { href: result.link, target: '_blank', rel: 'noopener' }, result.source)));
     if (result.type === 'screen') {
       const { screen, words } = result;
-      feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, screen === 'photo' ? 'Choose a photo' : 'Choose a video')));
+      feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, { photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: 'Choose the graphic' }[screen])));
     }
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
@@ -432,9 +432,10 @@ async function tasksScreen() {
     done.length > 0 && el('h2', {}, 'Done'), done.length > 0 && el('ul', { class: 'list' }, done.map(row)));
 }
 
-// ---------- photo, video and lessons ----------
+// ---------- photo, video, graphics and lessons ----------
 
 const editScreen = createStudio({
+  brand: { get: () => store.get('designName', ''), set: (name) => store.set('designName', name) },
   share: (file) => showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)),
   looks: {
     all: async () => (await memory('look')).map(({ id, text, recipe }) => ({ id, text, recipe })),

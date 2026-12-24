@@ -1,15 +1,16 @@
-// The Edit screen: photos, videos and lessons for editing apps.
+// The Edit screen: photos, videos, graphics and lessons for editing apps.
 import { previewPhoto, savePhoto } from '../adapters/photo.js';
 import { describeClip, makeVideo, stillFrom } from '../adapters/video.js';
 import { EDITORS, LESSONS, lessonText, TOPICS } from '../core/lessons.js';
 import { buildTable, cleanRecipe } from '../core/look.js';
 import { SHAPES } from '../core/timeline.js';
 import { colourPanel } from './colour.js';
+import { createDesign } from './design.js';
 import { el } from './dom.js';
 
-const TABS = { photo: 'Photo', video: 'Video', lessons: 'Lessons' };
+const TABS = { photo: 'Photo', video: 'Video', design: 'Design', check: 'Check', lessons: 'Lessons' };
 
-export function createStudio({ share, looks }) {
+export function createStudio({ share, looks, brand }) {
   const problem = (text) => el('p', { class: 'problem', role: 'alert' }, text);
   const matchPhoto = async (file) => (await previewPhoto(file)).pixels;
   const picker = (label, input) => el('label', { class: 'file' }, el('span', {}, label), input);
@@ -180,7 +181,8 @@ export function createStudio({ share, looks }) {
       })))) };
   }
 
-  const PARTS = { photo: photoPart, video: videoPart, lessons: lessonsPart };
+  const graphics = createDesign({ share, brand });
+  const PARTS = { photo: photoPart, video: videoPart, design: graphics.design, check: graphics.check, lessons: lessonsPart };
   let last = 'photo';
 
   return async function editScreen({ tab, words = '' } = {}) {
