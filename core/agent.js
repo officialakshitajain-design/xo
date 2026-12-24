@@ -15,6 +15,7 @@ import { readSiteCheck } from './site.js';
 import { findSkill, readSkill } from './skills.js';
 import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
 import { readDesign, rulesText } from './design-words.js';
+import { kindFor, readBuild } from './prototype.js';
 import { readStudio } from './studio.js';
 
 const HISTORY = 12;
@@ -43,7 +44,7 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
@@ -132,6 +133,10 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const tests = readBrowse(text)?.mode === 'test' && /\btest\b/i.test(text) && !/\b(?:seo|speed|google|rank\w*)\b/i.test(text);
       const site = readSiteCheck(text);
       if (site && !(tests && await browser?.version())) return { type: 'answer', by: 'commands', text: site.address ? 'I can check that page. Look at the address first.' : 'I can check your website. Which page?', offerSite: site };
+
+      // Building happens on its own screen, which the person opens with a tap. Its code never enters the chat.
+      const build = readBuild(text);
+      if (build) return { type: 'build', words: build.words, by: 'commands', text: build.words ? 'Yes. I will build it on the Build screen, where you can use it and change it.' : 'Your prototypes are on the Build screen.' };
 
       const chat = smallTalk(text, now());
       if (chat) return { type: 'answer', text: chat, by: 'commands' };

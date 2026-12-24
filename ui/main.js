@@ -27,6 +27,7 @@ import { el, icon } from './dom.js';
 import { metaSettings } from './meta.js';
 import { posterSettings } from './poster.js';
 import { createPosts } from './posts.js';
+import { createPrototypes } from './prototypes.js';
 import { createSiteCheck } from './site.js';
 import { deleteSkillCard, skillCard } from './skills.js';
 import { createStudio } from './studio.js';
@@ -365,6 +366,7 @@ async function showResult(result, live) {
       const { screen, words } = result;
       feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, { photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: 'Choose the graphic' }[screen])));
     }
+    if (result.type === 'build') feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('build', { words: result.words }) }, result.words ? 'Build it' : 'Open Build')));
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
     if (result.offerBrain) feed.append(brainOffer(result.offerBrain));
@@ -435,12 +437,21 @@ async function tasksScreen() {
 // ---------- photo, video, graphics and lessons ----------
 
 const editScreen = createStudio({
+  openBuild: () => show('build'),
   brand: { get: () => store.get('designName', ''), set: (name) => store.set('designName', name) },
   share: (file) => showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)),
   looks: {
     all: async () => (await memory('look')).map(({ id, text, recipe }) => ({ id, text, recipe })),
     save: (text, recipe) => store.put('memory', newRow({ type: 'look', text, recipe })),
   },
+});
+
+// ---------- pages and small apps ----------
+
+const prototypes = createPrototypes({
+  store, newRow, getBrain, platform, onError: oops,
+  addBrain: (done) => geminiSetup(done),
+  share: (file) => showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)),
 });
 
 // ---------- memory and log ----------
@@ -607,17 +618,19 @@ async function settingsScreen() {
 // ---------- screens ----------
 
 const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], paper: ['Paper', paper.screen], alerts: ['Alerts', alerts.screen], edit: ['Edit', editScreen], posts: ['Posts', posts.screen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
+// Screens without a place in the menu, and the menu item they belong to.
+const INNER = { build: ['edit', prototypes.screen] };
 let currentScreen = null;
 let currentScreenId = '';
 
 async function show(id, options) {
   try {
-    const page = await SCREENS[id][1](options);
+    const page = await (INNER[id] ?? SCREENS[id])[1](options);
     currentScreen?.leave?.();
     currentScreen = page;
     currentScreenId = id;
     main.replaceChildren(page);
-    for (const b of nav.querySelectorAll('button')) b.toggleAttribute('aria-current', b.dataset.id === id);
+    for (const b of nav.querySelectorAll('button')) b.toggleAttribute('aria-current', b.dataset.id === (INNER[id]?.[0] ?? id));
     if (id === 'chat') toEnd();
   } catch (error) { oops(error); }
 }
