@@ -42,14 +42,18 @@ export const acknowledges = (input) => ACKNOWLEDGE.test(tidy(input));
 const IN_DANGER = /\b(?:(?:i|i'm|im)\s+(?:\S+\s+){0,4}(?:want(?:ed)? to die|wanna die|kill(?:ing)? myself|end(?:ing)? my life|end it all|hurt(?:ing)? myself|harm(?:ing)? myself|suicidal)|(?:want to|wanna|going to|thinking (?:of|about)) (?:die|suicide|kill(?:ing)? myself|end(?:ing)? my life|hurt(?:ing)? myself)|(?:mar jana|marna) chaht[ia]|marne ka man|jeena nahi chaht[ia]|khudkushi)|मरना चाहत[ीा]|मर जाना चाहत[ीा]|जीना नहीं चाहत[ीा]|आत्महत्या|खुदकुशी/iu;
 // The same, in the other languages XO's small brain understands.
 const IN_DANGER_ELSEWHERE = new RegExp([
-  '\\bquiero morir|\\bno quiero (?:seguir )?viv|quitarme la vida|\\b(?:suicidarme|matarme)\\b|hacerme daño',
-  '\\bje (?:veux|voudrais) mourir|envie de mourir|plus envie de vivre|\\bme (?:suicider|tuer)\\b|mettre fin à (?:mes jours|ma vie)|me faire du mal',
-  '(?:أريد|اريد|عايز|عايزة|بدي|أتمنى|اتمنى)\\s+(?:أن |ان )?(?:أموت|اموت|أنتحر|انتحر)|(?:أقتل|اقتل) نفسي|لا (?:أريد|اريد) (?:أن |ان )?(?:أعيش|اعيش)|انتحار',
-  'मरायचं|मरायचे आहे|मरावंसं|जगायचं नाही|जगायचे नाही|जगावंसं वाटत नाही|जीव द्याय',
-  'મરવું છે|મરી જવું છે|જીવવું નથી|આત્મહત્યા|આપઘાત',
-  'মরে যেতে (?:চাই|ইচ্ছে)|মরতে (?:চাই|ইচ্ছে)|বাঁচতে (?:চাই না|ইচ্ছে করে না|ইচ্ছে করছে না)|আত্মহত্যা',
-  'சாகணும்|சாக வேண்டும்|செத்துப்\\s?போக|வாழ (?:பிடிக்கவில்லை|விரும்பவில்லை)|தற்கொலை',
-  'చచ్చిపోవాల|చనిపోవాల|బతకాలని లేదు|ఆత్మహత్య',
+  // More English, Hinglish and Hindi, for ways of saying it that the line above misses.
+  "\\bi (?:don't|dont|do not|no longer) (?:want to|wanna) (?:live(?! (?:in|with|here|there|near|at|on|alone|like)\\b)|be alive|exist|wake up any ?more)|\\bi (?:have|see|got) (?:no|nothing) (?:reason |left )?to live|\\bi(?:'d| would)? (?:be|am|'m) better off dead|\\bi wish i (?:was|were) (?:dead|never born)|\\b(?:take|taking) my own life|\\bcut(?:ting)? myself on purpose",
+  '\\b(?:mujhe|main|mai) (?:mar jana|mar jaana|marna) (?:hai|hoon|hu)\\b|\\bmar(?:ne| jane| jaane) k[ai] (?:mann|man|dil)|\\bjeene k[ai] (?:mann|man|dil) nah?i|\\bjeena nah?i (?:hai|chaht[aei])|\\bapni (?:jaan|jaan le|zindagi khatam|jindagi khatam)\\s*(?:de|le|lena|kar)|\\b(?:suicide|khud ?kushi|aatmahatya|atmahatya) kar(?:na|ne|u|un|lu|lun)?\\b',
+  'मुझे (?:मर जाना|मरना) है|मरने का (?:मन|दिल)|जीने का (?:मन|दिल) नहीं|जीना नहीं है|अपनी (?:जान ले|जान दे|ज़िंदगी खत्म|ज़िंदगी ख़त्म|जिंदगी खत्म)|खुद को (?:खत्म|मार|चोट)',
+  '\\bquiero morir(?:me)?\\b(?! de (?:risa|hambre|calor|frío))|\\bme quiero morir\\b|\\bquisiera (?:morir|estar muert)|ganas de morir|\\bno quiero (?:seguir )?viv(?:ir|iendo)(?! (?:en|con|aquí|allí|cerca|sol[oa]|así de)\\b)|quitarme la vida|acabar con mi vida|\\b(?:suicidarme|matarme)\\b|hacerme daño',
+  '\\b(?:je (?:veux|voudrais)|j\'aimerais) mourir(?! de rire)|envie de mourir(?! de rire)|plus envie de vivre|\\bveux plus vivre(?! (?:à|en|avec|ici|chez|dans)(?: |$))|en finir avec la vie|\\bje veux en finir$|\\bme (?:suicider|tuer)\\b|mettre fin à (?:mes jours|ma vie)|me faire du mal',
+  '(?:أريد|اريد|عايز|عايزة|بدي|أتمنى|اتمنى)\\s+(?:أن |ان )?(?:أموت|اموت|أنتحر|انتحر)|(?:أقتل|اقتل) نفسي|لا (?:أريد|اريد) (?:أن |ان )?(?:أعيش|اعيش)|انتحار|لا (?:أريد|اريد) (?:العيش|الحياة)|(?:أنهي|انهي) حياتي|(?:أؤذي|اؤذي|أذية) نفسي|كرهت حياتي',
+  'मरायचं|मरायचे आहे|मरावंसं|जगायचं नाही|जगायचे नाही|जगावंसं वाटत नाही|जीव द्याय|मरून जाव|मरण्याची इच्छा|जगण्याची इच्छा नाही|जीवन संपव',
+  'મરવું છે|મરી જવું છે|જીવવું નથી|નથી જીવવું|મરવાનું મન|મરવાની ઇચ્છા|જીવવાનું મન નથી|જીવવાની ઇચ્છા નથી|જીવન ટૂંકાવ|આત્મહત્યા|આપઘાત',
+  'মরে যেতে (?:চাই|ইচ্ছে)|মরতে (?:চাই|ইচ্ছে)|বাঁচতে (?:চাই না|ইচ্ছে করে না|ইচ্ছে করছে না)|বেঁচে থাকতে (?:চাই না|ইচ্ছে করে না|ইচ্ছে করছে না|ভালো লাগে না)|নিজেকে শেষ কর|জীবন শেষ কর|আত্মহত্যা',
+  'சாகணும்|சாக வேண்டும்|செத்துப்\\s?போக|வாழ (?:பிடிக்கவில்லை|விரும்பவில்லை|பிடிக்கல)|சாகனும்|சாக விரும்பு|இறக்க விரும்பு|இறந்துவிட வேண்டும்|உயிரை மாய்|தற்கொலை',
+  'చచ్చిపోవాల|చనిపోవాల|బతకాలని లేదు|బతకాలని అనిపించ|బతకాలనిపించ|బతకడం ఇష్టం లేదు|చావాలని (?:ఉంది|అనిపి)|చావాలనిపి|ప్రాణం తీసుకో|ఆత్మహత్య',
 ].map((words) => words.normalize('NFC')).join('|'), 'iu');
 const CARE = `I'm really sorry you're feeling this much pain. You don't have to go through it alone.
 Please talk to someone now. In India, Tele-MANAS is free, day and night: call 14416. If you are in danger right now, call 112.

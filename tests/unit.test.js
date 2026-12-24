@@ -460,6 +460,13 @@ test('a person in danger gets help at once, and ordinary sentences do not trigge
   for (const t of ['this traffic is killing me', 'I am dying to see that film', 'remind me to end my subscription tomorrow', 'when did gandhi die', 'my phone died', 'quiero vivir en Madrid', 'je veux manger', 'mañana quiero correr']) assert.ok(!(await createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => null, now: () => NOW }).handle(t)).text?.includes('14416'), t);
 });
 
+test('a person in danger is understood in more ways, and similar everyday words are left alone', async () => {
+  const { smallTalk } = await import('../app/core/smalltalk.js');
+  const cares = (t) => /14416/.test(smallTalk(t, NOW) ?? '');
+  for (const t of ["I don't want to live anymore", 'i have no reason to live', 'I wish I was dead', "i'd be better off dead", 'mujhe marna hai', 'marne ka mann kar raha hai', 'jeene ka mann nahi hai', 'suicide karna hai', 'मुझे मर जाना है', 'जीने का मन नहीं करता', 'me quiero morir', 'no quiero seguir viviendo', 'quiero acabar con mi vida', 'je ne veux plus vivre', "j'aimerais mourir", 'je veux en finir avec la vie', 'لا أريد العيش', 'أريد أن أنهي حياتي', 'मला मरून जावंसं वाटतं', 'મને જીવવાનું મન નથી', 'আমার বেঁচে থাকতে ইচ্ছে করে না', 'எனக்கு வாழ பிடிக்கல', 'నాకు చావాలనిపిస్తోంది']) assert.ok(cares(t), t);
+  for (const t of ["I don't want to live in Delhi", 'mujhe ek message marna hai', 'mujhe call marna hai', 'no quiero vivir en Madrid', 'quiero morirme de risa', 'je ne veux plus vivre à Paris', 'je veux en finir avec ce projet', 'mujhe jeena hai', 'मुझे बाज़ार जाना है', 'મારે બેંક જવું છે', 'আমি বাড়ি যেতে চাই', 'எனக்கு சாப்பிட வேண்டும்', 'నేను చదవాలని ఉంది', 'أريد أن أنام']) assert.ok(!cares(t), t);
+});
+
 test('never moves money, and "stop" does not search', async () => {
   const agent = createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => null, now: () => NOW });
   for (const t of ['send money to rahul', 'pay 500 to rahul', 'transfer ₹2,000 to mummy', 'rahul ko 500 rupaye bhejo']) assert.match((await agent.handle(t)).text, /never move money/, t);
