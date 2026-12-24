@@ -169,7 +169,7 @@ test('agent: works with no brain, passes memory, and fills a known number', asyn
   assert.equal((await agent.handle('whatsapp Riya saying hi')).requests[0].action.params.phone, '+6591234567');
   let seen;
   agent = createAgent({ gate, getBrain: async () => ({ id: 'f', canSuggest: false, reply: async (r) => { seen = r; return { text: 'ok', calls: [] }; } }), getFacts: async () => ['likes tea'], now: () => NOW });
-  await agent.handle('hello', [{ role: 'assistant', content: 'old' }]);
+  await agent.handle('tell me about tea', [{ role: 'assistant', content: 'old' }]);
   assert.match(seen.messages[0].content, /likes tea/);
   assert.equal(seen.messages[1].role, 'user');
   assert.deepEqual(seen.tools, []);
@@ -208,7 +208,10 @@ test('tells devices apart, including an iPad that looks like a Mac', () => {
 });
 
 test('every app has a safe link on every device', () => {
-  for (const id of Object.keys(APPS)) for (const p of ['android', 'ios', 'desktop']) assert.match(appLink(id, p), /^(https:\/\/|intent:\/\/|whatsapp:\/\/)/, id);
+  for (const id of Object.keys(APPS)) for (const p of ['android', 'ios', 'desktop']) {
+    if (APPS[id].appleOnly && p !== 'ios') continue; // checkAction refuses these, see below
+    assert.match(appLink(id, p), /^(https:\/\/|intent:\/\/|(mobilenotes|x-apple-reminderkit|calshow|photos-redirect|shareddocuments|music|shortcuts):\/\/$)/, id);
+  }
 });
 
 test('runner: builds the right links and keeps message text intact', () => {
@@ -220,7 +223,7 @@ test('runner: builds the right links and keeps message text intact', () => {
   assert.equal(url.pathname, '/919876543210');
   assert.equal(url.searchParams.get('text'), message);
   createRunner({ platform: 'ios', win })({ kind: 'whatsapp', params: { phone: '', message } });
-  assert.equal(new URL(win.location.href).searchParams.get('text'), message);
+  assert.equal(new URL(opened[1]).searchParams.get('text'), message);
   assert.throws(() => createRunner({ platform: 'desktop', win: { open: () => null } })({ kind: 'search', params: { query: 'x', place: 'google' } }), /pop-ups/);
 });
 
@@ -256,4 +259,36 @@ test('plain questions skip sorting, but live information does not', async () => 
   const { isPlainQuestion } = await import('../app/core/agent.js');
   for (const s of ['How do I search for a job?', 'Write a short poem about rain', 'thank you']) assert.ok(isPlainQuestion(s), s);
   for (const s of ['What is the nearest metro station right now?', 'How is the traffic in Delhi today?', 'Tina ko batana hai']) assert.ok(!isPlainQuestion(s), s);
+});
+
+test('greetings and questions about XO get a real answer, with no brain', async () => {
+  const { gate } = makeGate();
+  const agent = createAgent({ gate, getBrain: async () => null, now: () => NOW, getFacts: async () => ['Likes tea'] });
+  for (const text of ['Hi', 'hello', 'Hey XO!', 'Hi there', 'good morning', 'namaste', 'kaise ho?', 'How are you today?', 'thanks', 'Thank you so much!', 'who are you', 'What’s your name?', 'help', 'what can you do', 'bye', 'ok', 'theek hai']) {
+    const r = await agent.handle(text);
+    assert.equal(r.type, 'answer', text);
+    assert.ok(!r.offerSearch && !/built-in commands/.test(r.text), text);
+  }
+  assert.match((await agent.handle('What do you remember about me?')).text, /Likes tea/);
+  assert.equal((await agent.handle('hi, open YouTube')).type, 'request');
+});
+
+test('"yes" and "ok" still reach a brain in a conversation', async () => {
+  const { gate } = makeGate();
+  const agent = createAgent({ gate, getBrain: async () => ({ id: 'f', reply: async () => ({ text: 'from the brain', calls: [] }) }), now: () => NOW });
+  assert.equal((await agent.handle('yes')).text, 'from the brain');
+});
+
+test('open an app: Apple apps on the iPad, and a plain answer for the rest', async () => {
+  const make = (platform) => {
+    const env = { platform, phoneApp: false };
+    return createAgent({ gate: createGate({ run: async () => {}, env }), getBrain: async () => null, now: () => NOW, env });
+  };
+  const ipad = make('ios');
+  for (const text of ['Open Notes', 'open the notes app', 'notes kholo', 'open Files', 'open reminders']) assert.equal((await ipad.handle(text)).type, 'request', text);
+  assert.equal((await ipad.handle('Open Notes')).requests[0].action.params.app, 'notes');
+  for (const text of ['open camera', 'open Settings', 'launch calculator', 'camera kholo']) assert.match((await ipad.handle(text)).text, /can't open .* on an iPad/, text);
+  assert.match((await make('desktop').handle('open Notes')).text, /only open it on your iPad/);
+  assert.match((await make('desktop').handle('open camera')).text, /from a browser/);
+  assert.ok(!/can't open/.test((await ipad.handle('open a savings account')).text));
 });

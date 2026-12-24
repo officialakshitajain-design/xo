@@ -49,10 +49,18 @@ export const ACTIONS = {
     about: `Open one app or site. Allowed: ${Object.keys(APPS).join(', ')}.`,
     args: { app: 'name of the app' },
     required: ['app'],
-    check: (p) => ({ app: need(findApp(p.app ?? ''), 'An app XO knows') }),
+    check: (p, env) => {
+      const app = need(findApp(p.app ?? ''), 'An app XO knows');
+      if (APPS[app].appleOnly && env.platform !== 'ios') throw new Error(`${APPS[app].name} is an Apple app, so XO can only open it on your iPad.`);
+      return { app };
+    },
     title: (p) => `Open ${APPS[p.app].name}`,
     fields: [],
-    note: (p, now, env) => (APPS[p.app].viaStore && !env.phoneApp ? 'This opens its store page. Tap Open there.' : ''),
+    note: (p, now, env) => {
+      if (APPS[p.app].viaStore && !env.phoneApp) return 'This opens its store page. Tap Open there.';
+      if (APPS[p.app].appleOnly) return 'If nothing opens, your iPad did not allow it. Open it from your Home Screen instead.';
+      return env.platform === 'ios' ? 'This opens the app, or its website if the app is not on your iPad.' : '';
+    },
   },
   call: {
     about: 'Open the phone dialler with a number filled in. The person presses call.',

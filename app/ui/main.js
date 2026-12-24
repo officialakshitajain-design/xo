@@ -18,11 +18,12 @@ const store = await openStore();
 const platform = detectPlatform();
 const phone = connectPhone(); // only inside XO's Android app
 if (phone) addInstalledApps(phone.apps());
+const env = { phoneApp: Boolean(phone), platform };
 const newRow = (row) => ({ id: crypto.randomUUID(), at: new Date().toISOString(), ...row });
 
 const gate = createGate({
   run: createRunner({ platform, phone }),
-  env: { phoneApp: Boolean(phone) },
+  env,
   record: (entry) => { store.put('log', newRow(entry)).catch(() => notice('XO could not save the permission log.')); },
 });
 
@@ -44,7 +45,7 @@ async function getBrain() {
 
 const memory = async (type) => (await store.all('memory')).filter((m) => m.type === type);
 const agent = createAgent({
-  gate, getBrain,
+  gate, getBrain, env,
   getFacts: async () => (await memory('fact')).map((m) => m.text),
   findPhone: async (name) => (await memory('contact')).find((m) => m.text.toLowerCase() === name.toLowerCase())?.phone || '',
 });
@@ -96,6 +97,12 @@ ask.addEventListener('input', grow);
 ask.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); composer.requestSubmit(); } });
 const composer = el('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); if (stopReply) stopReply(); else submit(); } }, ask, talkButton(), send);
 
+// Ends listening at once. Words can still arrive after the microphone stops, and
+// they must not land in the box after the message was sent or edited by hand.
+let stopTalking = () => {};
+ask.addEventListener('input', () => stopTalking());
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopTalking(); });
+
 // Talk to XO, where the browser offers speech input. Only listens after a tap.
 function talkButton() {
   if (phone) return el('button', { class: 'talk', type: 'button', 'aria-label': 'Talk', onclick: () => { try { phone.listen(); } catch (error) { oops(error); } } }, icon('mic'));
@@ -106,13 +113,21 @@ function talkButton() {
   const button = el('button', { class: 'talk', type: 'button', 'aria-label': 'Talk', 'aria-pressed': 'false' }, icon('mic'));
   const mark = (on) => { button.setAttribute('aria-pressed', String(on)); ask.placeholder = on ? 'Listening…' : 'Ask XO, or give it a task'; };
   button.addEventListener('click', () => {
-    if (listening) { listening.stop(); return; }
+    if (listening) { stopTalking(); ask.focus(); return; }
     listening = new Speech();
+    const finish = () => { listening = null; stopTalking = () => {}; mark(false); };
+    stopTalking = () => {
+      listening.onresult = null;
+      listening.onerror = null;
+      listening.onend = null;
+      listening.abort();
+      finish();
+    };
     listening.lang = 'en-IN';
     listening.interimResults = true;
     listening.onresult = (e) => { ask.value = [...e.results].map((r) => r[0].transcript).join(''); grow(); };
     listening.onerror = (e) => { if (!['aborted', 'no-speech'].includes(e.error)) notice(e.error === 'not-allowed' ? 'XO is not allowed to use the microphone. Change that in your browser settings.' : 'Speech did not work. You can use the microphone on your keyboard.'); };
-    listening.onend = () => { listening = null; mark(false); ask.focus(); };
+    listening.onend = () => { finish(); ask.focus(); };
     listening.start();
     mark(true);
   });
@@ -128,6 +143,7 @@ function busy(controller) {
 async function submit() {
   const text = ask.value.trim();
   if (!text) return;
+  stopTalking();
   ask.value = '';
   grow();
   feed.querySelector('.welcome')?.remove();
@@ -458,5 +474,6 @@ if (phone) {
   phone.on(fromPhone);
   fromPhone(phone.ready());
 } else if ('serviceWorker' in navigator) {
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => notice('XO has been updated. Close it and open it again to use the new version.'), { once: true });
   navigator.serviceWorker.register('./sw.js').catch(() => notice('XO works, but could not be saved for offline use.'));
 }

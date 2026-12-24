@@ -273,3 +273,34 @@ test('Android app (stand-in phone): apps, reminders, voice and sharing go throug
   await page.getByText('WhatsApp to Riya').waitFor({ state: 'detached' });
   await context.close();
 });
+
+test('iPad: greets, opens Notes after Allow, and late speech cannot refill the box', async () => {
+  const { page, context, errors, shot } = await start('tablet', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15' });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+    // Behaves like the iPad did: the microphone keeps going, and words arrive after Send.
+    window.webkitSpeechRecognition = class {
+      start() { window.mic = { on: true, hear: (t) => this.onresult?.({ results: [[{ transcript: t }]] }) }; }
+      stop() {}
+      abort() { window.mic.on = false; }
+    };
+    delete window.SpeechRecognition;
+  });
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  const ask = page.getByLabel('Message to XO');
+  await page.getByRole('button', { name: 'Talk' }).click();
+  await page.evaluate(() => mic.hear('Open Notes'));
+  assert.equal(await ask.inputValue(), 'Open Notes');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.evaluate(() => mic.hear('Open Notes'));
+  assert.equal(await ask.inputValue(), '');
+  assert.equal(await page.evaluate(() => mic.on), false);
+  await page.getByRole('heading', { name: 'Open Notes' }).waitFor({ timeout: 5000 });
+  await ask.fill('Hi');
+  await ask.press('Enter');
+  await page.getByText('Hi! What should I do for you?').waitFor();
+  await shot('ipad-hi-notes');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

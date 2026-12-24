@@ -25,7 +25,7 @@ export function phoneActions(phone, { searchLink, whatsappLink }) {
     open_app: ({ app }) => openApp(app),
     call: ({ phone: number }) => openLink(`tel:${number}`),
     whatsapp: (p) => {
-      const link = whatsappLink(p, 'android');
+      const link = whatsappLink(p);
       return p.when ? later('whatsapp', p.to || 'your chat', p.when, link) : openLink(link);
     },
     reminder: (p) => {

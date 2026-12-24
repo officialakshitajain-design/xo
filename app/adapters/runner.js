@@ -11,10 +11,9 @@ const SEARCH_LINK = {
   maps: (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`,
 };
 
-export function whatsappLink({ phone, message }, platform) {
+export function whatsappLink({ phone, message }) {
   const text = encodeURIComponent(message);
   const number = phone.replace('+', '');
-  if (platform === 'ios') return `whatsapp://send?${number ? `phone=${number}&` : ''}text=${text}`;
   return `https://wa.me/${number}?text=${text}`;
 }
 
@@ -29,7 +28,7 @@ export function createRunner({ platform, phone = null, win = window }) {
       if (!opened) throw new Error('Your browser blocked the new window. Allow pop-ups for XO and try again.');
       opened.opener = null;
     } else {
-      win.location.href = link; // app links such as whatsapp:// and intent://
+      win.location.href = link; // app links such as mobilenotes:// and intent://
     }
   };
   const download = (file) => {
@@ -44,7 +43,7 @@ export function createRunner({ platform, phone = null, win = window }) {
     search: ({ query, place }) => open(SEARCH_LINK[place](query)),
     open_app: ({ app }) => open(appLink(app, platform)),
     call: ({ phone: number }) => { win.location.href = `tel:${number}`; },
-    whatsapp: (p) => open(whatsappLink(p, platform)),
+    whatsapp: (p) => open(whatsappLink(p)),
     reminder: (p) => {
       if (p.via === 'google') return open(googleCalendarLink(p));
       const text = calendarFile(p, { id: `${win.crypto.randomUUID()}@xo` });

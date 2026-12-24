@@ -3,7 +3,7 @@
 
 export const APPS = {
   google: { package: 'com.google.android.googlequicksearchbox', name: 'Google', web: 'https://www.google.com/', aliases: ['गूगल'] },
-  whatsapp: { name: 'WhatsApp', web: 'https://web.whatsapp.com/', android: 'com.whatsapp', androidHost: 'wa.me/', ios: 'whatsapp://', aliases: ['whats app', 'व्हाट्सएप', 'वॉट्सऐप'] },
+  whatsapp: { name: 'WhatsApp', web: 'https://web.whatsapp.com/', android: 'com.whatsapp', androidHost: 'wa.me/', aliases: ['whats app', 'व्हाट्सएप', 'वॉट्सऐप'] },
   instagram: { name: 'Instagram', web: 'https://www.instagram.com/', android: 'com.instagram.android', aliases: ['insta', 'इंस्टाग्राम'] },
   edits: { name: 'Edits', web: 'https://play.google.com/store/apps/details?id=com.instagram.basel', iosWeb: 'https://apps.apple.com/app/id6738967378', package: 'com.instagram.basel', aliases: ['instagram edits', 'edits app', 'एडिट्स'], viaStore: true },
   youtube: { name: 'YouTube', web: 'https://www.youtube.com/', android: 'com.google.android.youtube', aliases: ['yt', 'यूट्यूब'] },
@@ -13,9 +13,26 @@ export const APPS = {
   drive: { package: 'com.google.android.apps.docs', name: 'Google Drive', web: 'https://drive.google.com/', aliases: ['google drive'] },
   photos: { package: 'com.google.android.apps.photos', name: 'Google Photos', web: 'https://photos.google.com/', aliases: ['google photos'] },
   spotify: { name: 'Spotify', web: 'https://open.spotify.com/', android: 'com.spotify.music', aliases: [] },
+  telegram: { name: 'Telegram', web: 'https://web.telegram.org/', package: 'org.telegram.messenger', aliases: [] },
+  netflix: { name: 'Netflix', web: 'https://www.netflix.com/', package: 'com.netflix.mediaclient', aliases: [] },
+  amazon: { name: 'Amazon', web: 'https://www.amazon.in/', package: 'in.amazon.mShop.android.shopping', aliases: [] },
+  flipkart: { name: 'Flipkart', web: 'https://www.flipkart.com/', package: 'com.flipkart.android', aliases: [] },
+  snapchat: { name: 'Snapchat', web: 'https://www.snapchat.com/', package: 'com.snapchat.android', aliases: ['snap'] },
+  linkedin: { name: 'LinkedIn', web: 'https://www.linkedin.com/', package: 'com.linkedin.android', aliases: ['linked in'] },
+  pinterest: { name: 'Pinterest', web: 'https://www.pinterest.com/', package: 'com.pinterest', aliases: [] },
+  threads: { name: 'Threads', web: 'https://www.threads.com/', package: 'com.instagram.barcelona', aliases: [] },
+  x: { name: 'X', web: 'https://x.com/', package: 'com.twitter.android', aliases: ['twitter'] },
   facebook: { name: 'Facebook', web: 'https://www.facebook.com/', android: 'com.facebook.katana', aliases: ['fb'] },
   canva: { package: 'com.canva.editor', name: 'Canva', web: 'https://www.canva.com/', aliases: [] },
   notion: { package: 'notion.id', name: 'Notion', web: 'https://www.notion.so/', aliases: [] },
+  // Apple's own apps. They have no website, so these links work only on an iPad or iPhone.
+  notes: { name: 'Notes', ios: 'mobilenotes://', appleOnly: true, aliases: ['apple notes', 'note', 'नोट्स'] },
+  reminders: { name: 'Reminders', ios: 'x-apple-reminderkit://', appleOnly: true, aliases: ['apple reminders'] },
+  apple_calendar: { name: 'Apple Calendar', ios: 'calshow://', appleOnly: true, aliases: ['ipad calendar'] },
+  apple_photos: { name: 'Apple Photos', ios: 'photos-redirect://', appleOnly: true, aliases: ['ipad photos', 'gallery'] },
+  files: { name: 'Files', ios: 'shareddocuments://', appleOnly: true, aliases: ['file'] },
+  music: { name: 'Apple Music', ios: 'music://', appleOnly: true, aliases: ['apple music'] },
+  shortcuts: { name: 'Shortcuts', ios: 'shortcuts://', appleOnly: true, aliases: ['shortcut'] },
   chatgpt: { package: 'com.openai.chatgpt', name: 'ChatGPT', web: 'https://chatgpt.com/', aliases: ['chat gpt', 'gpt'], ai: true },
   claude: { package: 'com.anthropic.claude', name: 'Claude', web: 'https://claude.ai/new', aliases: [], ai: true },
   gemini: { package: 'com.google.android.apps.bard', name: 'Gemini', web: 'https://gemini.google.com/app', aliases: ['google gemini'], ai: true },
@@ -25,6 +42,7 @@ export const APPS = {
 // Inside XO's Android app, the person's other installed apps can be opened too.
 // The list stays on the phone: brains are never told which apps are installed.
 export function addInstalledApps(list) {
+  for (const id of Object.keys(APPS)) if (APPS[id].appleOnly) delete APPS[id]; // the phone may have its own Notes
   for (const { name, package: id } of list) {
     const known = Object.values(APPS).find((a) => a.android === id || a.package === id);
     if (known || !name || !id) continue;
