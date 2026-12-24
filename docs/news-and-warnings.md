@@ -35,3 +35,10 @@ The alerts for when XO is closed (below) read SACHET itself.
 `core/warnings.js` holds the matching rules. The script is that same file plus `watcher.txt`, so both follow one set of rules.
 The script reports when it cannot reach SACHET for 2 hours, and sends a weekly "still watching" email.
 It is an extra. The phone's own government emergency alerts stay on.
+
+## The daily newspaper
+- One page, "The XO Daily": official warnings, the person's plans, weather, headlines, world news, most read, this day in history.
+- XO cannot make it while closed. The public part is made on the first open of the day and kept for that day. Warnings and plans are read fresh each time the page opens.
+- Plans come from this device only: tasks (with a date, or a date in their words), and the reminders and timed messages the person allowed.
+  A pasted schedule becomes dated tasks after the person has checked the dates. The page says that changes in other apps do not show.
+- The Google script can email the public part every morning. Plans are never put in it.

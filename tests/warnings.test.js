@@ -156,11 +156,11 @@ async function watcher(place, clockAt) {
   class FakeDate extends Date { constructor(...a) { super(...(a.length ? a : [g.time])); } static now() { return g.time; } }
   const answer = (text, code = 200) => ({ getResponseCode: () => code, getContentText: () => text });
   const box = { Date: FakeDate, console: { error: () => {} }, module: {},
-    UrlFetchApp: { fetch: () => answer(g.list.map((id) => `<dd><a href="https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=${id}">x</a></dd>`).join(''), g.code), fetchAll: (all) => all.map((r) => { const f = g.files[r.url.split('=')[1]]; return answer(f ?? '', f ? 200 : 500); }) },
+    UrlFetchApp: { fetch: (u) => (u.includes('wikipedia') ? answer(JSON.stringify(g.wiki?.(u) ?? {}), g.wiki ? 200 : 500) : answer(g.list.map((id) => `<dd><a href="https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=${id}">x</a></dd>`).join(''), g.code)), fetchAll: (all) => all.map((r) => { const f = g.files[r.url.split('=')[1]]; return answer(f ?? '', f ? 200 : 500); }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => g.props[k] ?? null, setProperty: (k, v) => { assert.ok(v.length < 9000, `${k} is too big for Google`); g.props[k] = v; }, deleteProperty: (k) => { delete g.props[k]; }, deleteAllProperties: () => { g.props = {}; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-    ScriptApp: { getProjectTriggers: () => [...g.triggers], deleteTrigger: (t) => { g.triggers = g.triggers.filter((x) => x !== t); }, newTrigger: (name) => ({ timeBased: () => ({ everyMinutes: (n) => { assert.ok([1, 5, 10, 15, 30].includes(n)); return { create: () => g.triggers.push({ name, n }) }; } }) }) },
-    Session: { getEffectiveUser: () => ({ getEmail: () => 'me@example.com' }) }, MailApp: { sendEmail: (to, title, body) => g.mails.push({ title, body }) }, Utilities: { formatDate: (d) => d.toISOString() },
+    ScriptApp: { getProjectTriggers: () => [...g.triggers], deleteTrigger: (t) => { g.triggers = g.triggers.filter((x) => x !== t); }, newTrigger: (name) => ({ timeBased: () => ({ atHour: (h) => ({ everyDays: () => ({ inTimezone: (z) => ({ create: () => g.triggers.push({ name, n: `${h} ${z}` }) }) }) }), everyMinutes: (n) => { assert.ok([1, 5, 10, 15, 30].includes(n)); return { create: () => g.triggers.push({ name, n }) }; } }) }) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'me@example.com' }) }, MailApp: { sendEmail: (to, title, body) => g.mails.push(typeof to === 'object' ? { title: to.subject, body: to.htmlBody, to: to.to } : { title, body }) }, Utilities: { formatDate: (d) => d.toISOString() },
     CalendarApp: { getDefaultCalendar: () => ({ createEvent: (title, begin) => { const e = { title, begin, pops: [], removeAllReminders() {}, addPopupReminder(m) { assert.ok(m >= 5); this.pops.push(m); } }; g.entries.push(e); return e; } }) } };
   vm.createContext(box);
   vm.runInContext(script, box);
@@ -191,7 +191,7 @@ test('watcher: tests itself, warns once, warns again if it gets worse, and tells
   g.list = ['1', '2', '3', '4'];
   g.run('start');
   g.run('start');
-  assert.deepEqual(g.triggers.map((t) => t.n), [15], 'starting twice leaves one timer');
+  assert.deepEqual(g.triggers.map((t) => t.n), [15, '7 Asia/Kolkata'], 'starting twice leaves one timer of each kind');
   g.entries.length = 0;
   g.props = {};
   g.run('check');
@@ -238,4 +238,24 @@ test('watcher: a warning whose file fails to open is tried again', async () => {
   g.files[3] = cap(3);
   g.run('check');
   assert.equal(g.warned().length, 1);
+});
+
+test('watcher: the morning paper has the public news, escapes it, and says what it could not check', async () => {
+  const g = await watcher(jaipur, NOW);
+  g.files[1] = cap(1);
+  g.list = ['1'];
+  g.wiki = (u) => (u.includes('featured') ? { news: [{ story: '<!--x--><b>Peace</b> &amp; talks <script>bad()</script>' }], mostread: { articles: [{ title: 'Main_Page' }, { title: 'A', titles: { normalized: '<img src=x>Film' } }] } } : { selected: [{ year: 1968, text: 'Apollo 8 <i>orbits</i>' }] });
+  g.run('paper');
+  const good = g.mails.at(-1);
+  assert.equal(good.to, 'me@example.com');
+  assert.match(good.body, /Very Dense Fog \(Severe\)/);
+  assert.match(good.body, /Fog &amp; cold/);
+  assert.match(good.body, /<li>Peace &amp; talks bad\(\)<\/li>/);
+  assert.match(good.body, /<li>Film<\/li>/);
+  assert.match(good.body, /<b>1968<\/b> Apollo 8 orbits/);
+  assert.doesNotMatch(good.body, /<script|<img|Main_Page/);
+  g.wiki = null;
+  g.list = ['1', '9'];
+  g.run('paper');
+  assert.equal(g.mails.at(-1).body.match(/could not check this today/g).length, 4, 'a missing warning file counts as not checked');
 });

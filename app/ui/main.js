@@ -17,6 +17,7 @@ import { detectPlatform } from '../adapters/platform.js';
 import { createRunner } from '../adapters/runner.js';
 import { openStore } from '../adapters/store.js';
 import { createAlerts, itemList } from './alerts.js';
+import { createPaper } from './paper.js';
 import { alwaysCard, permissionCard } from './card.js';
 import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
@@ -62,6 +63,13 @@ const memory = async (type) => (await store.all('memory')).filter((m) => m.type 
 const getSorter = async () => (await import('../core/tiny.js')).sortSentence; // 1.4 MB, so only when needed
 const bulletins = createBulletins();
 const alerts = createAlerts({ store, source: bulletins, log: (entry) => store.put('log', newRow(entry)), openScreen: (id) => show(id), onError: (error) => oops(error) });
+const lookup = createLookup();
+const paper = createPaper({
+  store, source: bulletins, alerts, weather: lookup.weather, openScreen: (id) => show(id), onError: (error) => oops(error),
+  getCity: async () => (await memory('city'))[0]?.text || (await alerts.place())?.district || '',
+  addPlan: ({ title, when, allDay }) => store.put('tasks', newRow({ title, done: false, ...(when && { when, allDay }) })),
+  waiting: () => (phone ? phone.upcoming() : null),
+});
 const agent = createAgent({
   bulletins: { ...bulletins, allowed: alerts.allowed, check: alerts.check },
   gate, getBrain, env,
@@ -70,7 +78,7 @@ const agent = createAgent({
   getSkills: () => memory('skill'),
   getCity: async () => (await memory('city'))[0]?.text || '',
   connectors: createConnectorAgent({ gate, isConnected: connectors.isConnected, read: connectors.read }),
-  lookup: { ...createLookup(), allowed: () => store.get('lookups') },
+  lookup: { ...lookup, allowed: () => store.get('lookups') },
   getFacts: async () => (await memory('fact')).map((m) => m.text),
   findPhone: async (name) => (await memory('contact')).find((m) => m.text.toLowerCase() === name.toLowerCase())?.phone || '',
 });
@@ -334,6 +342,7 @@ async function showResult(result, live) {
     }
   }
   await remember('assistant', result.remember ?? live.textContent);
+  if (result.openScreen) await show(result.openScreen);
 }
 
 async function chatScreen() {
@@ -341,7 +350,7 @@ async function chatScreen() {
     const old = (await store.all('messages')).slice(-60);
     feed.append(...(old.length ? old.map((m) => bubble(m.role, m.content)) : [welcome()]));
   }
-  return el('div', { class: 'chat' }, alerts.banner, el('div', { class: 'scroll' }, feed), composer);
+  return el('div', { class: 'chat' }, alerts.banner, paper.bar, el('div', { class: 'scroll' }, feed), composer);
 }
 
 // ---------- tasks ----------
@@ -374,7 +383,7 @@ async function tasksScreen() {
         el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: task.done, onchange: async (e) => {
           await store.put('tasks', { ...task, done: e.target.checked, changed: new Date().toISOString() });
           show('tasks');
-        } }), el('span', {}, task.title)),
+        } }), el('span', {}, task.title, task.when && el('small', {}, task.allDay ? new Date(task.when).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) : showTime(task.when)))),
         !task.done && pick,
         el('button', { type: 'button', class: 'quiet', 'aria-label': `Delete ${task.title}`, onclick: async () => { await store.remove('tasks', task.id); show('tasks'); } }, 'Delete')),
       area);
@@ -560,7 +569,7 @@ async function settingsScreen() {
 
 // ---------- screens ----------
 
-const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], alerts: ['Alerts', alerts.screen], edit: ['Edit', editScreen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
+const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], paper: ['Paper', paper.screen], alerts: ['Alerts', alerts.screen], edit: ['Edit', editScreen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
 let currentScreen = null;
 let currentScreenId = '';
 
@@ -591,6 +600,7 @@ if (signIn.id) notice(`${CONNECTORS[signIn.id].name} is connected.`);
 if (signIn.error) oops(signIn.error);
 document.documentElement.dataset.ready = 'yes';
 alerts.autoCheck();
+paper.morning();
 
 // The Android app can bring words in: spoken, or shared from another app.
 function fromPhone({ heard, shared, talk, problem }) {
