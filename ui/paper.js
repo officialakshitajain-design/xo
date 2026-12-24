@@ -2,6 +2,7 @@
 // The public part is made once a day, on the first open. Plans and warnings are read fresh every time.
 import { clock } from '../core/bulletins.js';
 import { dayKey, gatherPlans, readPlans } from '../core/paper.js';
+import { plannedPosts } from '../core/posts.js';
 import { itemList } from './alerts.js';
 import { el } from './dom.js';
 
@@ -64,7 +65,7 @@ export function createPaper({ store, source, alerts, weather, getCity, addPlan, 
   }
 
   async function plansSection() {
-    const plans = gatherPlans({ tasks: await store.all('tasks'), log: await store.all('log'), waiting: waiting() });
+    const plans = gatherPlans({ tasks: await store.all('tasks'), log: await store.all('log'), waiting: waiting(), posts: plannedPosts(await store.all('memory')) });
     const part = (name, list, withDay) => list.length > 0 && [el('h3', {}, name), planList(list.slice(0, 20), withDay), list.length > 20 && el('p', { class: 'note' }, `And ${list.length - 20} more in Tasks.`)];
     return el('section', { class: 'lead' }, el('h2', {}, 'Your plans'),
       el('h3', {}, 'Today'), plans.today.length ? planList(plans.today, false) : el('p', {}, 'Nothing is planned for today in XO.'),

@@ -18,9 +18,10 @@ export function whatsappLink({ phone, message }) {
 }
 
 export function createRunner({ platform, phone = null, connectors = null, win = window }) {
+  const withConnectors = (run) => (action, attachment) => (connectors?.canChange(action.kind) ? connectors.change(action, attachment) : run[action.kind](action.params, attachment));
   if (phone) {
     const run = phoneActions(phone, { searchLink: SEARCH_LINK, whatsappLink });
-    return (action, attachment) => run[action.kind](action.params, attachment);
+    return withConnectors(run);
   }
   const open = (link) => {
     if (link.startsWith('https://')) {
@@ -54,6 +55,12 @@ export function createRunner({ platform, phone = null, connectors = null, win = 
       open(appLink(app, platform));
       return copied.catch(() => { throw new Error('The app opened, but the task could not be copied. Copy it from the chat above.'); });
     },
+    post_share: ({ caption }, file) => {
+      // Both must start inside the tap, so neither waits for the other.
+      const copied = caption ? win.navigator.clipboard.writeText(caption) : Promise.resolve();
+      const shared = Promise.resolve(run.share_file({}, file));
+      return shared.then(() => copied.catch(() => { throw new Error('The file was shared, but the caption could not be copied. Copy it from the card above.'); }));
+    },
     share_file: (_, file) => {
       if (platform !== 'desktop' && win.navigator.canShare?.({ files: [file] })) {
         return win.navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') throw e; });
@@ -62,5 +69,5 @@ export function createRunner({ platform, phone = null, connectors = null, win = 
     },
   };
 
-  return (action, attachment) => (connectors?.canChange(action.kind) ? connectors.change(action) : run[action.kind](action.params, attachment));
+  return withConnectors(run);
 }

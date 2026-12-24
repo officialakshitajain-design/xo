@@ -38,7 +38,8 @@ export function readPlan(line, now = new Date()) {
 export const readPlans = (text, now = new Date()) => String(text).split(/\n|;/).map((line) => readPlan(line, now)).filter(Boolean).slice(0, 200);
 
 // `waiting` is what XO's Android app will notify about. In a browser it is null.
-export function gatherPlans({ tasks = [], log = [], waiting = null }, now = new Date()) {
+// `posts` comes from plannedPosts() in posts.js.
+export function gatherPlans({ tasks = [], log = [], waiting = null, posts = [] }, now = new Date()) {
   const all = [];
   for (const t of tasks) {
     if (t.done) continue;
@@ -51,6 +52,7 @@ export function gatherPlans({ tasks = [], log = [], waiting = null }, now = new 
     all.push({ title: l.kind === 'whatsapp' ? `WhatsApp${l.params.to ? ` to ${l.params.to}` : ''}: ${l.params.message}` : l.params.title, when: l.params.when, allDay: false, from: l.kind === 'whatsapp' ? 'Timed message' : 'Reminder' });
   }
   for (const w of waiting ?? []) all.push({ title: w.type === 'whatsapp' ? `WhatsApp to ${w.title}` : w.title, when: new Date(w.at).toISOString(), allDay: false, from: w.type === 'whatsapp' ? 'Timed message' : 'Reminder' });
+  for (const p of posts) all.push({ title: `Instagram: ${p.title}`, when: p.when, allDay: false, from: p.state === 'scheduled' ? 'Scheduled in Instagram' : 'Planned post' });
 
   const seen = new Set();
   const plans = all.filter((p) => { const key = `${p.title.toLowerCase()}|${p.when}`; return !seen.has(key) && seen.add(key); })

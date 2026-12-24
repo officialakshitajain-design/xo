@@ -17,6 +17,7 @@ const PATHS = {
   chat: 'M4 5h16v11H9l-5 4z',
   tasks: 'M4 6l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7',
   edit: 'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',
+  posts: 'M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4M15 8v.5',
   alerts: 'M12 4l9 16H3zM12 10v4M12 17v.5',
   paper: 'M4 4h13v16H6a2 2 0 0 1-2-2zM17 9h3v9a2 2 0 0 1-2 2M7 8h7M7 12h7M7 16h4',
   memory: 'M6 3h12v18l-6-4-6 4z',

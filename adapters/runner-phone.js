@@ -34,6 +34,7 @@ export function phoneActions(phone, { searchLink, whatsappLink }) {
       return later('reminder', p.title, p.when, '');
     },
     hand_off: ({ app, task }) => { phone.act('copy', { text: task }); return openApp(app); },
+    post_share: ({ caption }, file) => { if (caption) phone.act('copy', { text: caption }); return sendFile(phone, file); },
     share_file: (_, file) => sendFile(phone, file),
   };
 }

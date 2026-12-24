@@ -176,3 +176,14 @@ input[type=range] { width: 100%; min-height: 44px; padding: 0 !important; border
 .paper details > button, .paper details div > button { margin-top: .75rem; }
 .paper summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--focus); font-weight: 600; }
 @media (max-width: 400px) { #nav button { font-size: .6875rem; padding-inline: 0; } }
+.posts summary { cursor: pointer; min-height: 44px; display: list-item; padding: .6rem 0; font-weight: 600; }
+.post-editor { width: 100%; max-width: 640px; }
+.checks { list-style: none; margin: 0; padding: 0; color: var(--soft); font-size: .875rem; }
+.checks .bad { color: var(--bad); font-weight: 600; }
+.caption { white-space: pre-wrap; overflow-wrap: anywhere; margin: .25rem 0; }
+.preview img, .preview video { max-width: min(100%, 320px); max-height: 50vh; border-radius: 10px; }
+.posts .buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+.connectors h3 { margin: 1.5rem 0 .25rem; }
+.connectors code { overflow-wrap: anywhere; font-size: .875rem; }
+.posts .stack { grid-template-columns: minmax(0, 1fr); }
+.posts .stack > .buttons { width: 100%; }
