@@ -69,7 +69,7 @@ async function getBrain() {
 }
 
 const memory = async (type) => (await store.all('memory')).filter((m) => m.type === type);
-const getSorter = async () => (await import('../core/tiny.js')).sortSentence; // 1.4 MB, so only when needed
+const getSorter = async () => (await import('../core/tiny.js')).sortSentence; // 2 MB, so only when needed
 const bulletins = createBulletins();
 const alerts = createAlerts({ store, source: bulletins, log: (entry) => store.put('log', newRow(entry)), openScreen: (id) => show(id), onError: (error) => oops(error) });
 const lookup = createLookup();

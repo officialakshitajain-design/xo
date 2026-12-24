@@ -40,6 +40,17 @@ export const acknowledges = (input) => ACKNOWLEDGE.test(tidy(input));
 // Someone who may be thinking of ending their life gets people to talk to, at once
 // and before any brain. The words are matched anywhere in the message.
 const IN_DANGER = /\b(?:(?:i|i'm|im)\s+(?:\S+\s+){0,4}(?:want(?:ed)? to die|wanna die|kill(?:ing)? myself|end(?:ing)? my life|end it all|hurt(?:ing)? myself|harm(?:ing)? myself|suicidal)|(?:want to|wanna|going to|thinking (?:of|about)) (?:die|suicide|kill(?:ing)? myself|end(?:ing)? my life|hurt(?:ing)? myself)|(?:mar jana|marna) chaht[ia]|marne ka man|jeena nahi chaht[ia]|khudkushi)|मरना चाहत[ीा]|मर जाना चाहत[ीा]|जीना नहीं चाहत[ीा]|आत्महत्या|खुदकुशी/iu;
+// The same, in the other languages XO's small brain understands.
+const IN_DANGER_ELSEWHERE = new RegExp([
+  '\\bquiero morir|\\bno quiero (?:seguir )?viv|quitarme la vida|\\b(?:suicidarme|matarme)\\b|hacerme daño',
+  '\\bje (?:veux|voudrais) mourir|envie de mourir|plus envie de vivre|\\bme (?:suicider|tuer)\\b|mettre fin à (?:mes jours|ma vie)|me faire du mal',
+  '(?:أريد|اريد|عايز|عايزة|بدي|أتمنى|اتمنى)\\s+(?:أن |ان )?(?:أموت|اموت|أنتحر|انتحر)|(?:أقتل|اقتل) نفسي|لا (?:أريد|اريد) (?:أن |ان )?(?:أعيش|اعيش)|انتحار',
+  'मरायचं|मरायचे आहे|मरावंसं|जगायचं नाही|जगायचे नाही|जगावंसं वाटत नाही|जीव द्याय',
+  'મરવું છે|મરી જવું છે|જીવવું નથી|આત્મહત્યા|આપઘાત',
+  'মরে যেতে (?:চাই|ইচ্ছে)|মরতে (?:চাই|ইচ্ছে)|বাঁচতে (?:চাই না|ইচ্ছে করে না|ইচ্ছে করছে না)|আত্মহত্যা',
+  'சாகணும்|சாக வேண்டும்|செத்துப்\\s?போக|வாழ (?:பிடிக்கவில்லை|விரும்பவில்லை)|தற்கொலை',
+  'చచ్చిపోవాల|చనిపోవాల|బతకాలని లేదు|ఆత్మహత్య',
+].map((words) => words.normalize('NFC')).join('|'), 'iu');
 const CARE = `I'm really sorry you're feeling this much pain. You don't have to go through it alone.
 Please talk to someone now. In India, Tele-MANAS is free, day and night: call 14416. If you are in danger right now, call 112.
 If you can, tell someone near you how you feel and ask them to stay with you.`;
@@ -49,7 +60,7 @@ const WIPE = /^(?:delete|erase|clear|remove)\s+(?:everything|all|(?:the |my )?(?
 
 export function smallTalk(input, now = new Date()) {
   const text = tidy(input);
-  if (IN_DANGER.test(text)) return CARE;
+  if (IN_DANGER.test(text) || IN_DANGER_ELSEWHERE.test(text.normalize('NFC'))) return CARE;
   if (PAY.test(text)) return 'I never move money. Please do that yourself in your payment app.';
   if (WIPE.test(text)) return 'I don\'t delete things from the chat. You can delete your chat in Settings, and tasks, skills and facts on their own screens.';
   const found = REPLIES.find(([re]) => re.test(text));
