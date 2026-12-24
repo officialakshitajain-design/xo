@@ -11,6 +11,7 @@ import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
 import { asksForPaper } from './paper.js';
 import { readPostCommand } from './posts.js';
+import { readSiteCheck } from './site.js';
 import { findSkill, readSkill } from './skills.js';
 import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
 import { readStudio } from './studio.js';
@@ -41,7 +42,7 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !readStudio(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !smallTalk(text, now) && !readStudio(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
@@ -125,6 +126,11 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (connected) return connected;
       const post = readPostCommand(text, now());
       if (post) return { by: 'commands', ...post };
+
+      // "Test my website" opens it in the browser when the add-on is there. Anything about Google goes to the website check.
+      const tests = readBrowse(text)?.mode === 'test' && /\btest\b/i.test(text) && !/\b(?:seo|speed|google|rank\w*)\b/i.test(text);
+      const site = readSiteCheck(text);
+      if (site && !(tests && await browser?.version())) return { type: 'answer', by: 'commands', text: site.address ? 'I can check that page. Look at the address first.' : 'I can check your website. Which page?', offerSite: site };
 
       const chat = smallTalk(text, now());
       if (chat) return { type: 'answer', text: chat, by: 'commands' };

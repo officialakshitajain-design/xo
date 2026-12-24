@@ -136,3 +136,11 @@ test('PERMISSION: only the runner starts browser work, and a brain can never sug
   assert.equal(read('app/ui/main.js').match(/browse\.run\b/g).length, 1);
   assert.match(read('app/adapters/runner.js'), /use_browser: \(\{ plan \}\) => browse\(JSON\.parse\(plan\)\)/);
 });
+
+test('"test my website" uses the browser only with the add-on, and questions about Google never do', async () => {
+  const kind = async (version, text) => { const r = await agentWith(version).handle(text); return r.offerSite ? 'site check' : r.requests?.[0].action.kind; };
+  assert.equal(await kind('1.0', 'test my website example.com'), 'use_browser');
+  assert.equal(await kind('', 'test my website example.com'), 'site check');
+  assert.equal(await kind('1.0', 'check my website example.com'), 'site check');
+  assert.equal(await kind('1.0', 'test the seo of my website example.com'), 'site check');
+});

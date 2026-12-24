@@ -69,6 +69,8 @@ When any file in `app/` changes, raise `VERSION` in both `app/sw.js` and `app/co
 XO goes online only for the brain you choose and, after you allow it, for facts (Wikipedia) and weather (Open-Meteo, free for non-commercial use).
 A second permission covers news (GDELT, Wikipedia), official warnings (India's SACHET, through a free mirror) and earthquakes (US Geological Survey). See `docs/news-and-warnings.md`.
 
+The website check sends one address, after a yes each time, to Jina Reader and, with the person's own key, to Google PageSpeed Insights. See `docs/website-check.md`.
+
 "Always allow" exists only for actions that define `always` in `app/core/actions.js`: opening one named app, and setting reminders. Everything else asks every time, and an architecture test keeps it that way. Skills people teach are plain sentences (`app/core/skills.js`); each step goes through the same permission gate.
 
 `app/core/tiny.js` is XO's own small brain, trained from scratch, for loose sentences the commands miss. It works offline and is loaded only when needed. When it is unsure, XO says so and always shows the card, even for something that is always allowed.

@@ -16,6 +16,7 @@ import { createLookup } from '../adapters/lookup.js';
 import { connectPhone } from '../adapters/phone.js';
 import { detectPlatform } from '../adapters/platform.js';
 import { createRunner } from '../adapters/runner.js';
+import { createSiteReader } from '../adapters/site.js';
 import { openStore } from '../adapters/store.js';
 import { createAlerts, itemList } from './alerts.js';
 import { createPaper } from './paper.js';
@@ -25,6 +26,7 @@ import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
 import { metaSettings } from './meta.js';
 import { createPosts } from './posts.js';
+import { createSiteCheck } from './site.js';
 import { deleteSkillCard, skillCard } from './skills.js';
 import { createStudio } from './studio.js';
 
@@ -291,6 +293,14 @@ function lookupCard({ question, wanted }) {
   return card;
 }
 
+// The website check. The report stays on the screen only. The chat keeps just how many things were found.
+const siteCheck = createSiteCheck({
+  store, reader: createSiteReader(), onError: oops,
+  log: (entry) => store.put('log', newRow(entry)),
+  said: (text) => remember('assistant', text),
+  search: (query, after) => after.after(showRequest(gate.suggest({ kind: 'search', params: { query } }))),
+});
+
 // Lets the person add the free brain without leaving the chat, then answers the question.
 function brainOffer(question) {
   const area = el('div', { class: 'offer' });
@@ -354,6 +364,7 @@ async function showResult(result, live) {
       const { screen, words } = result;
       feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, screen === 'photo' ? 'Choose a photo' : 'Choose a video')));
     }
+    if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
     if (result.offerBrain) feed.append(brainOffer(result.offerBrain));
     if (result.offerSearch) {
@@ -644,7 +655,7 @@ if (phone) {
 } else if ('serviceWorker' in navigator) {
   // Loads a new version by itself, but never while the person is in the middle of something.
   let updated = false;
-  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor');
+  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor, .site-report');
   const refresh = () => { if (updated && idle()) location.reload(); };
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updated = true; refresh(); });
   setInterval(refresh, 5000);

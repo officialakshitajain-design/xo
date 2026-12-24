@@ -77,9 +77,9 @@ test('LAYERS: no circular imports', () => {
 });
 
 test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
-  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'sw.js']);
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'adapters/site.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
-  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com'].sort());
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://r.jina.ai', 'https://pagespeedonline.googleapis.com', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com'].sort());
 });
 
 test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
@@ -132,6 +132,16 @@ test('ADS: the Meta key is known to one file, and reading never sends a change',
 test('CONNECTORS: sign-ins stay in the settings, and no client details are in the code', () => {
   assert.deepEqual(filesWith(/googleSignIns|googleClient\b|googlePending/), ['adapters/google.js']);
   for (const f of own.filter((x) => x !== 'core/tiny-weights.js')) assert.ok(!/\d{6,}-\w+\.apps\.googleusercontent|GOCSPX|ya29\.|1\/\/0/.test(read(f)), f);
+});
+
+test('PRIVACY: the website check asks first, and a page\'s words stay out of the chat and the brains', () => {
+  assert.deepEqual(filesWith(/speedKey/), ['ui/site.js']);
+  assert.deepEqual(filesWith(/DOMParser/), ['adapters/bulletins.js', 'adapters/site.js']);
+  assert.deepEqual(filesWith(/createSiteReader/), ['adapters/site.js', 'ui/main.js']);
+  for (const f of own.filter((x) => imports(x).some((i) => /(?:site|audit)\.js$/.test(i)))) assert.ok(['adapters/speed.js', 'core/agent.js', 'core/audit.js', 'ui/main.js', 'ui/site.js'].includes(f), f);
+  assert.ok(!imports('ui/site.js').some((i) => /brain|agent|gate|runner/.test(i)));
+  // Only the host the person typed and counts are saved.
+  assert.deepEqual(code('ui/site.js').match(/said\(.*\)/g), ['said(`I checked ${hostname}. ${summary(result.findings)}`)']);
 });
 
 test('PRIVACY: phone numbers are not part of what brains are told', () => {
