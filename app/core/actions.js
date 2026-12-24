@@ -3,6 +3,7 @@
 
 import { APPS, AI_APPS, findApp } from './apps.js';
 import { connectorActions } from './connector-actions.js';
+import { metaActions } from './meta-actions.js';
 
 const clean = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max);
 const need = (v, what) => { if (!v) throw new Error(`${what} is missing.`); return v; };
@@ -148,6 +149,7 @@ export const ACTIONS = {
     }[fileKind(p.name)] ?? 'Your device asks where to save it.'),
   },
   ...connectorActions({ clean, need, toDate, showTime }),
+  ...metaActions({ clean, need, toDate, showTime }),
 };
 
 // Turns a suggestion into a checked, unchangeable action. Throws if it is not allowed.

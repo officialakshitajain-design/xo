@@ -52,7 +52,7 @@ export function permissionCard(request, gate, { onDone, onError }) {
     } else if (field.long) {
       input = el('textarea', { rows: Math.min(8, Math.max(2, Math.ceil(value.length / 38))), value });
     } else {
-      input = el('input', { type: field.type || 'text', value });
+      input = el('input', { type: field.type || 'text', inputMode: field.inputMode, value });
     }
     input.addEventListener('input', () => edit(field, input));
     return el('label', {}, el('span', {}, field.label), input);

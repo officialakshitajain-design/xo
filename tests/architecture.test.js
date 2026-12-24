@@ -77,9 +77,9 @@ test('LAYERS: no circular imports', () => {
 });
 
 test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
-  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'sw.js']);
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
-  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com'].sort());
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com', 'https://rupload.facebook.com'].sort());
 });
 
 test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
@@ -90,8 +90,8 @@ test('PRIVACY: the Gemini key is read only by the screen file and never in a bac
 test('CONNECTORS: only the runner can change anything in a connected app', () => {
   assert.deepEqual(filesWith(/connectors\??\.change\b/), ['adapters/runner.js']);
   assert.deepEqual(usedBy('adapters/connectors.js'), ['ui/main.js']);
-  for (const f of ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/google.js']) assert.deepEqual(usedBy(f), ['adapters/connectors.js'], f);
-  assert.deepEqual(filesWith(/\.change\(action\)|\bchange: \{/), ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/runner.js']);
+  for (const f of ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/google.js', 'adapters/meta.js']) assert.deepEqual(usedBy(f), ['adapters/connectors.js'], f);
+  assert.deepEqual(filesWith(/\.change\(action, attachment\)|\bchange: \{/), ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/meta.js', 'adapters/runner.js']);
   // Reading is always a plain GET, so it cannot change anything.
   for (const f of ['adapters/google-calendar.js', 'adapters/google-mail.js']) {
     const reads = code(f).split(/\bchange: \{/)[0];
@@ -101,14 +101,32 @@ test('CONNECTORS: only the runner can change anything in a connected app', () =>
 
 test('CONNECTORS: every change asks each time and is hidden from brains', () => {
   const kinds = Object.keys(ACTIONS).filter((k) => ACTIONS[k].connector);
-  assert.deepEqual(kinds, ['calendar_add', 'calendar_change', 'calendar_delete', 'mail_send']);
+  assert.deepEqual(kinds, ['calendar_add', 'calendar_change', 'calendar_delete', 'mail_send', 'post_share', 'instagram_post', 'ad_draft', 'ad_start', 'ad_pause', 'ad_budget']);
   for (const k of kinds) { assert.equal(ACTIONS[k].always, undefined, k); assert.equal(ACTIONS[k].internal, true, k); }
-  for (const f of own.filter((x) => x.startsWith('adapters/brain-') || x === 'core/intent.js')) assert.ok(!imports(f).some((i) => /connector|google|mail/.test(i)), f);
+  for (const f of own.filter((x) => x.startsWith('adapters/brain-') || x === 'core/intent.js')) assert.ok(!imports(f).some((i) => /connector|google|mail|meta|ads|posts/.test(i)), f);
 });
 
 test('CONNECTORS: XO asks Google for the least it needs', () => {
   const scopes = [...read('core/connectors.js').matchAll(/\$\{GOOGLE\}([\w.]+)/g)].map((m) => m[1]);
   assert.deepEqual(scopes, ['calendar.events.owned', 'gmail.messages.readonly', 'gmail.send']);
+});
+
+test('ADS: anything new is made paused, and only starting an ad turns one on', () => {
+  const parts = code('core/ads.js').split('export function adParts')[1];
+  assert.ok(!/ACTIVE/.test(parts));
+  assert.equal(parts.match(/status: 'PAUSED'/g).length, 3);
+  const online = code('adapters/meta.js');
+  const starting = online.slice(online.indexOf('async function start('), online.indexOf('async function pause('));
+  assert.equal(online.match(/'ACTIVE'/g).length, starting.match(/'ACTIVE'/g).length);
+  assert.ok(starting.lastIndexOf("'ACTIVE'") > starting.indexOf('p.campaign, { status:'), 'the campaign is turned on last');
+});
+
+test('ADS: the Meta key is known to one file, and reading never sends a change', () => {
+  assert.deepEqual(filesWith(/metaAccount/), ['adapters/meta.js']);
+  const online = code('adapters/meta.js');
+  const reads = online.slice(online.indexOf('read: {'), online.indexOf('change: {'));
+  assert.ok(!/send\(|post: true/.test(reads));
+  assert.ok(!/key/.test(online.slice(online.indexOf('async function status('), online.indexOf('const disconnect')).split('return').slice(1).join('')));
 });
 
 test('CONNECTORS: sign-ins stay in the settings, and no client details are in the code', () => {
