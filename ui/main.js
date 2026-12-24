@@ -49,8 +49,10 @@ async function getBrain() {
 }
 
 const memory = async (type) => (await store.all('memory')).filter((m) => m.type === type);
+const getSorter = async () => (await import('../core/tiny.js')).sortSentence; // 1.4 MB, so only when needed
 const agent = createAgent({
   gate, getBrain, env,
+  getSorter,
   getTasks: () => store.all('tasks'),
   getSkills: () => memory('skill'),
   getCity: async () => (await memory('city'))[0]?.text || '',
@@ -98,7 +100,7 @@ const saveSkill = async (skill, id) => {
   const old = id && (await memory('skill')).find((s) => s.id === id);
   await store.put('memory', { ...(old || newRow({})), ...skill, changed: new Date().toISOString() });
 };
-const editSkill = (draft, onClose) => skillCard(draft, { getSkills: () => memory('skill'), needsBrain, save: saveSkill, onClose });
+const editSkill = (draft, onClose) => skillCard(draft, { getSkills: () => memory('skill'), needsBrain: async (step) => needsBrain(step, await getSorter()), save: saveSkill, onClose });
 const removeSkill = (skill, onClose) => deleteSkillCard(skill, { remove: (id) => store.remove('memory', id), onClose });
 
 // ---------- chat ----------
@@ -273,7 +275,7 @@ async function showResult(result, live) {
     live.textContent = `I will remember: ${result.fact}`;
   } else if (result.type === 'request') {
     if (result.text) { live.className = 'message assistant'; live.textContent = result.text; } else live.remove();
-    for (const request of result.requests) feed.append(await askOrRun(request));
+    for (const request of result.requests) feed.append(await (result.unsure ? showRequest : askOrRun)(request)); // a guess is always asked
     await remember('assistant', [result.text, ...result.requests.map((r) => `(I prepared: ${r.title})`)].filter(Boolean).join('\n'));
     return;
   } else if (result.type === 'skill') {

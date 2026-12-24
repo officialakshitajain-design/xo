@@ -16,8 +16,12 @@ export function skillCard(draft, { getSkills, needsBrain, save, onClose = () => 
   const note = el('p', { class: 'note' });
   const problem = el('p', { class: 'problem', role: 'alert' });
   const lines = () => steps.value.split('\n').map((s) => s.trim()).filter(Boolean);
-  const check = () => {
-    const hard = lines().filter((s) => needsBrain(s));
+  const check = async () => {
+    const now = steps.value;
+    const list = lines();
+    const needs = await Promise.all(list.map(needsBrain));
+    if (steps.value !== now) return; // changed while checking
+    const hard = list.filter((_, i) => needs[i]);
     note.textContent = hard.length ? `These steps need a brain such as Gemini: ${hard.map((s) => `"${s}"`).join(', ')}.` : 'XO still asks before a step opens or sends something, unless you chose Always allow for it.';
   };
   steps.addEventListener('input', check);

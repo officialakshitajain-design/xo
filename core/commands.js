@@ -94,6 +94,7 @@ export function readCommand(input, now = new Date()) {
 
   for (const re of TASK_LIST) if ((m = short.match(re))) return { type: 'task', title: strip(m[1]) };
 
+  if (/^(?:my name is|mera naam)\s+\S/iu.test(text)) return { type: 'remember', fact: short };
   if ((m = text.match(REMEMBER))) return { type: 'remember', fact: strip(m[1]) };
 
   if ((m = text.match(HAND_OFF) || text.match(HAND_OFF_HI))) {

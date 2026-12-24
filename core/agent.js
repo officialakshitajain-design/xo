@@ -29,12 +29,16 @@ const ASKS = /^(?:why|how (?:do|does|did|can|could|should|to|are|is|much|many)|w
 const LIVE = /\b(?:today|tonight|tomorrow|now|near|nearby|nearest|weather|prices?|score|traffic|latest|current|news|route|tickets?|aaj|abhi|kal|whatsapp|remind|calendar)\b/i;
 export const isPlainQuestion = (text) => ASKS.test(text.trim()) && !LIVE.test(text);
 
+// Below this, XO says it is guessing. Chosen on tests/everyday.js and everyday-fresh.js.
+const SURE = 0.8;
+
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
-// True when only a brain could handle this message.
-export const needsBrain = (text, now = new Date()) => !smallTalk(text, now) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readLookup(text);
+// True when only a brain such as Gemini could handle this message.
+export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readLookup(text)
+  && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', lookup = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Fills in a number the person used before. The card still shows it for checking.
   const suggest = async (raw) => {
     if (['whatsapp', 'call'].includes(raw.kind) && raw.params?.to && !raw.params.phone) {
@@ -98,6 +102,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       let command = readCommand(text, now());
       let by = 'commands';
       let brain = null;
+      let unsure = false;
       if (command.type === 'chat') {
         brain = await getBrain();
         const city = step ? null : askedCity;
@@ -109,20 +114,32 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
           if (found) return found;
         }
         if (!brain && acknowledges(text)) return { type: 'answer', text: 'Okay. Tell me when you need something.', by };
-        if (!brain) return { type: 'answer', text: NO_BRAIN, by, offerBrain: text, offerSearch: text };
+        // XO's own small brain sorts what the commands missed. Gemini and Ollama do this themselves.
+        const sorts = getSorter && (!brain || brain.sort) && !isPlainQuestion(text);
+        if (sorts) {
+          const form = (await getSorter())(text);
+          command = readIntent(form, text, now());
+          if (command.type !== 'chat') {
+            by = 'tiny';
+            unsure = form.sure < SURE;
+          }
+        }
+        if (!brain && command.type === 'chat') return { type: 'answer', text: NO_BRAIN, by, offerBrain: text, offerSearch: text };
         // A small model cannot call tools reliably, but it can sort a sentence.
-        if (brain.sort && !isPlainQuestion(text)) {
+        if (!sorts && brain?.sort && !isPlainQuestion(text)) {
           command = readIntent(await brain.sort(text, { signal }), text, now());
           by = brain.id;
         }
       }
+      if (unsure && command.type === 'task') return { type: 'answer', text: `Did you mean a task? If so, say "add task ${command.title}".`, by, offerSearch: text };
+      if (unsure && command.type === 'remember') return { type: 'answer', text: `Should I remember that? If so, say "remember that ${command.fact}".`, by };
       if (command.type === 'task') return { type: 'task', title: command.title };
       if (command.type === 'remember') return { type: 'remember', fact: command.fact };
       if (command.type === 'unknown_app') return { type: 'answer', text: cannotOpen(command.name, env), by, offerSearch: command.name };
       if (command.type === 'ask') return { type: 'answer', text: command.text, by };
       if (command.type === 'action') {
         try {
-          return { type: 'request', requests: [await suggest(command.action)], text: '', by };
+          return { type: 'request', requests: [await suggest(command.action)], text: unsure ? 'I am not sure I understood. Is this what you want?' : '', by, unsure };
         } catch (error) {
           return { type: 'answer', text: error.message, by };
         }

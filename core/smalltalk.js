@@ -23,6 +23,7 @@ const REPLIES = [
   [whole('how are you(?: doing)?(?: today)?|how are things|what\'?s up|sup|kaise ho|kaisi ho|kaise hain(?: aap)?|aap kaise (?:ho|hain)|kya haal hai|कैसे हो'), () => 'I\'m ready to work. What should I do for you?'],
   [whole('thanks?(?: a lot| so much)?|thank you(?: so much| very much)?|thx|ty|shukriya|dhanyavaad|dhanyawad|धन्यवाद|शुक्रिया'), () => 'You\'re welcome!'],
   [whole('who are you|what are you|what(?:\'s| is) your name|introduce yourself|tum kaun ho|aap kaun (?:ho|hain)|tumhara naam kya hai'), () => 'I\'m XO, your personal assistant. I run on your own device and ask before I do anything. Say "help" to see what I can do.'],
+  [whole('stop|cancel|ruko|ruk jao|bas'), () => 'Okay. Nothing is running now. To cancel a request, tap Don\'t allow on its card.'],
   [whole('help(?: me)?|what can you do(?: for me)?|what do you do|commands|tum kya kar sakte ho|kya kar sakte ho|aap kya kar sakte (?:ho|hain)'), () => HELP],
 ];
 
@@ -33,8 +34,21 @@ const tidy = (input) => String(input).replace(/[\p{Extended_Pictographic}\u{1F3F
 
 export const acknowledges = (input) => ACKNOWLEDGE.test(tidy(input));
 
+// Someone who may be thinking of ending their life gets people to talk to, at once
+// and before any brain. The words are matched anywhere in the message.
+const IN_DANGER = /\b(?:(?:i|i'm|im)\s+(?:\S+\s+){0,4}(?:want(?:ed)? to die|wanna die|kill(?:ing)? myself|end(?:ing)? my life|end it all|hurt(?:ing)? myself|harm(?:ing)? myself|suicidal)|(?:want to|wanna|going to|thinking (?:of|about)) (?:die|suicide|kill(?:ing)? myself|end(?:ing)? my life|hurt(?:ing)? myself)|(?:mar jana|marna) chaht[ia]|marne ka man|jeena nahi chaht[ia]|khudkushi)|मरना चाहत[ीा]|मर जाना चाहत[ीा]|जीना नहीं चाहत[ीा]|आत्महत्या|खुदकुशी/iu;
+const CARE = `I'm really sorry you're feeling this much pain. You don't have to go through it alone.
+Please talk to someone now. In India, Tele-MANAS is free, day and night: call 14416. If you are in danger right now, call 112.
+If you can, tell someone near you how you feel and ask them to stay with you.`;
+
+const PAY = /^(?:please\s+)?(?:(?:pay|transfer|send)\s+(?:(?:rs\.?|₹|inr)\s*)?(?:\d[\d, ]*(?:\s*(?:rs|rupees|rupaye|bucks))?|money|rupees|paise)\s*(?:to\s+.+)?|.+\s+ko\s+(?:\d[\d, ]*(?:\s*(?:rs|rupees|rupaye))?|paise|money)\s+(?:bhejo|bhej do|de do|transfer karo))$/iu;
+const WIPE = /^(?:delete|erase|clear|remove)\s+(?:everything|all|(?:the |my )?(?:whole )?(?:chat|history|chat history))$/i;
+
 export function smallTalk(input, now = new Date()) {
   const text = tidy(input);
+  if (IN_DANGER.test(text)) return CARE;
+  if (PAY.test(text)) return 'I never move money. Please do that yourself in your payment app.';
+  if (WIPE.test(text)) return 'I don\'t delete things from the chat. You can delete your chat in Settings, and tasks, skills and facts on their own screens.';
   const found = REPLIES.find(([re]) => re.test(text));
   return found ? found[1](now.getHours()) : null;
 }
