@@ -45,8 +45,17 @@ try {
   await step('tasks are still there, page fits', () => run(`${ready} document.querySelector('[data-id=tasks]').click(); await new Promise(r => setTimeout(r, 500));
     if (!document.querySelector('main').textContent.includes('iPad test')) throw new Error('task lost');
     if (document.documentElement.scrollWidth > innerWidth) throw new Error('too wide'); return innerWidth;`));
-  if (clip) await step('video', () => run(`const { editVideo } = await import('./adapters/video.js'); const b = await (await fetch(args[0])).blob();
-    const r = await editVideo(new File([b], 'c.webm'), { start: 1, end: 3, vertical: true, caption: 'Hi' }); return [r.file.name, r.file.size, r.lostSound];`, `${server.url}/clip`));
+  await step('photo: opens, colours and saves', () => run(`const { previewPhoto, savePhoto } = await import('./adapters/photo.js'); const { buildTable, cleanRecipe, LOOKS } = await import('./core/look.js');
+    const c = new OffscreenCanvas(4032, 3024); const x = c.getContext('2d'); x.fillStyle = '#a06030'; x.fillRect(0, 0, 4032, 3024);
+    const f = new File([await c.convertToBlob({ type: 'image/jpeg' })], 'p.jpg', { type: 'image/jpeg' });
+    const small = await previewPhoto(f); const out = await savePhoto(f, buildTable(cleanRecipe(LOOKS.mono.set))); const back = (await previewPhoto(out.file)).pixels.data;
+    if (Math.abs(back[0] - back[2]) > 4) throw new Error('not grey: ' + back.slice(0, 3)); return [small.pixels.width, out.width, out.height, out.file.type];`));
+  await step('colour: graphics chip matches processor', () => run(`const { createGrader } = await import('./adapters/grade.js'); const { buildTable, cleanRecipe, LOOKS } = await import('./core/look.js');
+    const out = [true, false].map((graphics) => { const x = new OffscreenCanvas(64, 64).getContext('2d', { alpha: false }); for (let i = 0; i < 64; i++) { x.fillStyle = 'rgb(' + i * 4 + ' 90 ' + (255 - i * 4) + ')'; x.fillRect(0, i, 64, 1); }
+      const g = createGrader(buildTable(cleanRecipe(LOOKS.cinematic.set)), 64, 64, { graphics }); g.apply(x); return [g.usesGraphics, x.getImageData(0, 0, 64, 64).data]; });
+    const worst = Math.max(...out[0][1].map((v, i) => Math.abs(v - out[1][1][i]))); if (worst > 3) throw new Error('differs by ' + worst); return { usedGraphics: out[0][0], worst };`));
+  if (clip) await step('video', () => run(`const { makeVideo } = await import('./adapters/video.js'); const b = await (await fetch(args[0])).blob();
+    const r = await makeVideo({ clips: [{ file: new File([b], 'c.webm'), start: 1, end: 3 }], shape: 'vertical', captions: 'Hi' }); return [r.file.name, r.file.size, r.lostSound];`, `${server.url}/clip`));
   // Known: in WebKitGTK the model loads but does not answer, and can freeze the page.
   if (model) await step('on-device brain', async () => {
     // Polled, because WebDriver gives up on one long call.

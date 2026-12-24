@@ -125,12 +125,20 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         if (request == PICK_FILE && filePicked != null) {
-            filePicked.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            filePicked.onReceiveValue(pickedFiles(result, data));
             filePicked = null;
         } else if (request == HEAR && result == RESULT_OK && data != null) {
             ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (heard != null && !heard.isEmpty()) tell("heard", heard.get(0));
         }
+    }
+
+    /** Android returns several chosen files in a different place than one file. */
+    private static Uri[] pickedFiles(int result, Intent data) {
+        if (result != RESULT_OK || data == null || data.getClipData() == null) return WebChromeClient.FileChooserParams.parseResult(result, data);
+        Uri[] files = new Uri[data.getClipData().getItemCount()];
+        for (int i = 0; i < files.length; i++) files[i] = data.getClipData().getItemAt(i).getUri();
+        return files;
     }
 
     private class Picker extends WebChromeClient {
@@ -139,7 +147,9 @@ public class MainActivity extends Activity {
             if (filePicked != null) filePicked.onReceiveValue(null);
             filePicked = picked;
             try {
-                startActivityForResult(params.createIntent(), PICK_FILE);
+                Intent pick = params.createIntent();
+                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(pick, PICK_FILE);
             } catch (android.content.ActivityNotFoundException e) {
                 filePicked = null;
                 return false;

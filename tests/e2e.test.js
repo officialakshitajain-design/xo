@@ -169,13 +169,11 @@ test('Gemini (stand-in): suggestion waits for permission, and the key stays out 
   await context.close();
 });
 
-test('video: trims, makes vertical, adds a caption and keeps the sound', async () => {
-  const { page, go, context, shot } = await start('tablet', { userAgent: undefined });
-  const clip = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'xo-')), 'xo-clip.webm');
-  // Makes a 4 second clip with a tone, inside the browser.
-  const bytes = await page.evaluate(async () => {
+// Makes a clip with a tone inside the browser. The colour and the pitch tell the clips apart.
+async function makeClip(page, name, { hue, seconds, pitch, width = 1280, height = 720, fps = 24, rate = 48000 }) {
+  const bytes = await page.evaluate(async (o) => {
     const lib = await import('./vendor/mediabunny.js');
-    const canvas = new OffscreenCanvas(1280, 720);
+    const canvas = new OffscreenCanvas(o.width, o.height);
     const ctx = canvas.getContext('2d');
     const output = new lib.Output({ format: new lib.WebMOutputFormat(), target: new lib.BufferTarget() });
     const video = new lib.CanvasSource(canvas, { codec: 'vp8', bitrate: 2e6 });
@@ -183,42 +181,261 @@ test('video: trims, makes vertical, adds a caption and keeps the sound', async (
     output.addVideoTrack(video);
     output.addAudioTrack(audio);
     await output.start();
-    for (let i = 0; i < 96; i += 1) {
-      ctx.fillStyle = `hsl(${200 + i} 45% 45%)`; ctx.fillRect(0, 0, 1280, 720);
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(640, 330, 90 + i, 0, 7); ctx.fill();
-      await video.add(i / 24, 1 / 24);
+    for (let i = 0; i < o.seconds * o.fps; i += 1) {
+      ctx.fillStyle = `hsl(${o.hue} 60% 45%)`; ctx.fillRect(0, 0, o.width, o.height);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(o.width / 2, o.height / 4, 20 + (i % 50), 0, 7); ctx.fill();
+      await video.add(i / o.fps, 1 / o.fps);
     }
-    const sound = new AudioBuffer({ length: 48000 * 4, sampleRate: 48000 });
-    sound.getChannelData(0).forEach((_, i, a) => { a[i] = Math.sin(i / 17) * 0.2; });
+    const sound = new AudioBuffer({ length: o.rate * o.seconds, sampleRate: o.rate });
+    sound.getChannelData(0).forEach((_, i, a) => { a[i] = Math.sin((i / o.rate) * 2 * Math.PI * o.pitch) * 0.3; });
     await audio.add(sound);
     await output.finalize();
     return Array.from(new Uint8Array(output.target.buffer));
-  });
-  fs.writeFileSync(clip, Buffer.from(bytes));
-  await go('Video');
-  await page.getByLabel('Choose a video').setInputFiles(clip);
+  }, { hue, seconds, pitch, width, height, fps, rate });
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'xo-')), name);
+  fs.writeFileSync(file, Buffer.from(bytes));
+  return file;
+}
+
+// Reads a finished video back: its length, and the colour and pitches at some moments.
+const inspect = (page, bytes, times) => page.evaluate(async ({ data, times }) => {
+  const lib = await import('./vendor/mediabunny.js');
+  const input = new lib.Input({ source: new lib.BlobSource(new Blob([new Uint8Array(data)])), formats: lib.ALL_FORMATS });
+  const video = await input.getPrimaryVideoTrack();
+  const audio = await input.getPrimaryAudioTrack();
+  const colours = [];
+  for await (const s of new lib.VideoSampleSink(video).samplesAtTimestamps(times)) {
+    const c = new OffscreenCanvas(s.displayWidth, s.displayHeight).getContext('2d');
+    s.draw(c, 0, 0);
+    const at = (x, y) => [...c.getImageData(Math.floor(x * s.displayWidth), Math.floor(y * s.displayHeight), 1, 1).data.slice(0, 3)];
+    const row = c.getImageData(0, Math.floor(0.68 * s.displayHeight), s.displayWidth, Math.floor(0.16 * s.displayHeight)).data; // one or two lines of caption
+    let white = 0;
+    for (let i = 0; i < row.length; i += 4) if (row[i] > 225 && row[i + 1] > 225 && row[i + 2] > 225) white += 1;
+    colours.push({ corner: at(0.05, 0.05), caption: white > 5 });
+    s.close();
+  }
+  const pitches = [];
+  if (audio) {
+    const all = [];
+    let rate = 0;
+    for await (const s of new lib.AudioSampleSink(audio).samples()) {
+      rate = s.sampleRate;
+      const d = new Float32Array(s.numberOfFrames);
+      s.copyTo(d, { planeIndex: 0, format: 'f32-planar' });
+      const at = Math.max(0, Math.round(s.timestamp * rate));
+      d.forEach((v, i) => { all[at + i] = v; });
+      s.close();
+    }
+    const strength = (t, f) => {
+      let x = 0; let y = 0; const n = rate / 5;
+      for (let i = 0; i < n; i += 1) { const v = all[Math.round(t * rate) + i] ?? 0; x += v * Math.cos((i / rate) * 2 * Math.PI * f); y += v * Math.sin((i / rate) * 2 * Math.PI * f); }
+      return Number(((2 * Math.hypot(x, y)) / n).toFixed(3));
+    };
+    for (const t of times) pitches.push({ 440: strength(t, 440), 880: strength(t, 880), 1320: strength(t, 1320) });
+  }
+  return { seconds: await input.computeDuration(), codec: video.codec, sound: audio?.codec, width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), colours, pitches };
+}, { data: [...bytes], times });
+
+const saveMade = async (page, button) => {
+  await page.getByRole('button', { name: button }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Allow', exact: true }).click()]);
+  return { name: download.suggestedFilename(), bytes: fs.readFileSync(await download.path()) };
+};
+const madeVideo = async (page, text) => page.getByText(text).waitFor({ timeout: 90000 }).catch(async (e) => { throw new Error(`${e.message}\nThe page showed: ${await page.locator('main').innerText()}`); });
+const openVideos = async (page, go, files) => {
+  await go('Edit');
+  await page.getByRole('button', { name: 'Video', exact: true }).click();
+  await page.getByLabel('Choose one or more videos').setInputFiles(files);
+};
+
+test('video: trims, makes vertical, adds a caption and keeps the sound', async () => {
+  const { page, go, context, shot, errors } = await start('tablet', { userAgent: undefined });
+  const clip = await makeClip(page, 'clip.webm', { hue: 210, seconds: 4, pitch: 440 });
+  await openVideos(page, go, clip);
   await page.getByLabel('Start (seconds)').fill('1');
   await page.getByLabel('End (seconds)').fill('3');
-  await page.getByLabel('Caption').fill('My first reel, made with XO');
+  await page.getByLabel('Captions').fill('My first reel, made with XO');
   await page.getByRole('button', { name: 'Make video' }).click();
-  await page.getByText(/2\.0 seconds, 720 × 1280/).waitFor({ timeout: 60000 }).catch(async (e) => { throw new Error(`${e.message}\nThe page showed: ${await page.locator('main').innerText()} bar ${await page.locator('progress').evaluateAll((b) => b.map((x) => x.value))}`); });
-  await page.locator('.page video').nth(1).evaluate(async (v) => {
-    // Before the video's details load, a jump in time gives no event to wait for.
-    if (v.readyState < 1) await new Promise((r) => { v.onloadedmetadata = r; });
-    await new Promise((r) => { v.onseeked = r; v.currentTime = 1; });
-  });
+  await madeVideo(page, /2\.0 seconds, 720 × 1280/);
   await shot('tablet-video');
-  await page.getByRole('button', { name: 'Share to Edits or save' }).click();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Allow', exact: true }).click()]);
-  const made = [...fs.readFileSync(await download.path())];
-  const facts = await page.evaluate(async (data) => {
-    const lib = await import('./vendor/mediabunny.js');
-    const input = new lib.Input({ source: new lib.BlobSource(new Blob([new Uint8Array(data)])), formats: lib.ALL_FORMATS });
-    return { seconds: await input.computeDuration(), video: (await input.getPrimaryVideoTrack()).codec, audio: (await input.getPrimaryAudioTrack())?.codec, type: (await input.getFormat()).name };
-  }, made);
-  console.log('made video:', JSON.stringify(facts));
-  assert.ok(Math.abs(facts.seconds - 2) < 0.15);
-  assert.ok(facts.audio);
+  const { name, bytes } = await saveMade(page, 'Share to Edits or save');
+  assert.match(name, /^clip-xo\.(mp4|webm)$/);
+  const facts = await inspect(page, bytes, [0.5, 1.5]);
+  assert.ok(Math.abs(facts.seconds - 2) < 0.1, `lasts ${facts.seconds}`);
+  assert.ok(facts.pitches.every((p) => p[440] > 0.2), JSON.stringify(facts.pitches));
+  assert.ok(facts.colours.every((c) => c.caption));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('video: joins clips in order, with music, timed captions, colour and soft cuts', async () => {
+  const { page, go, context, shot, errors } = await start('phone', { userAgent: undefined });
+  const blue = await makeClip(page, 'blue.webm', { hue: 220, seconds: 3, pitch: 440 });
+  const green = await makeClip(page, 'green.webm', { hue: 120, seconds: 3, pitch: 880, width: 640, height: 480, fps: 30 });
+  const song = await makeClip(page, 'song.webm', { hue: 0, seconds: 2, pitch: 1320, width: 64, height: 64 });
+  await openVideos(page, go, [green, blue]);
+  await page.getByRole('button', { name: 'Move blue.webm earlier' }).click();
+  await page.getByLabel('Shape').selectOption('square');
+  await page.getByLabel('Fade softly between clips').check();
+  await page.getByLabel('Captions').fill('0:01-0:02 First\n0:04 Second');
+  await page.getByText('Music and sound').click();
+  await page.getByLabel('Music from this device').setInputFiles(song);
+  await page.locator('summary', { hasText: /^Colour$/ }).click();
+  await page.getByRole('button', { name: 'Black and white' }).click();
+  await page.getByText('Black and white. Move').waitFor();
+  await shot('phone-video-join');
+  await page.getByRole('button', { name: 'Make video' }).click();
+  await madeVideo(page, /6\.0 seconds, 1280 × 1280/);
+  const { bytes } = await saveMade(page, 'Share to Edits or save');
+  const facts = await inspect(page, bytes, [0.5, 1.5, 2.6, 2.99, 3.5, 4.5]);
+  console.log('joined video:', JSON.stringify(facts));
+  assert.ok(Math.abs(facts.seconds - 6) < 0.1);
+  for (const { corner: [r, g, b] } of facts.colours) assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 10, 'not black and white');
+  assert.ok(facts.colours[3].corner[0] < 30, 'no dip at the join');
+  assert.deepEqual(facts.colours.map((c) => c.caption), [false, true, false, false, false, true]);
+  assert.ok(facts.pitches[0][440] > 0.2 && facts.pitches[0][880] < 0.02, 'first clip is not first');
+  assert.ok(facts.pitches[4][880] > 0.2 && facts.pitches[4][440] < 0.02, 'second clip is not second');
+  assert.ok(facts.pitches.every((p, i) => i === 3 || i === 1 || p[1320] > 0.05), 'music is missing, or does not repeat');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('video: Stop works, and a second video can be made after it', async () => {
+  const { page, go, context, errors } = await start('laptop');
+  const clip = await makeClip(page, 'clip.webm', { hue: 210, seconds: 8, pitch: 440 });
+  await openVideos(page, go, clip);
+  await page.getByRole('button', { name: 'Make video' }).click();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('button', { name: 'Make video' }).waitFor();
+  assert.equal(await page.locator('.problem').count(), 0);
+  await page.getByLabel('End (seconds)').fill('1');
+  await page.getByRole('button', { name: 'Make video' }).click();
+  await madeVideo(page, /1\.0 seconds/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('colour: the graphics chip and the processor give the same colours', async () => {
+  const { page, context } = await start('laptop');
+  const result = await page.evaluate(async () => {
+    const { createGrader } = await import('./adapters/grade.js');
+    const { buildTable, cleanRecipe, LOOKS } = await import('./core/look.js');
+    const table = buildTable(cleanRecipe(LOOKS.cinematic.set));
+    const outputs = [true, false].map((graphics) => {
+      const ctx = new OffscreenCanvas(256, 64).getContext('2d', { alpha: false });
+      for (let x = 0; x < 256; x += 1) for (let y = 0; y < 64; y += 4) { ctx.fillStyle = `rgb(${x} ${255 - x} ${y * 4})`; ctx.fillRect(x, y, 1, 4); }
+      const grader = createGrader(table, 256, 64, { graphics });
+      grader.apply(ctx);
+      return { used: grader.usesGraphics, data: ctx.getImageData(0, 0, 256, 64).data };
+    });
+    let worst = 0;
+    outputs[0].data.forEach((v, i) => { worst = Math.max(worst, Math.abs(v - outputs[1].data[i])); });
+    return { worst, used: outputs.map((o) => o.used) };
+  });
+  assert.deepEqual(result.used, [true, false]);
+  assert.ok(result.worst <= 3, `differs by ${result.worst} of 255`);
+  await context.close();
+});
+
+// A photo with a dark left half, stored sideways with a "turn me" note, as phones do.
+const makePhoto = (page, width, height, type = 'image/jpeg') => page.evaluate(async (o) => {
+  const c = new OffscreenCanvas(o.width, o.height);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#806040'; ctx.fillRect(0, 0, o.width, o.height);
+  ctx.fillStyle = '#203050'; ctx.fillRect(0, 0, o.width / 2, o.height);
+  let bytes = new Uint8Array(await (await c.convertToBlob({ type: o.type, quality: 0.95 })).arrayBuffer());
+  if (o.type === 'image/jpeg') {
+    const note = [0xFF, 0xE1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+    bytes = new Uint8Array([...bytes.slice(0, 2), ...note, ...bytes.slice(2)]);
+  }
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(text);
+}, { width, height, type }).then((t) => Buffer.from(t, 'base64'));
+const readPhoto = (page, bytes, type) => page.evaluate(async ({ data, type }) => {
+  const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
+  const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  const at = (x, y) => [...ctx.getImageData(Math.floor(x * image.width), Math.floor(y * image.height), 1, 1).data.slice(0, 3)];
+  return { width: image.width, height: image.height, top: at(0.5, 0.1), bottom: at(0.5, 0.9) };
+}, { data: bytes.toString('base64'), type });
+
+test('photo: from the chat, changes colours from words, and saves a full-size copy only after Allow', async () => {
+  const { page, say, context, shot, errors } = await start('tablet', { userAgent: undefined });
+  await say('make my photo black and white');
+  await page.getByRole('button', { name: 'Choose a photo' }).click();
+  const original = await makePhoto(page, 4032, 3024);
+  await page.getByLabel('Choose a photo').setInputFiles({ name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer: original });
+  await page.getByText('I changed: black and white.').waitFor();
+  await page.getByRole('button', { name: 'Make the copy' }).click();
+  await page.getByText(/3024 × 4032\. The copy does not carry/).waitFor({ timeout: 30000 });
+  await shot('tablet-photo');
+  const { name, bytes } = await saveMade(page, 'Share or save the photo');
+  assert.equal(name, 'IMG_1-xo.jpg');
+  const made = await readPhoto(page, bytes, 'image/jpeg');
+  assert.deepEqual([made.width, made.height], [3024, 4032]);
+  for (const c of [made.top, made.bottom]) assert.ok(Math.max(...c) - Math.min(...c) < 4, `not grey: ${c}`);
+  assert.ok(made.bottom[0] > made.top[0] + 30, 'the photo was not turned the right way up');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('photo: saved looks and copied colours work on another photo and can be removed', async () => {
+  const { page, go, context, shot, errors } = await start('phone');
+  await go('Edit');
+  const photo = { name: 'a.png', mimeType: 'image/png', buffer: await makePhoto(page, 800, 600, 'image/png') };
+  await page.getByLabel('Choose a photo').setInputFiles(photo);
+  await page.getByLabel('Say how it should look').fill('warm, thoda bright karo');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await page.getByText('I changed: warmer, brighter.').waitFor();
+  await shot('phone-photo');
+  await page.getByText('Save this look').click();
+  await page.getByLabel('Name', { exact: true }).fill('Goa');
+  await page.getByRole('button', { name: 'Save look' }).click();
+  await page.getByText('Saved as "Goa"').waitFor();
+  await page.getByLabel('Choose a photo').setInputFiles({ ...photo, name: 'b.png' });
+  await page.getByRole('button', { name: 'Goa' }).click();
+  await page.getByText('Fine-tune').click();
+  assert.equal(await page.getByLabel('Warmth').inputValue(), '25');
+  await page.getByText('Copy the colours of another picture').click();
+  await page.getByLabel('Picture with those colours').setInputFiles(photo);
+  await page.getByText('I copied the colours').waitFor();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert.ok(overflow <= 0, `page is ${overflow}px too wide`);
+  await go('Memory');
+  await page.getByText('Look: Goa').waitFor();
+  await page.getByRole('button', { name: 'Forget Goa' }).click();
+  await page.getByText('Look: Goa').waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('photo: a photo larger than an iPad can draw is made smaller, and says so', async () => {
+  const { page, go, context } = await start('laptop');
+  await go('Edit');
+  await page.getByLabel('Choose a photo').setInputFiles({ name: 'huge.jpg', mimeType: 'image/jpeg', buffer: await makePhoto(page, 8000, 6000) });
+  await page.getByRole('button', { name: 'Vintage' }).click();
+  await page.getByRole('button', { name: 'Make the copy' }).click();
+  await page.getByText(/The original is 6000 × 8000, which is too large/).waitFor({ timeout: 60000 });
+  const [w, h] = (await page.locator('.note', { hasText: 'too large' }).innerText()).match(/\d+/g).map(Number);
+  assert.ok(w * h <= 4096 * 4096 && w * h > 16e6, `${w} × ${h}`);
+  await context.close();
+});
+
+test('photo and lessons: bad files are explained, and lessons open in the chat and the Edit screen', async () => {
+  const { page, say, go, context, shot, errors } = await start('phone');
+  await go('Edit');
+  await page.getByLabel('Choose a photo').setInputFiles({ name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('no') });
+  await page.getByText('cannot open HEIC').waitFor();
+  await page.getByRole('button', { name: 'Lessons' }).click();
+  await page.locator('section', { hasText: 'iMovie on iPad' }).getByText('Cut and trim').click();
+  await page.getByText('Tap the clip, tap Actions, then Split.').waitFor();
+  await shot('phone-lessons');
+  await go('Chat');
+  await say('how do I add captions in CapCut?');
+  await page.getByText('Auto captions').waitFor();
+  assert.match(await page.getByRole('link', { name: 'Source of these steps' }).getAttribute('href'), /capcut\.com/);
+  assert.deepEqual(errors.filter((e) => !/blob:/.test(e)), []);
   await context.close();
 });
 
@@ -228,9 +445,7 @@ test('a bad file and an unknown request are handled in plain words', async () =>
   await page.locator('.permission').getByRole('button', { name: "Don't allow" }).click();
   await page.getByRole('button', { name: 'Google it' }).click();
   assert.match(await page.locator('.permission').last().getByLabel('Search for').inputValue(), /mutual fund/);
-  await go('Video');
-  await page.getByLabel('Choose a video').setInputFiles({ name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
-  await page.getByRole('button', { name: 'Make video' }).click();
+  await openVideos(page, go, { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
   await page.locator('.problem').waitFor();
   await context.close();
 });

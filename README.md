@@ -37,6 +37,25 @@ needed for the next fair comparison.
 
 Known: in WebKitGTK the on-device model loads but does not answer. It is untested on a real iPad.
 
+## Photo and video editing
+
+The Edit screen changes the colours of photos, makes videos and teaches editing apps. Everything runs on the device; media
+leaves XO only through the `share_file` permission card, and originals are never changed.
+
+- **Colour** (`core/look.js`): words ("warm and cinematic, a bit brighter"), ready looks, sliders or another picture's colours
+  become one recipe, and the recipe becomes one 33-step colour table. The preview, photos and videos all use that table, so they
+  match. Videos apply it on the graphics chip (`adapters/grade.js`), with the processor as a fallback. Saved looks are rows of
+  type `look` in the memory table.
+- **Photos** (`adapters/photo.js`): copies are limited to 4096 × 4096 pixels in total, because Safari on iPad has refused larger
+  canvases. That is above the iPad's own 12-megapixel photos. Bigger photos come out smaller, and XO says so.
+- **Video** (`adapters/video.js`, `core/timeline.js`, `core/mix.js`): clips are read, drawn and encoded one picture at a time, and
+  sound is mixed in half-second blocks. The result goes to a private work file (`adapters/scratch.js`). Where the browser has no
+  such file, it stays in memory and XO refuses videos over about 250 MB before starting. Output is at most full HD.
+- **Lessons** (`core/lessons.js`): steps in our own words, each with its source. Add one only after reading its source.
+
+Not tested yet: a real iPad or Android phone, HDR video, and HEIC photos. Colours are worked out in sRGB, so very strong colours in an
+iPad's wide-colour photos may lose a little.
+
 When any file in `app/` changes, raise `VERSION` in both `app/sw.js` and `app/core/version.js`, or devices keep the old copy. Open pages then reload by themselves once nothing is typed or waiting.
 
 XO goes online only for the brain you choose and, after you allow it, for facts (Wikipedia) and weather (Open-Meteo, free for non-commercial use).
