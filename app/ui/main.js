@@ -7,12 +7,14 @@ import { VERSION } from '../core/version.js';
 import { createDeviceBrain, DEVICE_MODELS, removeDeviceModel, testDeviceModel } from '../adapters/brain-device.js';
 import { createGeminiBrain, GEMINI_MODEL } from '../adapters/brain-gemini.js';
 import { createOllamaBrain, listOllamaModels } from '../adapters/brain-ollama.js';
+import { createBulletins } from '../adapters/bulletins.js';
 import { createLookup } from '../adapters/lookup.js';
 import { connectPhone } from '../adapters/phone.js';
 import { detectPlatform } from '../adapters/platform.js';
 import { createRunner } from '../adapters/runner.js';
 import { openStore } from '../adapters/store.js';
 import { editVideo } from '../adapters/video.js';
+import { createAlerts, itemList } from './alerts.js';
 import { alwaysCard, permissionCard } from './card.js';
 import { el, icon } from './dom.js';
 import { deleteSkillCard, skillCard } from './skills.js';
@@ -50,7 +52,10 @@ async function getBrain() {
 
 const memory = async (type) => (await store.all('memory')).filter((m) => m.type === type);
 const getSorter = async () => (await import('../core/tiny.js')).sortSentence; // 1.4 MB, so only when needed
+const bulletins = createBulletins();
+const alerts = createAlerts({ store, source: bulletins, log: (entry) => store.put('log', newRow(entry)), openScreen: (id) => show(id), onError: (error) => oops(error) });
 const agent = createAgent({
+  bulletins: { ...bulletins, allowed: alerts.allowed, check: alerts.check },
   gate, getBrain, env,
   getSorter,
   getTasks: () => store.all('tasks'),
@@ -293,6 +298,8 @@ async function showResult(result, live) {
       await store.put('memory', newRow({ type: 'city', text: result.rememberCity }));
       notice(`XO will use ${result.rememberCity} for weather. You can change that in Memory.`);
     }
+    if (result.items?.length) feed.append(itemList(result.items));
+    if (result.offerBulletins) feed.append(alerts.permission(async (yes) => { if (yes) await again(result.offerBulletins, { step: true }); }));
     if (result.source) feed.append(el('p', { class: 'source' }, el('a', { href: result.link, target: '_blank', rel: 'noopener' }, result.source)));
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
     if (result.offerBrain) feed.append(brainOffer(result.offerBrain));
@@ -312,7 +319,7 @@ async function chatScreen() {
     const old = (await store.all('messages')).slice(-60);
     feed.append(...(old.length ? old.map((m) => bubble(m.role, m.content)) : [welcome()]));
   }
-  return el('div', { class: 'chat' }, el('div', { class: 'scroll' }, feed), composer);
+  return el('div', { class: 'chat' }, alerts.banner, el('div', { class: 'scroll' }, feed), composer);
 }
 
 // ---------- tasks ----------
@@ -582,7 +589,7 @@ async function settingsScreen() {
 
 // ---------- screens ----------
 
-const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], video: ['Video', videoScreen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
+const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], alerts: ['Alerts', alerts.screen], video: ['Video', videoScreen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
 let currentScreen = null;
 let currentScreenId = '';
 
@@ -605,6 +612,7 @@ nav.append(el('div', { class: 'brand', 'aria-hidden': 'true' }, 'X', el('i', {},
   }));
 await show('chat');
 document.documentElement.dataset.ready = 'yes';
+alerts.autoCheck();
 
 // The Android app can bring words in: spoken, or shared from another app.
 function fromPhone({ heard, shared, talk, problem }) {

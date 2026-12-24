@@ -1,0 +1,63 @@
+<cap:alert xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+<cap:identifier>IN-1795654079613009_9</cap:identifier>
+<cap:sender>Uttarakhand-SDMA</cap:sender>
+<cap:sent>2026-11-26T06:21:48+05:30</cap:sent>
+<cap:status>Actual</cap:status>
+<cap:msgType>Update</cap:msgType>
+<cap:scope>Public</cap:scope>
+<cap:restriction/>
+<cap:addresses/>
+<cap:note/>
+<cap:references>IMD-Dehradun,IN-1795654079613009_65,2026-11-26T06:17:41+05:30</cap:references>
+<cap:incidents/>
+<cap:info>
+<cap:language>en-IN</cap:language>
+<cap:category>Met</cap:category>
+<cap:event>Dense Fog</cap:event>
+<cap:urgency>Expected</cap:urgency>
+<cap:severity>Moderate</cap:severity>
+<cap:certainty>Possible</cap:certainty>
+<cap:audience>1</cap:audience>
+<cap:effective>2026-11-26T06:15:00+05:30</cap:effective>
+<cap:onset>2026-11-26T06:21:48+05:30</cap:onset>
+<cap:expires>2026-11-26T09:07:00+05:30</cap:expires>
+<cap:headline>Moderate to Dense Fog is likely to occur at isolated places over Haridwar, Pauri Garhwal, Tehri Garhwal, Almora, Bageshwar, Champawat, Nainital, Pithoragarh, Udham Singh Nagar in next 3 hours.</cap:headline>
+<cap:description/>
+<cap:instruction>Please follow SDMA guidelines.</cap:instruction>
+<cap:contact/>
+<cap:parameter>
+<cap:valueName>Polygon URL</cap:valueName>
+<cap:value>https://sachet.ndma.gov.in/cap_public_website/FetchPolygonXMLFile?identifier=1795654079613009</cap:value>
+</cap:parameter>
+<cap:area>
+<cap:areaDesc>Tehri, Pauri, Haridwar, Almora, Nainital, Champawat, US Nagar, Bageshwar, Pithoragarh </cap:areaDesc>
+<cap:altitude>0</cap:altitude>
+<cap:ceiling>0</cap:ceiling>
+</cap:area>
+</cap:info>
+<cap:info>
+<cap:language>HI</cap:language>
+<cap:category>Met</cap:category>
+<cap:event>Dense Fog</cap:event>
+<cap:urgency>Expected</cap:urgency>
+<cap:severity>Moderate</cap:severity>
+<cap:certainty>Possible</cap:certainty>
+<cap:audience>1</cap:audience>
+<cap:effective>2026-11-26T06:15:00+05:30</cap:effective>
+<cap:onset>2026-11-26T06:21:48+05:30</cap:onset>
+<cap:expires>2026-11-26T09:07:00+05:30</cap:expires>
+<cap:headline>अगले 3 घंटो में टिहरी, पौड़ी, हरिद्वार, अल्मोड़ा, बागेश्वर, चम्पावत, नैनीताल, पिथौरागढ़, उधम सिंह नगर में कहीं-कहीं घना कोहरा छाने की संभावना है |</cap:headline>
+<cap:description/>
+<cap:instruction>Please follow SDMA guidelines.</cap:instruction>
+<cap:contact/>
+<cap:parameter>
+<cap:valueName>Polygon URL</cap:valueName>
+<cap:value>https://sachet.ndma.gov.in/cap_public_website/FetchPolygonXMLFile?identifier=1795654079613009</cap:value>
+</cap:parameter>
+<cap:area>
+<cap:areaDesc>Tehri, Pauri, Haridwar, Almora, Nainital, Champawat, US Nagar, Bageshwar, Pithoragarh </cap:areaDesc>
+<cap:altitude>0</cap:altitude>
+<cap:ceiling>0</cap:ceiling>
+</cap:area>
+</cap:info>
+</cap:alert>

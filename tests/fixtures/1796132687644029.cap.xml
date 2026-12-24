@@ -1,0 +1,71 @@
+<cap:alert xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+<cap:identifier>IN-1796132687644029_29</cap:identifier>
+<cap:sender>Maharashtra-SDMA</cap:sender>
+<cap:sent>2026-12-01T19:48:14+05:30</cap:sent>
+<cap:status>Actual</cap:status>
+<cap:msgType>Update</cap:msgType>
+<cap:scope>Public</cap:scope>
+<cap:restriction/>
+<cap:addresses/>
+<cap:note/>
+<cap:references>IMD-Mumbai,IN-1796132687644029_46,2026-12-01T19:14:28+05:30</cap:references>
+<cap:incidents/>
+<cap:info>
+<cap:language>en-IN</cap:language>
+<cap:category>Met</cap:category>
+<cap:event>Light Rain</cap:event>
+<cap:urgency>Expected</cap:urgency>
+<cap:severity>Moderate</cap:severity>
+<cap:certainty>Likely</cap:certainty>
+<cap:audience>1</cap:audience>
+<cap:effective>2026-12-01T19:00:00+05:30</cap:effective>
+<cap:onset>2026-12-01T19:48:14+05:30</cap:onset>
+<cap:expires>2026-12-01T22:00:00+05:30</cap:expires>
+<cap:headline>Light Rain is very likely to occur at isolated places over Pune in next 3 hours.</cap:headline>
+<cap:description/>
+<cap:instruction>Please follow SDMA guidelines.</cap:instruction>
+<cap:contact/>
+<cap:parameter>
+<cap:valueName>Polygon URL</cap:valueName>
+<cap:value>https://sachet.ndma.gov.in/cap_public_website/FetchPolygonXMLFile?identifier=1796132687644029</cap:value>
+</cap:parameter>
+<cap:area>
+<cap:areaDesc>Pune district of Maharashtra</cap:areaDesc>
+<cap:geocode>
+<cap:valueName>LGD District Code</cap:valueName>
+<cap:value>490</cap:value>
+</cap:geocode>
+<cap:altitude>0</cap:altitude>
+<cap:ceiling>0</cap:ceiling>
+</cap:area>
+</cap:info>
+<cap:info>
+<cap:language>MR</cap:language>
+<cap:category>Met</cap:category>
+<cap:event>Light Rain</cap:event>
+<cap:urgency>Expected</cap:urgency>
+<cap:severity>Moderate</cap:severity>
+<cap:certainty>Likely</cap:certainty>
+<cap:audience>1</cap:audience>
+<cap:effective>2026-12-01T19:00:00+05:30</cap:effective>
+<cap:onset>2026-12-01T19:48:14+05:30</cap:onset>
+<cap:expires>2026-12-01T22:00:00+05:30</cap:expires>
+<cap:headline>पुढील ३ तासात आपल्या जिल्ह्यात काही ठिकाणी हलका पाऊस पडण्याची दाट शक्यता आहे. नागरिकांनी सतर्क रहावे, मंत्रालय. मुंबई</cap:headline>
+<cap:description/>
+<cap:instruction>Please follow SDMA guidelines.</cap:instruction>
+<cap:contact/>
+<cap:parameter>
+<cap:valueName>Polygon URL</cap:valueName>
+<cap:value>https://sachet.ndma.gov.in/cap_public_website/FetchPolygonXMLFile?identifier=1796132687644029</cap:value>
+</cap:parameter>
+<cap:area>
+<cap:areaDesc>Pune district of Maharashtra</cap:areaDesc>
+<cap:geocode>
+<cap:valueName>LGD District Code</cap:valueName>
+<cap:value>490</cap:value>
+</cap:geocode>
+<cap:altitude>0</cap:altitude>
+<cap:ceiling>0</cap:ceiling>
+</cap:area>
+</cap:info>
+</cap:alert>

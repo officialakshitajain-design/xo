@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/unit.test.js tests/architecture.test.js tests/android.test.js",
-    "test:e2e": "node --test tests/e2e.test.js",
+    "test": "node --test tests/unit.test.js tests/architecture.test.js tests/android.test.js tests/warnings.test.js",
+    "test:e2e": "node --test tests/e2e.test.js tests/alerts.e2e.test.js",
     "test:model": "node tests/model.check.js"
   },
   "devDependencies": {

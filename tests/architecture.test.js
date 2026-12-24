@@ -77,9 +77,9 @@ test('LAYERS: no circular imports', () => {
 });
 
 test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
-  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/lookup.js', 'sw.js']);
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/lookup.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
-  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com'].sort());
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov'].sort());
 });
 
 test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
@@ -89,6 +89,18 @@ test('PRIVACY: the Gemini key is read only by the screen file and never in a bac
 
 test('PRIVACY: phone numbers are not part of what brains are told', () => {
   assert.match(code('ui/main.js'), /getFacts: async \(\) => \(await memory\('fact'\)\)/);
+});
+
+test('PRIVACY: the district is a setting, so it is not in a backup or sent with a request for warnings', () => {
+  assert.deepEqual(filesWith(/['"]place['"]/), ['ui/alerts.js']);
+  const online = code('adapters/bulletins.js');
+  assert.match(online, /get\(MIRROR, \{ signal \}\)/);
+  assert.match(online, /get\(QUAKES, \{ signal \}\)/);
+  assert.match(online, /const MIRROR = '[^']+\?limit=500';/);
+});
+
+test('SAFETY: the warning rules import nothing, because the watcher script is a copy of them', () => {
+  assert.deepEqual(imports('core/warnings.js'), []);
 });
 
 test('SAFETY: text can never become page code', () => {
