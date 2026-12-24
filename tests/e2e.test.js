@@ -325,10 +325,10 @@ test('answers by itself, looks things up only after a yes, and adds the free bra
   await say('18% of 2450');
   await page.getByText('= 441').waitFor();
   await say('who is Kalpana Chawla');
-  await page.getByRole('button', { name: 'Allow look-ups' }).waitFor();
+  await page.getByRole('button', { name: 'Always allow look-ups and weather' }).waitFor();
   assert.deepEqual(online, []);
   await shot('tablet-lookup');
-  await page.getByRole('button', { name: 'Allow look-ups' }).click();
+  await page.getByRole('button', { name: 'Always allow look-ups and weather' }).click();
   await page.getByText('born in Karnal').waitFor();
   assert.deepEqual(online, ['Kalpana Chawla']);
   assert.equal(await page.getByText('who is Kalpana Chawla', { exact: true }).count(), 1);
@@ -343,6 +343,66 @@ test('answers by itself, looks things up only after a yes, and adds the free bra
   assert.ok(await page.getByRole('radio', { name: /Gemini/ }).isChecked());
   await page.getByLabel(/Look up facts/).uncheck();
   await page.getByText(/XO version \d+/).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('teaches a skill, runs it, always allows one app, and takes both back', async () => {
+  const { page, say, go, opened, context, shot, errors } = await start('tablet', { serviceWorkers: 'block' });
+  const json = (route, body) => route.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  await page.route('https://geocoding-api.open-meteo.com/**', (r) => json(r, { results: [{ name: 'Jaipur', admin1: 'Rajasthan', country: 'India', latitude: 26.9, longitude: 75.8 }] }));
+  await page.route('https://api.open-meteo.com/**', (r) => json(r, { current: { temperature_2m: 18, apparent_temperature: 17, weather_code: 0 }, daily: { weather_code: [0, 0], temperature_2m_max: [24, 24], temperature_2m_min: [9, 9], precipitation_probability_max: [0, 0] } }));
+  await say('add task call the bank');
+  await say('When I say morning routine, show my tasks, tell me the weather and open WhatsApp');
+  await page.getByRole('button', { name: 'Save skill' }).waitFor();
+  assert.equal(await page.getByLabel(/one on each line/).inputValue(), 'show my tasks\ntell me the weather\nopen WhatsApp');
+  await shot('tablet-teach-skill');
+  await page.getByRole('button', { name: 'Save skill' }).click();
+  await page.getByText('Saved. Say "morning routine"').waitFor();
+
+  await say('morning routine');
+  await page.getByText('• call the bank').waitFor();
+  await page.getByText('For which city?').waitFor();
+  await page.getByRole('heading', { name: 'Open WhatsApp' }).waitFor();
+  assert.deepEqual(await opened(), []);
+  await page.getByRole('button', { name: 'Always allow opening WhatsApp' }).click();
+  await page.getByText('You always allow opening WhatsApp').waitFor();
+  await say('Jaipur');
+  await page.getByRole('button', { name: 'Always allow look-ups and weather' }).click();
+  await page.getByText('Jaipur, Rajasthan, India: 18°C').waitFor();
+
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  await say('start my morning routine');
+  await page.getByText('Done, because you always allow opening WhatsApp').waitFor();
+  assert.equal((await opened()).length, 1);
+  assert.equal(await page.getByText('For which city?').count(), 1, 'the city is remembered');
+  assert.equal(await page.locator('.permission:not(.finished)').count(), 0);
+  await shot('tablet-run-skill');
+  await say('whatsapp Riya saying hello');
+  await page.getByRole('heading', { name: 'Prepare a WhatsApp message' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: /Always allow/ }).count(), 0);
+
+  // A browser that refuses to open an app without a tap leads back to the card.
+  await page.evaluate(() => { window.open = () => null; });
+  await say('open whatsapp');
+  await page.getByRole('button', { name: 'Always allow opening WhatsApp' }).waitFor();
+
+  await go('Settings');
+  await page.getByText('Opening WhatsApp', { exact: true }).waitFor();
+  await shot('tablet-always-settings');
+  await page.getByRole('button', { name: 'Ask again before opening WhatsApp' }).click();
+  await page.getByText('Opening WhatsApp', { exact: true }).waitFor({ state: 'detached' });
+  await go('Memory');
+  await page.getByRole('button', { name: 'Change morning routine' }).click();
+  await page.getByLabel(/one on each line/).fill('show my tasks\nwrite me a haiku');
+  await page.getByText(/need a brain.*haiku/).waitFor();
+  await page.getByRole('button', { name: 'Save skill' }).click();
+  await page.getByText('show my tasks · write me a haiku').waitFor();
+  await shot('tablet-memory-skills');
+  await page.getByRole('button', { name: 'Delete morning routine' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByText('Teach XO in the chat').waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });

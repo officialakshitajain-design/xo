@@ -1,5 +1,5 @@
 // Puts the parts together: storage, brains, the permission gate and the screens.
-import { createAgent } from '../core/agent.js';
+import { createAgent, needsBrain } from '../core/agent.js';
 import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { showTime } from '../core/actions.js';
 import { createGate } from '../core/gate.js';
@@ -13,8 +13,9 @@ import { detectPlatform } from '../adapters/platform.js';
 import { createRunner } from '../adapters/runner.js';
 import { openStore } from '../adapters/store.js';
 import { editVideo } from '../adapters/video.js';
-import { permissionCard } from './card.js';
+import { alwaysCard, permissionCard } from './card.js';
 import { el, icon } from './dom.js';
+import { deleteSkillCard, skillCard } from './skills.js';
 
 const store = await openStore();
 const platform = detectPlatform();
@@ -26,6 +27,8 @@ const newRow = (row) => ({ id: crypto.randomUUID(), at: new Date().toISOString()
 const gate = createGate({
   run: createRunner({ platform, phone }),
   env,
+  standing: await store.get('always', []),
+  saveStanding: (list) => store.set('always', list).catch(() => notice('XO could not save that choice.')),
   record: (entry) => { store.put('log', newRow(entry)).catch(() => notice('XO could not save the permission log.')); },
 });
 
@@ -49,6 +52,8 @@ const memory = async (type) => (await store.all('memory')).filter((m) => m.type 
 const agent = createAgent({
   gate, getBrain, env,
   getTasks: () => store.all('tasks'),
+  getSkills: () => memory('skill'),
+  getCity: async () => (await memory('city'))[0]?.text || '',
   lookup: { ...createLookup(), allowed: () => store.get('lookups') },
   getFacts: async () => (await memory('fact')).map((m) => m.text),
   findPhone: async (name) => (await memory('contact')).find((m) => m.text.toLowerCase() === name.toLowerCase())?.phone || '',
@@ -76,6 +81,25 @@ async function learnContact(action) {
   notice(`XO will remember this number for ${to}. You can remove it in Memory.`);
 }
 const showRequest = (request) => permissionCard(request, gate, { onDone: (a) => learnContact(a).catch(oops), onError: oops });
+
+// Shows the card, unless the person always allows this. A browser may refuse to
+// open something without a tap, and then the card is shown after all.
+async function askOrRun(request) {
+  const running = gate.allowIfAlways(request.id);
+  if (!running) return showRequest(request);
+  const ask = () => showRequest(gate.suggest(request.action));
+  try { await running; } catch { return ask(); }
+  return alwaysCard(request, ask);
+}
+
+// ---------- skills ----------
+
+const saveSkill = async (skill, id) => {
+  const old = id && (await memory('skill')).find((s) => s.id === id);
+  await store.put('memory', { ...(old || newRow({})), ...skill, changed: new Date().toISOString() });
+};
+const editSkill = (draft, onClose) => skillCard(draft, { getSkills: () => memory('skill'), needsBrain, save: saveSkill, onClose });
+const removeSkill = (skill, onClose) => deleteSkillCard(skill, { remove: (id) => store.remove('memory', id), onClose });
 
 // ---------- chat ----------
 
@@ -155,7 +179,7 @@ async function submit() {
   await reply(text, live, true);
 }
 
-async function reply(text, live, isNew) {
+async function reply(text, live, isNew, options = {}) {
   const controller = new AbortController();
   busy(controller);
   try {
@@ -166,10 +190,12 @@ async function reply(text, live, isNew) {
     }
     toEnd();
     const result = await agent.handle(text, history, {
+      ...options,
       signal: controller.signal,
       onText: (t) => { live.className = 'message assistant'; live.textContent = t; toEnd(); },
     });
     await showResult(result, live);
+    if (result.type === 'skill') await runSkill(result.skill, controller.signal);
   } catch (error) {
     live.className = 'message assistant';
     live.textContent = error.name === 'AbortError' ? `${live.textContent === 'Thinking…' ? '' : live.textContent} (stopped)`.trim() : error.message;
@@ -179,21 +205,39 @@ async function reply(text, live, isNew) {
   }
 }
 
-// Asks once whether XO may look things up. The answer can be changed in Settings.
-function lookupCard(question) {
-  const decide = async (yes) => {
-    await store.set('lookups', yes);
-    await store.put('log', newRow({ decision: yes ? 'allowed' : 'refused', title: 'Look things up on Wikipedia and Open-Meteo', worked: true }));
-    card.querySelector('.asks').textContent = yes ? 'You allowed look-ups' : 'You did not allow look-ups';
+// Does each step of a skill in turn, as if the person had typed it.
+async function runSkill(skill, signal) {
+  for (const step of skill.steps) {
+    if (signal.aborted) return;
+    const live = bubble('assistant thinking', 'Thinking…');
+    feed.append(el('p', { class: 'step' }, step), live);
+    toEnd();
+    try {
+      await showResult(await agent.handle(step, [], { signal, step: true, onText: (t) => { live.className = 'message assistant'; live.textContent = t; toEnd(); } }), live);
+    } catch (error) {
+      live.className = 'message assistant';
+      live.textContent = error.name === 'AbortError' ? '(stopped)' : error.message;
+    }
+  }
+}
+
+// Asks whether XO may look things up. "Always" can be taken back in Settings.
+function lookupCard({ question, wanted }) {
+  const decide = async (choice) => {
+    if (choice === 'always') await store.set('lookups', true);
+    await store.put('log', newRow({ decision: choice === 'no' ? 'refused' : 'allowed', title: `Look up "${question}"${choice === 'always' ? ', and always from now on' : ''}`, worked: true }));
+    card.querySelector('.asks').textContent = { once: 'You allowed this', always: 'You always allow look-ups. Undo it in Settings.', no: 'You did not allow this' }[choice];
     card.classList.add('finished');
     card.querySelector('.buttons').remove();
-    await again(question);
+    allowAlways.remove();
+    await again(question, { lookups: choice, wanted, step: true });
   };
+  const allowAlways = el('button', { type: 'button', class: 'quiet', onclick: () => decide('always').catch(oops) }, 'Always allow look-ups and weather');
   const card = el('section', { class: 'permission', 'aria-label': 'Permission needed' },
-    el('p', { class: 'asks' }, 'XO needs your permission'), el('h3', {}, 'Look things up from now on?'),
-    el('p', { class: 'note' }, 'Facts come from Wikipedia and weather from Open-Meteo. Both are free. XO sends them only the topic or the city, never your chat. You can turn this off in Settings.'),
-    el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => decide(true).catch(oops) }, 'Allow look-ups'),
-      el('button', { type: 'button', onclick: () => decide(false).catch(oops) }, "Don't allow")));
+    el('p', { class: 'asks' }, 'XO needs your permission'), el('h3', {}, 'Look this up online?'),
+    el('p', { class: 'note' }, 'Facts come from Wikipedia and weather from Open-Meteo. Both are free. XO sends them only the topic or the city, never your chat.'),
+    el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => decide('once').catch(oops) }, 'Allow'),
+      el('button', { type: 'button', onclick: () => decide('no').catch(oops) }, "Don't allow")), allowAlways);
   return card;
 }
 
@@ -212,11 +256,11 @@ function brainOffer(question) {
 }
 
 // Asks the same question again, without showing it twice.
-async function again(question) {
-  if (stopReply) return;
+async function again(question, options) {
+  while (stopReply) await new Promise((next) => { setTimeout(next, 200); }); // a skill may still be running
   const live = bubble('assistant thinking', 'Thinking…');
   feed.append(live);
-  await reply(question, live, false);
+  await reply(question, live, false, options);
 }
 
 async function showResult(result, live) {
@@ -228,12 +272,25 @@ async function showResult(result, live) {
     await store.put('memory', newRow({ type: 'fact', text: result.fact }));
     live.textContent = `I will remember: ${result.fact}`;
   } else if (result.type === 'request') {
-    if (result.text) live.textContent = result.text; else live.remove();
-    feed.append(...result.requests.map(showRequest));
-    await remember('assistant', [result.text, ...result.requests.map((r) => `(I asked for permission: ${r.title})`)].filter(Boolean).join('\n'));
+    if (result.text) { live.className = 'message assistant'; live.textContent = result.text; } else live.remove();
+    for (const request of result.requests) feed.append(await askOrRun(request));
+    await remember('assistant', [result.text, ...result.requests.map((r) => `(I prepared: ${r.title})`)].filter(Boolean).join('\n'));
     return;
+  } else if (result.type === 'skill') {
+    live.textContent = `Starting "${result.skill.text}".`;
+  } else if (result.type === 'skill_draft') {
+    live.textContent = result.name ? 'Check the steps, then save.' : 'Yes. Give it a name and write the steps, then save.';
+    feed.append(editSkill(result));
+  } else if (result.type === 'skill_delete') {
+    live.textContent = 'Please confirm.';
+    feed.append(removeSkill(result.skill));
   } else {
     live.textContent = result.text;
+    if (result.rememberCity) {
+      for (const old of await memory('city')) await store.remove('memory', old.id);
+      await store.put('memory', newRow({ type: 'city', text: result.rememberCity }));
+      notice(`XO will use ${result.rememberCity} for weather. You can change that in Memory.`);
+    }
     if (result.source) feed.append(el('p', { class: 'source' }, el('a', { href: result.link, target: '_blank', rel: 'noopener' }, result.source)));
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
     if (result.offerBrain) feed.append(brainOffer(result.offerBrain));
@@ -365,7 +422,11 @@ async function videoScreen() {
 // ---------- memory and log ----------
 
 async function memoryScreen() {
-  const rows = await store.all('memory');
+  const all = await store.all('memory');
+  const rows = all.filter((m) => ['fact', 'contact', 'city'].includes(m.type));
+  const skills = all.filter((m) => m.type === 'skill');
+  const skillArea = el('div');
+  const openSkill = (draft) => { skillArea.replaceChildren(editSkill(draft, () => show('memory'))); skillArea.scrollIntoView({ block: 'nearest' }); };
   const log = (await store.all('log')).reverse().slice(0, 100);
   const fact = el('input', { type: 'text', placeholder: 'Something XO should know about you', 'aria-label': 'New memory' });
   return el('div', { class: 'page' }, el('h1', {}, 'Memory'),
@@ -376,12 +437,18 @@ async function memoryScreen() {
       await store.put('memory', newRow({ type: 'fact', text: fact.value.trim() }));
       show('memory');
     } }, fact, el('button', { class: 'primary' }, 'Add')),
-    rows.length ? el('ul', { class: 'list' }, rows.map((m) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, m.type === 'contact' ? `${m.text}: ${m.phone}` : m.text),
+    rows.length ? el('ul', { class: 'list' }, rows.map((m) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, m.type === 'contact' ? `${m.text}: ${m.phone}` : m.type === 'city' ? `City for weather: ${m.text}` : m.text),
       el('button', { type: 'button', class: 'quiet', 'aria-label': `Forget ${m.text}`, onclick: async () => { await store.remove('memory', m.id); show('memory'); } }, 'Forget')))))
       : el('p', { class: 'empty' }, 'Nothing yet. Try "remember that I prefer short answers".'),
+    el('h2', {}, 'Skills'),
+    skills.length ? el('ul', { class: 'list' }, skills.map((s) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, el('strong', {}, s.text), el('small', { class: 'steps' }, s.steps.join(' · '))),
+      el('button', { type: 'button', class: 'quiet', 'aria-label': `Change ${s.text}`, onclick: () => openSkill({ id: s.id, name: s.text, steps: s.steps }) }, 'Change'),
+      el('button', { type: 'button', class: 'quiet', 'aria-label': `Delete ${s.text}`, onclick: () => { skillArea.replaceChildren(removeSkill(s, () => show('memory'))); skillArea.scrollIntoView({ block: 'nearest' }); } }, 'Delete')))))
+      : el('p', { class: 'empty' }, 'Teach XO in the chat: "When I say morning routine, show my tasks, tell me the weather and open WhatsApp".'),
+    el('button', { type: 'button', onclick: () => openSkill({ id: null, name: '', steps: [] }) }, 'New skill'), skillArea,
     el('h2', {}, 'Permission log'),
     log.length ? el('ul', { class: 'list log' }, log.map((l) => el('li', {}, el('div', { class: 'row' },
-      el('span', { class: 'grow' }, l.title), el('span', { class: l.decision }, l.decision === 'refused' ? 'Not allowed' : l.worked ? 'Allowed' : 'Allowed, failed'), el('time', { dateTime: l.at }, showTime(l.at))))))
+      el('span', { class: 'grow' }, l.title), el('span', { class: l.decision }, l.decision === 'refused' ? 'Not allowed' : l.decision === 'always' ? (l.worked ? 'Always allowed' : 'Always allowed, failed') : l.worked ? 'Allowed' : 'Allowed, failed'), el('time', { dateTime: l.at }, showTime(l.at))))))
       : el('p', { class: 'empty' }, 'Every Allow and Don\'t allow is listed here.'));
 }
 
@@ -413,6 +480,14 @@ async function geminiSetup(onReady) {
     el('details', {}, el('summary', {}, 'Model'), el('label', {}, el('span', {}, 'Model name'), model)),
     save, status,
     el('p', { class: 'note' }, 'What you ask goes to Google. On the free tier, Google may use it to improve its products.')];
+}
+
+// What the person always allows, each with a way to take it back.
+function alwaysList() {
+  const list = gate.alwaysAllowed();
+  if (!list.length) return el('p', { class: 'empty' }, 'To add an app or reminders, tap Always allow on its card in the chat.');
+  return el('ul', { class: 'list' }, list.map(({ key, label }) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, label[0].toUpperCase() + label.slice(1)),
+    el('button', { type: 'button', class: 'quiet', 'aria-label': `Ask again before ${label}`, onclick: async () => { await gate.askAgain(key); show('settings'); } }, 'Ask me again')))));
 }
 
 async function settingsScreen() {
@@ -483,8 +558,9 @@ async function settingsScreen() {
     extra, bar, status,
     phone && el('h2', {}, 'Reminders on this phone'), phone && el('p', {}, 'Xiaomi phones stop apps in the background. So that reminders arrive on time, turn on Autostart for XO and set Battery saver to No restrictions.'),
     phone && el('button', { type: 'button', onclick: () => phone.openAppSettings() }, 'Open XO\'s phone settings'),
-    el('h2', {}, 'Look-ups'), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(await store.get('lookups')), onchange: (e) => store.set('lookups', e.target.checked).catch(oops) }),
+    el('h2', {}, 'Always allowed'), el('p', {}, 'XO does these without asking. For everything else it asks every time.'), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(await store.get('lookups')), onchange: (e) => store.set('lookups', e.target.checked).catch(oops) }),
       el('span', {}, 'Look up facts on Wikipedia and weather on Open-Meteo')),
+    alwaysList(),
     el('h2', {}, 'Your data'), el('p', {}, 'Everything is stored on this device. To move it to another device, save a backup here and restore it there. Your Gemini key is not included.'),
     el('button', { type: 'button', onclick: async () => {
       const file = new File([await store.backup()], `xo-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });

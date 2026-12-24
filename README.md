@@ -31,3 +31,5 @@ Known: in WebKitGTK the on-device model loads but does not answer. It is unteste
 When any file in `app/` changes, raise `VERSION` in both `app/sw.js` and `app/core/version.js`, or devices keep the old copy. Open pages then reload by themselves once nothing is typed or waiting.
 
 XO goes online only for the brain you choose and, after you allow it, for facts (Wikipedia) and weather (Open-Meteo, free for non-commercial use).
+
+"Always allow" exists only for actions that define `always` in `app/core/actions.js`: opening one named app, and setting reminders. Everything else asks every time, and an architecture test keeps it that way. Skills people teach are plain sentences (`app/core/skills.js`); each step goes through the same permission gate.

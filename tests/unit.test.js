@@ -8,6 +8,7 @@ import { calendarFile, googleCalendarLink } from '../app/core/calendar.js';
 import { readCommand } from '../app/core/commands.js';
 import { createGate } from '../app/core/gate.js';
 import { readLookup } from '../app/core/lookup.js';
+import { findSkill, checkSkill, readSkill } from '../app/core/skills.js';
 import { findWhen } from '../app/core/when.js';
 import { createGeminiBrain } from '../app/adapters/brain-gemini.js';
 import { createOllamaBrain } from '../app/adapters/brain-ollama.js';
@@ -329,14 +330,19 @@ test('looks nothing up until it is allowed, then sends only the topic', async ()
   let allowed;
   const lookup = { allowed: async () => allowed, fact: async (w) => { asked.push(w.topic); return { text: 'An astronaut.', source: 'Wikipedia', link: 'x' }; }, weather: async (w) => { asked.push(w.topic); return { text: 'Sunny.' }; } };
   const agent = createAgent({ gate: createGate({ run: async () => {}, record: async () => {} }), getBrain: async () => null, now: () => NOW, lookup });
-  assert.equal((await agent.handle('who is Kalpana Chawla')).offerLookup, 'who is Kalpana Chawla');
-  allowed = false;
-  assert.equal((await agent.handle('who is Kalpana Chawla')).offerBrain, 'who is Kalpana Chawla');
+  assert.equal((await agent.handle('who is Kalpana Chawla')).offerLookup.question, 'who is Kalpana Chawla');
+  const wanted = { kind: 'fact', topic: 'Kalpana Chawla' };
+  assert.equal((await agent.handle('who is Kalpana Chawla', [], { wanted, lookups: 'no' })).offerBrain, 'who is Kalpana Chawla');
   assert.deepEqual(asked, []);
+  assert.equal((await agent.handle('who is Kalpana Chawla', [], { wanted, lookups: 'once' })).text, 'An astronaut.');
+  assert.ok((await agent.handle('who is Kalpana Chawla')).offerLookup, 'once means once');
+  asked.length = 0;
   allowed = true;
   assert.equal((await agent.handle('who is Kalpana Chawla')).text, 'An astronaut.');
   assert.match((await agent.handle('weather today')).text, /which city/);
-  assert.equal((await agent.handle('Jaipur')).text, 'Sunny.');
+  const jaipur = await agent.handle('Jaipur');
+  assert.equal(jaipur.text, 'Sunny.');
+  assert.equal(jaipur.rememberCity, 'Jaipur');
   assert.deepEqual(asked, ['Kalpana Chawla', 'Jaipur']);
 });
 
@@ -359,4 +365,70 @@ test('reads Wikipedia and weather answers', async () => {
 test('greets back however hi is written', async () => {
   const agent = createAgent({ gate: createGate({ run: async () => {}, record: async () => {} }), getBrain: async () => null, now: () => NOW });
   for (const t of ['hi', 'Hi 👋🏽', 'hiiii', 'hie', 'hy', 'hlo', 'Hello!!', 'हाय', 'हेलो', 'hey xo']) { const r = await agent.handle(t); assert.ok(!r.offerSearch, `${t}: ${r.text}`); }
+});
+
+test('always allow: only what was chosen, only from a tap, and it can be taken back', async () => {
+  const ran = [];
+  const log = [];
+  let saved = [];
+  const make = () => createGate({ run: (a) => { ran.push(a); }, record: (l) => log.push(l), standing: saved, saveStanding: (s) => { saved = s; }, now: () => NOW });
+  let gate = make();
+  const open = (app) => gate.suggest({ kind: 'open_app', params: { app } });
+  assert.equal(gate.allowIfAlways(open('youtube').id), null);
+  assert.equal(ran.length, 0);
+  const r = open('youtube');
+  await gate.allow(r.id, r.print, { fromNowOn: true });
+  gate = make(); // as after closing and opening XO
+  await gate.allowIfAlways(open('youtube').id);
+  assert.equal(ran.length, 2);
+  assert.equal(log.at(-1).decision, 'always');
+  assert.equal(gate.allowIfAlways(open('gmail').id), null, 'another app still asks');
+  gate.askAgain('open_app:youtube');
+  assert.equal(gate.allowIfAlways(open('youtube').id), null);
+  assert.deepEqual(saved, []);
+});
+
+test('always allow: never for messages, calls, hand-offs, sharing, shops or a time that has passed', () => {
+  const list = [
+    { kind: 'whatsapp', params: { message: 'hi' } }, { kind: 'call', params: { to: 'Mum' } }, { kind: 'share_file', params: { name: 'a.mp4' } }, { kind: 'hand_off', params: { app: 'claude', task: 'x' } }, { kind: 'search', params: { query: 'x' } },
+    { kind: 'open_app', params: { app: 'amazon' } }, { kind: 'reminder', params: { title: 'x', when: new Date(NOW - 60000) } },
+  ];
+  // Even a tampered saved list cannot skip the card.
+  const standing = ['whatsapp', 'call', 'share_file', 'hand_off', 'search', 'reminder', 'open_app', 'open_app:amazon'].map((key) => ({ key, label: key }));
+  const gate = createGate({ run: () => assert.fail('ran'), standing, now: () => NOW });
+  for (const raw of list) {
+    const r = gate.suggest(raw);
+    assert.equal(r.always, null, raw.kind);
+    assert.equal(gate.allowIfAlways(r.id), null, raw.kind);
+    assert.throws(() => gate.allow(r.id, r.print, { fromNowOn: true }), /every time/);
+  }
+});
+
+test('skills: reads teaching in plain words', () => {
+  const cases = {
+    'When I say morning routine, show my tasks, tell me the weather and open WhatsApp': ['morning routine', 'show my tasks', 'tell me the weather', 'open WhatsApp'],
+    'when i say morning routine show my tasks tell me the weather and open whatsapp': ['morning routine', 'show my tasks', 'tell me the weather', 'open whatsapp'],
+    'Whenever I say "gym time" play workout songs on youtube then remind me to drink water in 30 minutes': ['gym time', 'play workout songs on youtube', 'remind me to drink water in 30 minutes'],
+    'jab main good night bolu to weather in Delhi batao aur reminders kholo': ['good night', 'weather in Delhi batao', 'reminders kholo'],
+    'new skill dinner: search Google for salt and pepper recipes': ['dinner', 'search Google for salt and pepper recipes'],
+    'learn a new skill': [''],
+  };
+  for (const [text, [name, ...steps]] of Object.entries(cases)) { const r = readSkill(text); assert.equal(r?.type, 'skill_draft', text); assert.deepEqual([r.name, ...r.steps], [name, ...steps], text); }
+  for (const t of ['what is a skill', 'remind me when I say so tomorrow at 5 pm', 'open youtube', 'add task buy milk', 'delete my photos', 'add milk to my list', 'what skills do I need for a job']) assert.equal(readSkill(t, []), null, t);
+});
+
+test('skills: start, change, add to and delete', async () => {
+  const skills = [{ id: 's1', text: 'morning routine', steps: ['show my tasks', 'open whatsapp'] }];
+  for (const t of ['Morning routine', 'start my morning routine', 'xo, morning routine!', 'run morning routine please']) assert.equal(findSkill(t, skills)?.id, 's1', t);
+  assert.equal(findSkill('what is a morning routine', skills), null);
+  assert.deepEqual(readSkill('change my morning routine to open youtube and show my tasks', skills).steps, ['open youtube', 'show my tasks']);
+  assert.deepEqual(readSkill('add tell me a joke to my morning routine', skills), { type: 'skill_draft', id: 's1', name: 'morning routine', steps: ['show my tasks', 'open whatsapp', 'tell me a joke'] });
+  assert.equal(readSkill('delete morning routine', skills).skill.id, 's1');
+  assert.throws(() => checkSkill({ name: 'Morning Routine', steps: ['x'] }, skills), /already/);
+  assert.throws(() => checkSkill({ name: 'my skills', steps: ['x'] }, skills), /another name/);
+  assert.throws(() => checkSkill({ name: 'loop', steps: ['loop'] }, skills), /itself/);
+  const agent = createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => null, now: () => NOW, getSkills: async () => skills });
+  assert.equal((await agent.handle('morning routine')).type, 'skill');
+  assert.notEqual((await agent.handle('morning routine', [], { step: true })).type, 'skill', 'a step cannot start a skill');
+  assert.equal((await agent.handle('open whatsapp', [], { step: true })).type, 'request');
 });

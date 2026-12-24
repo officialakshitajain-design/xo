@@ -1,4 +1,5 @@
 // The permission card. It shows exactly what will happen, and approves only that.
+import { showTime } from '../core/actions.js';
 import { el } from './dom.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -18,7 +19,11 @@ export function permissionCard(request, gate, { onDone, onError }) {
   const allow = el('button', { class: 'primary', type: 'button' }, 'Allow');
   const refuse = el('button', { type: 'button' }, "Don't allow");
 
+  const allowAlways = el('button', { class: 'quiet', type: 'button' });
+
   const refresh = () => {
+    allowAlways.hidden = !current.always;
+    allowAlways.textContent = current.always ? `Always allow ${current.always.label}` : '';
     title.textContent = current.title;
     note.textContent = current.note;
     note.hidden = !current.note;
@@ -35,6 +40,7 @@ export function permissionCard(request, gate, { onDone, onError }) {
       valid = false;
     }
     allow.disabled = !valid;
+    allowAlways.disabled = !valid;
   };
 
   const inputs = current.fields.map((field) => {
@@ -52,22 +58,34 @@ export function permissionCard(request, gate, { onDone, onError }) {
   });
 
   const card = el('section', { class: 'permission', 'aria-label': 'Permission needed' },
-    el('p', { class: 'asks' }, 'XO needs your permission'), title, inputs, note, problem, el('div', { class: 'buttons' }, allow, refuse));
+    el('p', { class: 'asks' }, 'XO needs your permission'), title, inputs, note, problem, el('div', { class: 'buttons' }, allow, refuse), allowAlways);
 
   const finish = (word) => {
     card.classList.add('finished');
     card.querySelector('.asks').textContent = word;
     card.querySelectorAll('input, textarea, select').forEach((i) => { i.disabled = true; });
     card.querySelector('.buttons').remove();
+    allowAlways.remove();
   };
-  allow.addEventListener('click', () => {
-    const { action } = current;
+  const approve = (fromNowOn) => {
+    const { action, always } = current;
     let running;
-    try { running = gate.allow(current.id, current.print); } catch (error) { problem.textContent = error.message; return; }
-    finish('You allowed this');
+    try { running = gate.allow(current.id, current.print, { fromNowOn }); } catch (error) { problem.textContent = error.message; return; }
+    finish(fromNowOn ? `You always allow ${always.label}. Undo it in Settings.` : 'You allowed this');
     running.then(() => onDone?.(action), (error) => { card.querySelector('.asks').textContent = 'Allowed, but it did not work'; onError?.(error); });
-  });
+  };
+  allow.addEventListener('click', () => approve(false));
+  allowAlways.addEventListener('click', () => approve(true));
   refuse.addEventListener('click', () => { gate.refuse(current.id); finish('You did not allow this'); });
   refresh();
+  return card;
+}
+
+// Shown when a request ran because the person always allows it.
+export function alwaysCard(request, askInstead) {
+  const card = el('section', { class: 'permission finished', 'aria-label': 'Done' },
+    el('p', { class: 'asks' }, `Done, because you always allow ${request.always.label}`), el('h3', {}, request.title),
+    request.fields.filter((f) => !f.options && request.action.params[f.key]).map((f) => el('p', { class: 'note' }, `${f.label}: ${f.type === 'datetime-local' ? showTime(request.action.params[f.key]) : request.action.params[f.key]}`)),
+    el('button', { type: 'button', class: 'quiet', onclick: () => card.replaceWith(askInstead()) }, 'Nothing happened? Try again'));
   return card;
 }

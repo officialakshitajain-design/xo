@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { ACTIONS } from '../app/core/actions.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../app');
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(path.join(dir, f.name)) : [path.join(dir, f.name)]));
@@ -36,8 +37,17 @@ test('PERMISSION: only the runner can open apps, copy, share or download', () =>
 
 test('PERMISSION: only the card can allow, and only from a tap', () => {
   assert.deepEqual(filesWith(/\.allow\(/), ['ui/card.js']);
-  assert.match(code('ui/card.js'), /allow\.addEventListener\('click', \(\) => \{[\s\S]*?gate\.allow\(current\.id, current\.print\)/);
+  assert.match(code('ui/card.js'), /const approve = \(fromNowOn\) => \{[\s\S]*?gate\.allow\(current\.id, current\.print, \{ fromNowOn \}\)/);
   assert.equal(code('ui/card.js').match(/gate\.allow/g).length, 1);
+  assert.deepEqual(code('ui/card.js').match(/.*approve\((?!fromNowOn\) =>).*/g).map((l) => l.trim()), ["allow.addEventListener('click', () => approve(false));", "allowAlways.addEventListener('click', () => approve(true));"]);
+});
+
+test('PERMISSION: only opening an app and setting a reminder can ever be always allowed', () => {
+  // XO must ask every time before it sends, deletes, records, shares or does anything with money.
+  // Do not add a kind here without the person's own yes.
+  assert.deepEqual(Object.keys(ACTIONS).filter((k) => ACTIONS[k].always), ['open_app', 'reminder']);
+  assert.deepEqual(filesWith(/allowIfAlways\(/), ['core/gate.js', 'ui/main.js']);
+  assert.deepEqual(filesWith(/fromNowOn/), ['core/gate.js', 'ui/card.js']);
 });
 
 test('PERMISSION: brains and the agent cannot reach the runner or the screen', () => {
