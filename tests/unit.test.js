@@ -475,3 +475,25 @@ test('a skill step the small brain understands is not marked as needing a brain'
   assert.equal(needsBrain('mummy ko bata dena main late hoon', null, NOW), true);
   assert.equal(needsBrain('write me a haiku', sortSentence, NOW), true);
 });
+
+test('time words in other languages are read exactly, or not at all', async () => {
+  const { translateWhen } = await import('../app/core/when-words.js');
+  const now = new Date(2026, 11, 23, 14, 0);
+  const at = (s) => findWhen(translateWhen(s) ?? s, now).date?.getTime();
+  const on = (d, h, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  for (const s of ['उद्या सकाळी ९ वाजता', 'કાલે સવારે 9 વાગ્યે', 'কাল সকাল ৯টায়', 'நாளை காலை 9 மணிக்கு', 'రేపు ఉదయం 9 గంటలకు', 'mañana a las 9 de la mañana', 'demain matin à 9h', 'غدا الساعة 9 صباحا']) assert.equal(at(s), on(24, 9), s);
+  assert.equal(at('demain à 18h30'), on(24, 18, 30));
+  assert.equal(at('dans 20 minutes'), on(23, 14, 20));
+  assert.equal(at('कल शाम 5 बजे'), on(24, 17));
+  assert.equal(translateWhen('tomorrow at 5 pm'), null);
+  assert.equal(translateWhen('el 5 de mayo a las 8'), ''); // not understood, so XO asks
+});
+
+test('the small brain works in eight more languages', async () => {
+  const { sortSentence } = await import('../app/core/tiny.js');
+  const agent = createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => null, getSorter: async () => sortSentence, now: () => new Date(2026, 11, 23, 14, 0) });
+  for (const [say, kind] of [['रोहनला सांग मी निघालो आहे', 'whatsapp'], ['યુટ્યુબ ખોલો', 'open_app'], ['ফেসবুক খোলো', 'open_app'], ['நாளை காலை 7 மணிக்கு பில் கட்ட நினைவூட்டு', 'reminder'], ['రేపు ఉదయం 7 గంటలకు మీటింగ్ ఉంది, గుర్తు చేయండి', 'reminder'], ['dile a Pedro que estoy saliendo', 'whatsapp'], ['rappelle-moi demain à 9h de payer la facture', 'reminder'], ['افتح يوتيوب', 'open_app']]) {
+    const out = await agent.handle(say);
+    assert.equal(out.requests?.[0].action.kind, kind, say);
+  }
+});

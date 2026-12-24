@@ -4,6 +4,7 @@
 
 import { findApp, AI_APPS } from './apps.js';
 import { findWhen } from './when.js';
+import { translateWhen } from './when-words.js';
 
 const KINDS = ['chat', 'search', 'open_app', 'whatsapp', 'reminder', 'task', 'remember', 'hand_off'];
 
@@ -59,8 +60,8 @@ const ABOUT_ME = /(?:^|\s)(?:my|i|i'm|mera|meri|mere|mujhe|main|मेरा|म
 const CHAT = { type: 'chat' };
 
 function placeFor(sentence) {
-  if (/\byoutube\b|\bvideos?\b/i.test(sentence)) return 'youtube';
-  if (/\b(near|nearby|nearest|route|directions?|paas)\b/i.test(sentence)) return 'maps';
+  if (/\byoutube\b|\bvideos?\b|यूट्यूब|યુટ્યુબ|ইউটিউব|யூடியூப்|యూట్యూబ్|يوتيوب/i.test(sentence)) return 'youtube';
+  if (/\b(near|nearby|nearest|route|directions?|paas|cerca|cercano|près|proche)\b|आसपास|नज़दीकी|जवळ|નજીક|কাছ|அருகில்|பக்கத்தில்|దగ్గర|أقرب|قريب/i.test(sentence)) return 'maps';
   return 'google';
 }
 
@@ -71,6 +72,8 @@ export function readIntent(form, sentence, now = new Date()) {
   const name = String(form?.name ?? '').trim();
   const text = from(form?.text) ? String(form.text).trim() : '';
   const action = (kind, params) => ({ type: 'action', action: { kind, params } });
+  const time = from(form?.when) ? form.when : '';
+  const translated = translateWhen(time); // null when the time is in English, Hinglish or Hindi
 
   switch (form?.kind) {
     case 'search':
@@ -81,18 +84,18 @@ export function readIntent(form, sentence, now = new Date()) {
     }
     case 'whatsapp': {
       if (!from(name) || !text) return CHAT;
-      const { date } = findWhen(from(form.when) ? form.when : '', now);
+      const { date } = findWhen(translated ?? time, now);
       const message = text.replace(/\s+(?:on|via)\s+whatsapp\b.*$/i, '');
       return action('whatsapp', { to: name, message, when: date || (message === text ? null : findWhen(text.slice(message.length), now).date) });
     }
     case 'reminder': {
       const title = text || sentence.trim();
-      const date = findWhen(sentence, now).date || findWhen(from(form.when) ? form.when : '', now).date;
+      const date = translated === null ? findWhen(sentence, now).date || findWhen(time, now).date : findWhen(translated, now).date;
       if (!date) return { type: 'ask', text: `When should I remind you about "${title}"? Say it again with a time, like "tomorrow at 6 pm".` };
       return action('reminder', { title, when: date });
     }
     case 'task': return text ? { type: 'task', title: text } : CHAT;
-    case 'remember': return ABOUT_ME.test(sentence) && !/[?]/.test(sentence) ? { type: 'remember', fact: text || sentence.trim() } : CHAT;
+    case 'remember': return (ABOUT_ME.test(sentence) || form.sure >= 0.8) && !/[?؟]/.test(sentence) ? { type: 'remember', fact: text || sentence.trim() } : CHAT;
     case 'hand_off': {
       const app = findApp(name);
       return AI_APPS.includes(app) && text ? action('hand_off', { app, task: text }) : CHAT;
