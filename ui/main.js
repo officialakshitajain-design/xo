@@ -16,12 +16,12 @@ import { connectPhone } from '../adapters/phone.js';
 import { detectPlatform } from '../adapters/platform.js';
 import { createRunner } from '../adapters/runner.js';
 import { openStore } from '../adapters/store.js';
-import { editVideo } from '../adapters/video.js';
 import { createAlerts, itemList } from './alerts.js';
 import { alwaysCard, permissionCard } from './card.js';
 import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
 import { deleteSkillCard, skillCard } from './skills.js';
+import { createStudio } from './studio.js';
 
 const store = await openStore();
 const platform = detectPlatform();
@@ -319,6 +319,10 @@ async function showResult(result, live) {
     if (result.items?.length && result.type !== 'linked') feed.append(itemList(result.items));
     if (result.offerBulletins) feed.append(alerts.permission(async (yes) => { if (yes) await again(result.offerBulletins, { step: true }); }));
     if (result.source) feed.append(el('p', { class: 'source' }, el('a', { href: result.link, target: '_blank', rel: 'noopener' }, result.source)));
+    if (result.type === 'screen') {
+      const { screen, words } = result;
+      feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, screen === 'photo' ? 'Choose a photo' : 'Choose a video')));
+    }
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
     if (result.offerBrain) feed.append(brainOffer(result.offerBrain));
     if (result.offerSearch) {
@@ -384,73 +388,21 @@ async function tasksScreen() {
     done.length > 0 && el('h2', {}, 'Done'), done.length > 0 && el('ul', { class: 'list' }, done.map(row)));
 }
 
-// ---------- video ----------
+// ---------- photo, video and lessons ----------
 
-async function videoScreen() {
-  let source = null;
-  let stop = null;
-  const urls = [];
-  const url = (file) => { urls.push(URL.createObjectURL(file)); return urls.at(-1); };
-  const preview = el('video', { controls: true, playsInline: true, hidden: true });
-  const start = el('input', { type: 'number', min: 0, step: 0.1, value: 0 });
-  const end = el('input', { type: 'number', min: 0, step: 0.1 });
-  const vertical = el('input', { type: 'checkbox', checked: true });
-  const caption = el('textarea', { rows: 2, placeholder: 'Optional' });
-  const make = el('button', { class: 'primary', type: 'submit' }, 'Make video');
-  const bar = el('progress', { max: 1, value: 0, hidden: true });
-  const result = el('div');
-  const mark = (input) => el('button', { type: 'button', onclick: () => { input.value = preview.currentTime.toFixed(1); } }, 'Use current moment');
-  const options = el('form', { class: 'stack', hidden: true, onsubmit: async (e) => {
-    e.preventDefault();
-    if (stop) { stop(); return; }
-    result.replaceChildren();
-    bar.hidden = false;
-    bar.value = 0;
-    make.textContent = 'Stop';
-    stop = () => {};
-    try {
-      const out = await editVideo(source, { start: Number(start.value), end: Number(end.value), vertical: vertical.checked, caption: caption.value },
-        { onProgress: (p) => { bar.value = p; }, onStart: (cancel) => { stop = cancel; } });
-      const area = el('div');
-      result.append(el('h2', {}, 'Your new video'),
-        el('video', { src: url(out.file), controls: true, playsInline: true }),
-        el('p', { class: 'note' }, `${out.seconds.toFixed(1)} seconds, ${out.width} × ${out.height}.${out.lostSound ? ' This device could not keep the sound.' : ''}`),
-        el('button', { type: 'button', class: 'primary', onclick: () => { area.replaceChildren(showRequest(gate.suggest({ kind: 'share_file', params: { name: out.file.name } }, out.file))); area.scrollIntoView({ block: 'nearest' }); } }, 'Share to Edits or save'), area);
-    } catch (error) {
-      if (error.name !== 'ConversionCanceledError') result.append(el('p', { class: 'problem', role: 'alert' }, error.message));
-    } finally {
-      stop = null;
-      bar.hidden = true;
-      make.textContent = 'Make video';
-    }
-  } },
-  el('div', { class: 'pair' }, el('label', {}, el('span', {}, 'Start (seconds)'), start), mark(start)),
-  el('div', { class: 'pair' }, el('label', {}, el('span', {}, 'End (seconds)'), end), mark(end)),
-  el('label', { class: 'check' }, vertical, el('span', {}, 'Make it vertical (9:16) for Reels')),
-  el('label', {}, el('span', {}, 'Caption'), caption), make, bar);
-  const file = el('input', { type: 'file', accept: 'video/*', onchange: () => {
-    [source] = file.files;
-    if (!source) return;
-    preview.src = url(source);
-    preview.hidden = false;
-    options.hidden = false;
-    result.replaceChildren();
-    start.value = 0;
-    end.value = '';
-    // The length can arrive late, so it must not replace an end the person already typed.
-    preview.onloadedmetadata = () => { if (!end.value && Number.isFinite(preview.duration)) end.value = Math.floor(preview.duration * 10) / 10; };
-  } });
-  const page = el('div', { class: 'page' }, el('h1', {}, 'Video'), el('p', {}, 'Trim a clip, make it vertical and add a caption. It all happens on this device, and your original stays as it is.'),
-    el('label', { class: 'file' }, el('span', {}, 'Choose a video'), file), preview, options, result);
-  page.leave = () => { stop?.(); urls.forEach((u) => URL.revokeObjectURL(u)); };
-  return page;
-}
+const editScreen = createStudio({
+  share: (file) => showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)),
+  looks: {
+    all: async () => (await memory('look')).map(({ id, text, recipe }) => ({ id, text, recipe })),
+    save: (text, recipe) => store.put('memory', newRow({ type: 'look', text, recipe })),
+  },
+});
 
 // ---------- memory and log ----------
 
 async function memoryScreen() {
   const all = await store.all('memory');
-  const rows = all.filter((m) => ['fact', 'contact', 'city'].includes(m.type));
+  const rows = all.filter((m) => ['fact', 'contact', 'city', 'look'].includes(m.type));
   const skills = all.filter((m) => m.type === 'skill');
   const skillArea = el('div');
   const openSkill = (draft) => { skillArea.replaceChildren(editSkill(draft, () => show('memory'))); skillArea.scrollIntoView({ block: 'nearest' }); };
@@ -464,7 +416,7 @@ async function memoryScreen() {
       await store.put('memory', newRow({ type: 'fact', text: fact.value.trim() }));
       show('memory');
     } }, fact, el('button', { class: 'primary' }, 'Add')),
-    rows.length ? el('ul', { class: 'list' }, rows.map((m) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, m.type === 'contact' ? `${m.text}: ${m.phone}` : m.type === 'city' ? `City for weather: ${m.text}` : m.text),
+    rows.length ? el('ul', { class: 'list' }, rows.map((m) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, m.type === 'contact' ? `${m.text}: ${m.phone}` : m.type === 'city' ? `City for weather: ${m.text}` : m.type === 'look' ? `Look: ${m.text}` : m.text),
       el('button', { type: 'button', class: 'quiet', 'aria-label': `Forget ${m.text}`, onclick: async () => { await store.remove('memory', m.id); show('memory'); } }, 'Forget')))))
       : el('p', { class: 'empty' }, 'Nothing yet. Try "remember that I prefer short answers".'),
     el('h2', {}, 'Skills'),
@@ -608,13 +560,13 @@ async function settingsScreen() {
 
 // ---------- screens ----------
 
-const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], alerts: ['Alerts', alerts.screen], video: ['Video', videoScreen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
+const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], alerts: ['Alerts', alerts.screen], edit: ['Edit', editScreen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
 let currentScreen = null;
 let currentScreenId = '';
 
-async function show(id) {
+async function show(id, options) {
   try {
-    const page = await SCREENS[id][1]();
+    const page = await SCREENS[id][1](options);
     currentScreen?.leave?.();
     currentScreen = page;
     currentScreenId = id;

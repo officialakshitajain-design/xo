@@ -10,6 +10,7 @@ import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
 import { findSkill, readSkill } from './skills.js';
 import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
+import { readStudio } from './studio.js';
 
 const HISTORY = 12;
 
@@ -37,7 +38,7 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !readLookup(text) && !readBulletin(text) && !readHistory(text)
+export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !readStudio(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !readLookup(text) && !readBulletin(text) && !readHistory(text)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
@@ -116,6 +117,13 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         const open = (await getTasks()).filter((t) => !t.done).slice(-20);
         return { type: 'answer', text: open.length ? `Your open tasks:\n${open.map((t) => `• ${t.title}`).join('\n')}` : 'You have no open tasks. Say "add task ..." to add one.', by: 'commands' };
       }
+      // Photo and video editing happens on its own screen, which the person opens with a tap.
+      const studio = readStudio(text);
+      if (studio?.kind === 'screen') {
+        const what = studio.screen === 'photo' ? 'photo and I will change its light and colours' : 'video and I will edit it';
+        return { type: 'screen', screen: studio.screen, words: studio.words, text: `Yes. Choose a ${what} on this device. Your original stays as it is.`, by: 'commands' };
+      }
+      if (studio?.known) return { type: 'answer', text: studio.text, source: 'Source of these steps', link: studio.link, by: 'lessons' };
       const quick = quickAnswer(text, now());
       if (quick) return { type: 'answer', text: quick, by: 'commands' };
 
@@ -135,6 +143,8 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
           const found = await look(text, wanted, { signal, lookups });
           if (found) return found;
         }
+        // An app XO knows, but not this step: a brain may know it, otherwise say what XO can teach.
+        if (studio && !brain) return { type: 'answer', text: studio.text, source: 'Official help', link: studio.link, by: 'lessons', offerSearch: text };
         if (!brain && acknowledges(text)) return { type: 'answer', text: 'Okay. Tell me when you need something.', by };
         // XO's own small brain sorts what the commands missed. Gemini and Ollama do this themselves.
         const sorts = getSorter && (!brain || brain.sort) && !isPlainQuestion(text);

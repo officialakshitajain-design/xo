@@ -30,6 +30,8 @@ export function phoneDigits(v) {
 
 export const showTime = (iso) => new Date(iso).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
+const fileKind = (name) => (/\.(?:mp4|webm|mov)$/i.test(name) ? 'video' : /\.(?:jpe?g|png)$/i.test(name) ? 'photo' : 'file');
+
 const SEARCH_PLACES = { google: 'Google', youtube: 'YouTube', maps: 'Google Maps' };
 
 const remindWith = (env) => (env.phoneApp
@@ -133,14 +135,17 @@ export const ACTIONS = {
     note: (p) => `The task is copied and ${APPS[p.app].name} opens. Paste it there. The answer stays in that app.`,
   },
   share_file: {
-    about: 'Share a finished video.',
-    internal: true, // only the video screen can suggest this, never a brain
+    about: 'Share a finished photo, video or file.',
+    internal: true, // only XO's own screens can suggest this, never a brain
     args: { name: 'file name' },
     required: ['name'],
     check: (p) => ({ name: need(clean(p.name, 120), 'The file') }),
-    title: () => 'Share or save this video',
+    title: (p) => `Share or save this ${fileKind(p.name)}`,
     fields: [],
-    note: () => 'Your device asks where to send it. Pick Edits, or save it to your gallery.',
+    note: (p) => ({
+      video: 'Your device asks where to send it. Pick Edits, or save it to your gallery.',
+      photo: 'Your device asks where to send it, or saves it with your downloads. This is a copy. Your original stays as it is.',
+    }[fileKind(p.name)] ?? 'Your device asks where to save it.'),
   },
   ...connectorActions({ clean, need, toDate, showTime }),
 };

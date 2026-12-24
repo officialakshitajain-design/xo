@@ -1,14 +1,14 @@
 // Keeps the app on the device, so it opens with no internet.
 // It only stores XO's own files. Requests to other sites pass through untouched.
 
-const VERSION = 'xo-9';
+const VERSION = 'xo-10';
 const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
-  './ui/main.js', './ui/dom.js', './ui/card.js',
-  './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/smalltalk.js', './core/tiny.js', './core/tiny-weights.js', './core/when.js', './core/answers.js', './core/lookup.js', './core/skills.js', './ui/skills.js', './core/version.js', './core/areas.js', './core/bulletins.js', './core/warnings.js', './adapters/bulletins.js', './ui/alerts.js', './watcher.txt', './adapters/lookup.js',
+  './ui/main.js', './ui/dom.js', './ui/card.js', './ui/studio.js', './ui/colour.js',
+  './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/smalltalk.js', './core/tiny.js', './core/tiny-weights.js', './core/when.js', './core/answers.js', './core/lookup.js', './core/skills.js', './ui/skills.js', './core/version.js', './core/look.js', './core/captions.js', './core/timeline.js', './core/mix.js', './core/lessons.js', './core/studio.js', './core/areas.js', './core/bulletins.js', './core/warnings.js', './adapters/bulletins.js', './ui/alerts.js', './watcher.txt', './adapters/lookup.js',
   './core/connector-actions.js', './core/connector-agent.js', './core/connector-commands.js', './core/connectors.js', './core/mail.js', './adapters/connectors.js',
   './adapters/google.js', './adapters/google-calendar.js', './adapters/google-mail.js', './ui/connectors.js',
   './adapters/brain-device.js', './adapters/brain-gemini.js', './adapters/brain-ollama.js', './adapters/lines.js',
-  './adapters/phone.js', './adapters/platform.js', './adapters/runner-phone.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js',
+  './adapters/phone.js', './adapters/platform.js', './adapters/runner-phone.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js', './adapters/photo.js', './adapters/grade.js', './adapters/scratch.js',
   './vendor/mediabunny.js', './vendor/wllama.js'];
 
 self.addEventListener('install', (event) => {
