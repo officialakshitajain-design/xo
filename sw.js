@@ -1,10 +1,10 @@
 // Keeps the app on the device, so it opens with no internet.
 // It only stores XO's own files. Requests to other sites pass through untouched.
 
-const VERSION = 'xo-7';
+const VERSION = 'xo-8';
 const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './ui/main.js', './ui/dom.js', './ui/card.js',
-  './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/smalltalk.js', './core/tiny.js', './core/tiny-weights.js', './core/when.js', './core/answers.js', './core/lookup.js', './core/skills.js', './ui/skills.js', './core/version.js', './adapters/lookup.js',
+  './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/smalltalk.js', './core/tiny.js', './core/tiny-weights.js', './core/when.js', './core/answers.js', './core/lookup.js', './core/skills.js', './ui/skills.js', './core/version.js', './core/areas.js', './core/bulletins.js', './core/warnings.js', './adapters/bulletins.js', './ui/alerts.js', './watcher.txt', './adapters/lookup.js',
   './adapters/brain-device.js', './adapters/brain-gemini.js', './adapters/brain-ollama.js', './adapters/lines.js',
   './adapters/phone.js', './adapters/platform.js', './adapters/runner-phone.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js',
   './vendor/mediabunny.js', './vendor/wllama.js'];

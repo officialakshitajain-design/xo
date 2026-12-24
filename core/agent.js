@@ -3,6 +3,7 @@
 
 import { toolList } from './actions.js';
 import { quickAnswer } from './answers.js';
+import { newsReport, readBulletin, readHistory } from './bulletins.js';
 import { readCommand } from './commands.js';
 import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
@@ -35,10 +36,10 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readLookup(text)
+export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readLookup(text) && !readBulletin(text) && !readHistory(text)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Fills in a number the person used before. The card still shows it for checking.
   const suggest = async (raw) => {
     if (['whatsapp', 'call'].includes(raw.kind) && raw.params?.to && !raw.params.phone) {
@@ -66,6 +67,20 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       return { type: 'answer', text: error.message, by: 'lookup', offerSearch: text };
+    }
+  }
+
+  // News, official warnings and this day in history, once the person has allowed them.
+  // The headlines travel in `items`, which is only shown: it is never saved to the chat or given to a brain.
+  async function tell(text, wanted, signal) {
+    if (!(await bulletins.allowed())) return { type: 'answer', text: wanted.kind === 'danger' ? 'I can check official warnings for you.' : 'I can get this for you.', by: 'bulletins', offerBulletins: text };
+    if (wanted.kind === 'danger') return { type: 'answer', by: 'bulletins', ...(await bulletins.check(signal)) };
+    if (wanted.kind === 'news') return { type: 'answer', by: 'bulletins', ...newsReport(await bulletins.news(wanted.topic, signal), wanted.topic, now().getTime()), ...(wanted.topic && { offerSearch: `${wanted.topic} news` }) };
+    try {
+      return { type: 'answer', by: 'bulletins', text: 'On this day in history:', items: await bulletins.today(signal) };
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      return { type: 'answer', by: 'bulletins', text: 'I could not reach Wikipedia. Please try again later.', offerSearch: text };
     }
   }
 
@@ -104,10 +119,12 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       let brain = null;
       let unsure = false;
       if (command.type === 'chat') {
+        const bulletin = bulletins && readBulletin(text);
+        if (bulletin) return tell(text, bulletin, signal);
         brain = await getBrain();
         const city = step ? null : askedCity;
         if (!step) askedCity = null;
-        const wanted = lookup && !chosen && (readLookup(text) ?? (city && text.trim().split(/\s+/).length <= 4 ? { ...city, topic: text.trim(), answersCity: true } : null));
+        const wanted = lookup && !chosen && (readLookup(text) ?? readHistory(text) ?? (city && text.trim().split(/\s+/).length <= 4 ? { ...city, topic: text.trim(), answersCity: true } : null));
         // A strong brain explains facts better, but no brain here can see today's weather.
         if (wanted && (wanted.kind === 'weather' || !brain || brain.id === 'device')) {
           const found = await look(text, wanted, { signal, lookups });

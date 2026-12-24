@@ -1,0 +1,131 @@
+
+// ---------- Google part: runs in your own Google account, reads SACHET, and warns only you ----------
+
+const SACHET = 'https://sachet.ndma.gov.in/cap_public_website/';
+const MINUTES = 15;
+
+// Run this once. It asks Google for permission, sends a test, and starts the checks.
+function start() {
+  stop();
+  PropertiesService.getScriptProperties().deleteAllProperties();
+  tell('XO test: warnings are on for ' + PLACE.district, 'If you can see this as a notification on your phone, tablet and laptop, it works. XO checks about every ' + MINUTES + ' minutes.');
+  ScriptApp.newTrigger('check').timeBased().everyMinutes(MINUTES).create();
+  check();
+}
+
+// Run this to end the checks.
+function stop() {
+  ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
+}
+
+function check() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  const store = PropertiesService.getScriptProperties();
+  const now = Date.now();
+  try {
+    look(store, now);
+    if (store.getProperty('saidBroken')) mail('XO is checking warnings again', 'SACHET can be read again.');
+    store.deleteProperty('brokenSince');
+    store.deleteProperty('saidBroken');
+    if (now - Number(store.getProperty('hello') || 0) > 7 * 86400000) {
+      mail('XO is still watching ' + PLACE.district, 'The last check worked. You get this once a week. If it stops coming, the checks have stopped.');
+      store.setProperty('hello', String(now));
+    }
+  } catch (error) {
+    const since = Number(store.getProperty('brokenSince')) || now;
+    store.setProperty('brokenSince', String(since));
+    console.error(error);
+    if (now - since >= 2 * 3600000 && !store.getProperty('saidBroken')) {
+      tell('XO cannot check official warnings', 'SACHET has not been readable for 2 hours, so XO does not know if there is a danger. Look at https://sachet.ndma.gov.in or local TV and radio. ' + error);
+      store.setProperty('saidBroken', '1');
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function look(store, now) {
+  const page = UrlFetchApp.fetch(SACHET + 'rss/rss_india.xml', { muteHttpExceptions: true });
+  if (page.getResponseCode() !== 200) throw new Error('SACHET answered ' + page.getResponseCode());
+  const ids = [...new Set([...page.getContentText().matchAll(/FetchXMLFile\?identifier=([\w-]+)/g)].map((m) => m[1]))];
+  if (!ids.length) throw new Error('The SACHET list was empty or has a new format');
+
+  // For each warning in the list: [when it ends, the level already told].
+  const old = JSON.parse(store.getProperty('seen') || '{}');
+  // A warning can be updated under the same number, so everything still running is read again.
+  const wanted = ids.filter((id) => !old[id] || old[id][0] > now);
+  const alerts = [];
+  const read = new Map();
+  for (let i = 0; i < wanted.length; i += 20) {
+    const some = wanted.slice(i, i + 20);
+    UrlFetchApp.fetchAll(some.map((id) => ({ url: SACHET + 'FetchXMLFile?identifier=' + id, muteHttpExceptions: true }))).forEach((answer, n) => {
+      const alert = answer.getResponseCode() === 200 && readCap(answer.getContentText());
+      if (!alert) return;
+      alerts.push(alert);
+      read.set(alert.id, some[n]);
+    });
+  }
+  if (alerts.length < wanted.length / 2) throw new Error('Most warnings could not be opened');
+
+  const seen = {};
+  ids.forEach((id) => { if (old[id]) seen[id] = old[id]; });
+  alerts.forEach((a) => { const w = readWarning(a); if (w) seen[read.get(a.id)] = [w.ends, (old[read.get(a.id)] || [0, -1])[1]]; });
+
+  alerts.filter((a) => /^cancel$/i.test(a.msgType)).forEach((a) => {
+    const id = read.get(a.id);
+    if (!seen[id] || seen[id][1] < 0) return;
+    tell('Cancelled: a warning for ' + PLACE.district, a.info[0] ? a.info[0].headline : 'SACHET cancelled this warning.');
+    seen[id][1] = -1;
+  });
+
+  const { here, maybe } = sortWarnings(alerts, PLACE, now);
+  const told = JSON.parse(store.getProperty('told') || '{}'); // stops the Hindi or IMD copy of one warning from arriving twice
+  Object.keys(told).forEach((k) => { if (told[k] <= now) delete told[k]; });
+  [...here.map((w) => [w, PLACE.district]), ...maybe.map((w) => [w, 'somewhere in ' + PLACE.state])].forEach(([w, where]) => {
+    const id = read.get(w.id);
+    const level = LEVELS.indexOf(w.level);
+    if (!isSerious(w) || level <= seen[id][1]) return;
+    const key = [where, w.event, w.level, w.ends].join('|');
+    if (!told[key]) tell(w.level + ' warning: ' + w.event + ', ' + where, w.headline + '\n\n' + w.advice + '\n\nUntil ' + Utilities.formatDate(new Date(w.ends), 'Asia/Kolkata', 'd MMM, h:mm a') + '. From ' + w.sender + '.\n' + SACHET + 'FetchXMLFile?identifier=' + id + '\n\nIn an emergency call 112.');
+    told[key] = w.ends;
+    seen[id][1] = level;
+    // Saved after each one, so a crash never repeats a notification.
+    store.setProperty('told', JSON.stringify(told));
+    store.setProperty('seen', JSON.stringify(seen));
+  });
+  store.setProperty('seen', JSON.stringify(seen));
+}
+
+function readCap(xml) {
+  const text = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').trim();
+  const all = (s, tag) => [...s.matchAll(new RegExp('<(?:\\w+:)?' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?' + tag + '>', 'g'))].map((m) => m[1]);
+  const one = (s, tag) => text(all(s, tag)[0] || '');
+  const head = xml.split(/<(?:\w+:)?info[\s>]/)[0];
+  if (!one(head, 'identifier')) return null;
+  return {
+    id: one(head, 'identifier'), sender: one(head, 'sender'), sent: one(head, 'sent'), status: one(head, 'status'), msgType: one(head, 'msgType'),
+    references: one(head, 'references') ? one(head, 'references').split(/\s+/) : [],
+    info: all(xml, 'info').map((i) => ({
+      language: one(i, 'language'), event: one(i, 'event'), severity: one(i, 'severity'), expires: one(i, 'expires'), headline: one(i, 'headline'), instruction: one(i, 'instruction'),
+      areas: all(i, 'area').map((a) => ({ areaDesc: one(a, 'areaDesc'), geocodes: all(a, 'geocode').map((g) => ({ name: one(g, 'valueName'), value: one(g, 'value') })) })),
+    })),
+  };
+}
+
+function mail(title, body) {
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), title, body);
+}
+
+// A calendar entry that starts in 10 minutes and pops up twice before that, plus an email.
+function tell(title, body) {
+  let problem = null;
+  try {
+    const begin = new Date(Date.now() + 10 * 60000);
+    const entry = CalendarApp.getDefaultCalendar().createEvent('⚠ ' + title, begin, new Date(begin.getTime() + 10 * 60000), { description: body });
+    entry.removeAllReminders();
+    entry.addPopupReminder(8);
+    entry.addPopupReminder(5);
+  } catch (error) { problem = error; }
+  mail('⚠ ' + title, body + (problem ? '\n\nThe calendar notification did not work: ' + problem : ''));
+}

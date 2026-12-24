@@ -17,6 +17,7 @@ const PATHS = {
   chat: 'M4 5h16v11H9l-5 4z',
   tasks: 'M4 6l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7',
   video: 'M3 6h12v12H3zM15 10l6-3v10l-6-3',
+  alerts: 'M12 4l9 16H3zM12 10v4M12 17v.5',
   memory: 'M6 3h12v18l-6-4-6 4z',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   send: 'M12 20V5M5 12l7-7 7 7',
