@@ -64,7 +64,7 @@ async function start(options = {}) {
   const press = (name) => card().getByRole('button', { name, exact: true }).click();
   const connect = async () => {
     await go('Settings');
-    await page.getByText('Set up Meta ads').click();
+    await page.getByText('Set up Meta ads', { exact: true }).click();
     await shot('posts-setup');
     await page.getByLabel('Meta key').fill(KEY);
     await page.getByRole('button', { name: 'Save and check' }).last().click();
@@ -185,7 +185,7 @@ test('ads: results, a paused draft, start, budget and pause, each only after All
   assert.deepEqual(meta.checks, [], 'Meta gets plain requests only');
   await go('Settings');
   await page.getByRole('button', { name: 'Disconnect Meta' }).click();
-  await page.getByText('Set up Meta ads').waitFor();
+  await page.getByText('Set up Meta ads', { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });
