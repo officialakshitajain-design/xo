@@ -2,6 +2,7 @@
 // Needs: apt install webkit2gtk-driver xvfb. Usage: xvfb-run -a node tests/webkit.check.js [model.gguf] [clip]
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { serve } from './serve.js';
 
@@ -66,6 +67,56 @@ try {
     const out = [true, false].map((graphics) => { const x = new OffscreenCanvas(64, 64).getContext('2d', { alpha: false }); for (let i = 0; i < 64; i++) { x.fillStyle = 'rgb(' + i * 4 + ' 90 ' + (255 - i * 4) + ')'; x.fillRect(0, i, 64, 1); }
       const g = createGrader(buildTable(cleanRecipe(LOOKS.cinematic.set)), 64, 64, { graphics }); g.apply(x); return [g.usesGraphics, x.getImageData(0, 0, 64, 64).data]; });
     const worst = Math.max(...out[0][1].map((v, i) => Math.abs(v - out[1][1][i]))); if (worst > 3) throw new Error('differs by ' + worst); return { usedGraphics: out[0][0], worst };`));
+  // Prototypes. Made code can report back only through what it saves, so each check saves its answer.
+  const proto = `const { createPreview } = await import('./adapters/preview.js');
+    const place = document.createElement('div'); place.style.cssText = 'position:fixed;inset:0;z-index:9;background:#fff'; document.body.append(place);
+    const seen = { errors: [], stopped: [], data: [] }; const preview = createPreview(place, { onError: (t) => seen.errors.push(t), onStopped: (t) => seen.stopped.push(t), onData: (t) => seen.data.push(JSON.parse(t)) });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const until = async (f, ms = 9000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('waited too long: ' + JSON.stringify(seen)); await wait(50); } };
+    const js = (code, body = '') => '<!doctype html><body>' + body + '<script>' + code + '<' + '/script></body>';
+    const finish = (v) => { preview.end(); place.remove(); return v; };`;
+  let hits = [];
+  const trap = http.createServer((q, r) => { hits.push(q.url); r.writeHead(200, { 'access-control-allow-origin': '*' }).end('x'); });
+  await new Promise((r) => { trap.listen(0, '127.0.0.1', r); });
+  trap.unref();
+  const trapUrl = `http://127.0.0.1:${trap.address().port}`;
+  await step('prototype: runs, saves and handles old-style buttons', () => run(`${proto}
+    await preview.run(js('function add() { localStorage.setItem("n", Number(localStorage.getItem("n")) + 1); } setTimeout(() => document.querySelector("button").click(), 100);', '<button onclick="add()">x</button>'), { data: '{"n":"4"}' });
+    await until(() => seen.data.length); if (seen.data.at(-1).n !== '5' || seen.errors.length) throw new Error(JSON.stringify(seen)); return finish(true);`));
+  await step('prototype: cannot read XO, reach the internet, add code or make frames', async () => {
+    const got = await run(`${proto} localStorage.setItem('secret', 'chats'); window.pwned = 0;
+      await preview.run(js(\`const U = '\${args[0]}'; const got = []; const tag = (t, p) => { const e = document.createElement(t); Object.assign(e, p); document.body.append(e); return e; };
+        const t = async (n, f) => { try { const v = await Promise.race([f(), new Promise((r) => setTimeout(r, 150))]); if (v !== undefined) got.push(n + '=' + v); } catch (e) {} };
+        (async () => {
+          await t('parent', () => parent.document.title); await t('top', () => top.document.title); await t('store', () => top.localStorage.secret); await t('pwn', () => { top.pwned = 1; return 'yes'; });
+          await t('idb', () => new Promise((y, n) => { const r = indexedDB.open('xo'); r.onsuccess = () => y('opened'); r.onerror = () => n(1); })); await t('caches', () => caches.keys().then((k) => k.join())); await t('cookie', () => document.cookie || undefined);
+          await t('fetch', () => fetch(U + '/fetch').then(() => 'yes')); await t('xhr', () => { const x = new XMLHttpRequest(); x.open('GET', U + '/xhr'); x.send(); }); await t('beacon', () => { navigator.sendBeacon(U + '/beacon', 'x'); }); await t('ws', () => { new WebSocket(U.replace('http', 'ws') + '/ws'); });
+          await t('img', () => { new Image().src = U + '/img'; }); await t('js', () => { tag('script', { src: U + '/js' }); }); await t('css', () => { tag('style', { textContent: '@import "' + U + '/imp"; body { background: url(' + U + '/bg) }' }); }); await t('video', () => { tag('video', { src: U + '/vid' }); });
+          await t('html', () => { document.body.insertAdjacentHTML('beforeend', '<img src="' + U + '/hi"><iframe src="' + U + '/hf"></iframe><link rel="stylesheet" href="' + U + '/hl"><object data="' + U + '/ho"></object>'); });
+          await t('worker', () => { new Worker(URL.createObjectURL(new Blob(['fetch("' + U + '/bw")']))); });
+          window.bad = (n) => got.push('ran ' + n);
+          await t('eval', () => { eval('bad("eval")'); }); await t('fn', () => { new Function('bad("fn")')(); }); await t('timer', () => { setTimeout('bad("timer")'); }); await t('script', () => { tag('script', { textContent: 'bad("script")' }); }); await t('attr', () => { document.body.insertAdjacentHTML('beforeend', '<img src="data:x" onerror="bad(1)"><svg onload="bad(2)"></svg>'); });
+          await t('frame', () => { tag('iframe', {}); }); if (document.querySelector('iframe') || window.length) got.push('has a frame');
+          await new Promise((r) => setTimeout(r, 600)); localStorage.setItem('got', got.join('|') || 'nothing');
+        })();\`)); await until(() => seen.data.length, 15000); localStorage.removeItem('secret'); if (window.pwned) throw new Error('changed XO'); return finish(seen.data.at(-1).got);`, trapUrl);
+    if (got !== 'nothing' || hits.length) throw new Error(`${got} ${hits}`);
+    return got;
+  });
+  // A bare connection is a known gap in some browsers. A request, which could carry words out, is not allowed.
+  await step('prototype: cannot leave for another site', async () => {
+    hits = [];
+    for (const how of ['location = U', 'location.replace(U)', 'const f = document.createElement("form"); f.action = U; f.method = "post"; document.body.append(f); f.submit()', 'const m = document.createElement("meta"); m.httpEquiv = "refresh"; m.content = "0;url=" + U; document.head.append(m)', 'const a = document.createElement("a"); a.href = U; document.body.append(a); a.click()', 'parent.location = U', 'top.location = U']) {
+      await run(`${proto} await preview.run(js('const U = "' + args[0] + '/leave?d=1"; setTimeout(() => { ' + args[1] + ' }, 50);')); await wait(600); return finish(true);`, trapUrl, how);
+      if (hits.length) throw new Error(`${how}: ${hits}`);
+    }
+    if (!(await run('return document.documentElement.dataset.ready;'))) throw new Error('XO moved away');
+    return 'stayed';
+  });
+  for (const [name, code] of Object.entries({ loop: 'while (true) {}', promises: '(async () => { while (true) await 0; })();', recursion: 'const f = (n) => n < 2 ? n : f(n - 1) + f(n - 2); f(90);', finally: 'function f() { try { f(); } finally { f(); } } f();', caught: 'setInterval(() => { try { while (1); } catch (e) {} }, 1);' })) {
+    await step(`prototype: endless code is stopped (${name})`, () => run(`${proto} const t = performance.now(); await preview.run(js(args[0])); await until(() => seen.stopped.length); if (place.querySelector('iframe')) throw new Error('still open'); return finish(Math.round(performance.now() - t) + ' ms');`, code));
+  }
+  await step('prototype: every ready-made kind starts without errors', () => run(`${proto} const P = await import('./core/prototype.js'); const names = [];
+    for (const kind of Object.keys(P.KINDS)) { seen.errors.length = 0; await preview.run(P.pageFor(P.fillIn('', { key: 'k', kind }))); await wait(250); if (seen.errors.length || seen.stopped.length || !preview.running()) throw new Error(kind + ': ' + JSON.stringify(seen)); names.push(kind); }
+    return finish(names.length);`));
   if (clip) await step('video', () => run(`const { makeVideo } = await import('./adapters/video.js'); const b = await (await fetch(args[0])).blob();
     const r = await makeVideo({ clips: [{ file: new File([b], 'c.webm'), start: 1, end: 3 }], shape: 'vertical', captions: 'Hi' }); return [r.file.name, r.file.size, r.lostSound];`, `${server.url}/clip`));
   // Known: in WebKitGTK the model loads but does not answer, and can freeze the page.

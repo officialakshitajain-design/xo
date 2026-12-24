@@ -15,9 +15,13 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.UUID;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -32,6 +36,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePicked;
     private JSONObject waiting = new JSONObject();
     private boolean pageReady;
+    /** Written only into XO's own main page. A frame inside it, such as a prototype, cannot read it. */
+    final String secret = UUID.randomUUID().toString();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -162,6 +168,7 @@ public class MainActivity extends Activity {
         /** Links XO shows, such as the Gemini key page, open in the browser when tapped. */
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (!request.isForMainFrame()) return !request.getUrl().toString().equals(HOME + "preview.html"); // a frame never opens anything
             if (request.hasGesture() && "https".equals(request.getUrl().getScheme())) {
                 startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
             }
@@ -173,11 +180,23 @@ public class MainActivity extends Activity {
             if (!request.getUrl().toString().startsWith(HOME)) return null;
             String path = request.getUrl().getPath().substring(1);
             try {
-                return new WebResourceResponse(type(path), "utf-8", 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), getAssets().open("app/" + path));
+                return new WebResourceResponse(type(path), "utf-8", 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), open(path, request.isForMainFrame()));
             } catch (IOException e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
             }
         }
+    }
+
+    private InputStream open(String path, boolean main) throws IOException {
+        InputStream file = getAssets().open("app/" + path);
+        if (!main || !path.equals("index.html")) return file;
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        byte[] part = new byte[8192];
+        try (InputStream in = file) {
+            for (int n = in.read(part); n > 0; n = in.read(part)) all.write(part, 0, n);
+        }
+        String page = new String(all.toByteArray(), StandardCharsets.UTF_8);
+        return new ByteArrayInputStream(page.replaceFirst("<head>", "<head><meta name=\"xo-phone\" content=\"" + secret + "\">").getBytes(StandardCharsets.UTF_8));
     }
 
     static String type(String path) {

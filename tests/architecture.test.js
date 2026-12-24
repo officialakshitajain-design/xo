@@ -32,7 +32,9 @@ test('PERMISSION: only the start-up file touches the runner, and hands it straig
 });
 
 test('PERMISSION: only the runner can open apps, copy, share or download', () => {
-  assert.deepEqual(filesWith(/\.open\(\s*link|window\.open|\.share\(|\.canShare|clipboard|location\.(href\s*=|assign|replace)|\.download\s*=|\.click\(\)/), ['adapters/runner.js']);
+  assert.deepEqual(filesWith(/\.open\(\s*link|window\.open|\.share\(|\.canShare|clipboard|location\.(href\s*=|assign|replace)|\.download\s*=|\.click\(\)/), ['adapters/preview.js', 'adapters/runner.js']);
+  // The preview only replaces `window.open` inside the closed frame, so that it does nothing there.
+  assert.deepEqual(code('adapters/preview.js').match(/.*(?:window\.open|\.share\(|clipboard\.|location\.(?:href\s*=|assign|replace)|\.click\(\)).*/g).map((l) => l.trim().slice(0, 25)), ['window.open = (link) => {']);
 });
 
 test('PERMISSION: only the card can allow, and only from a tap', () => {
@@ -60,6 +62,7 @@ test('PERMISSION: brains and the agent cannot reach the runner or the screen', (
 test('LAYERS: core knows nothing about devices, screens or the internet', () => {
   for (const f of own.filter((x) => x.startsWith('core/'))) {
     for (const i of imports(f)) assert.ok(i.startsWith('core/'), `${f} imports ${i}`);
+    if (f === 'core/prototype-kinds.js') continue; // holds the code of ready-made pages as text, which only the closed frame runs
     assert.ok(!/\bfetch\(|\bwindow\b|\bdocument\b|\bnavigator\b|indexedDB|localStorage/.test(code(f)), f);
   }
 });
@@ -136,7 +139,7 @@ test('CONNECTORS: sign-ins stay in the settings, and no client details are in th
 
 test('PRIVACY: the website check asks first, and a page\'s words stay out of the chat and the brains', () => {
   assert.deepEqual(filesWith(/speedKey/), ['ui/site.js']);
-  assert.deepEqual(filesWith(/DOMParser/), ['adapters/bulletins.js', 'adapters/site.js']);
+  assert.deepEqual(filesWith(/DOMParser/), ['adapters/bulletins.js', 'adapters/prototype-code.js', 'adapters/site.js']);
   assert.deepEqual(filesWith(/createSiteReader/), ['adapters/site.js', 'ui/main.js']);
   for (const f of own.filter((x) => imports(x).some((i) => /(?:site|audit)\.js$/.test(i)))) assert.ok(['adapters/speed.js', 'core/agent.js', 'core/audit.js', 'ui/main.js', 'ui/site.js'].includes(f), f);
   assert.ok(!imports('ui/site.js').some((i) => /brain|agent|gate|runner/.test(i)));
@@ -161,10 +164,34 @@ test('SAFETY: the warning rules import nothing, because the watcher script is a 
 });
 
 test('SAFETY: text can never become page code', () => {
-  assert.deepEqual(filesWith(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/), []);
+  assert.deepEqual(filesWith(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/), ['adapters/prototype-code.js']);
+  assert.equal(code('adapters/prototype-code.js').match(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/g).length, 1); // writes the file for the closed frame
   const policy = read('index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.ok(!/unsafe-inline|'unsafe-eval'/.test(policy));
   assert.ok(policy.startsWith("default-src 'none'"));
+});
+
+test('ISOLATION: made code runs only in a closed frame, and only from the Build screen', () => {
+  const preview = code('adapters/preview.js');
+  assert.deepEqual(filesWith(/createElement\('iframe'\)|el\('iframe'|srcdoc/), ['adapters/preview.js']);
+  assert.deepEqual(preview.match(/setAttribute\('sandbox', .*\)/g), ["setAttribute('sandbox', 'allow-scripts allow-forms')"]); // allow-same-origin would open all of XO to it
+  assert.ok(!/allow-(?:same|top|popups|modals|downloads)/.test(preview));
+  assert.deepEqual(usedBy('adapters/preview.js'), ['ui/prototypes.js']);
+  assert.deepEqual(usedBy('adapters/prototype-code.js'), ['adapters/preview.js', 'ui/prototypes.js']);
+  assert.deepEqual(usedBy('vendor/acorn.js'), ['adapters/prototype-code.js']);
+  assert.ok(!/pageToRun/.test(code('ui/prototypes.js')));
+  // The holder has no script of its own, and lets nothing in or out.
+  const holder = read('preview.html');
+  assert.ok(!/<script|<link|\son\w+=/i.test(holder));
+  const policy = holder.match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.equal(policy, "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'");
+  assert.match(read('index.html'), /frame-src 'self';/);
+});
+
+test('ISOLATION: the Build screen cannot reach keys or the runner, and saving goes through the card', () => {
+  assert.ok(!imports('ui/prototypes.js').some((i) => /runner|gate|store|google|meta/.test(i)));
+  assert.match(code('ui/main.js'), /createPrototypes\(\{[\s\S]*?share: \(file\) => showRequest\(gate\.suggest\(\{ kind: 'share_file'/);
+  assert.ok(!/row\.data/.test(code('core/prototype.js'))); // what was typed into a prototype is never sent to a brain
 });
 
 test('FREE: there is no server part and nothing to pay for', () => {

@@ -457,10 +457,10 @@ test('Android app (stand-in phone): apps, reminders, voice and sharing go throug
     window.calls = [];
     let list = [];
     window.XOPhone = {
-      act: (what, details) => { const d = JSON.parse(details); calls.push([what, d]); if (what === 'schedule') list.push({ id: String(list.length), ...d }); return ok(); },
+      act: (secret, what, details) => { const d = JSON.parse(details); calls.push([what, d]); if (what === 'schedule') list.push({ id: String(list.length), ...d }); return ok(); },
       apps: () => ok([{ name: 'Swiggy', package: 'in.swiggy.android' }]),
       upcoming: () => ok(list),
-      cancel: (id) => { list = list.filter((x) => x.id !== id); return ok(); },
+      cancel: (secret, id) => { list = list.filter((x) => x.id !== id); return ok(); },
       listen: () => { setTimeout(() => window.dispatchEvent(new CustomEvent('xophone', { detail: { heard: 'open Swiggy' } })), 50); return ok(); },
       openAppSettings: () => ok(),
       ready: () => ok({ shared: 'words from another app' }),

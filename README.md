@@ -50,6 +50,13 @@ Known: in WebKitGTK the on-device model loads but does not answer. It is unteste
 
 The Edit screen also makes graphics from words and a photo, and checks finished ones. See `docs/graphic-design.md`.
 
+## Pages and small apps
+
+XO builds small web pages and apps on its Build screen, reached from the chat or from Edit. Fourteen ready-made ones work with no key and
+no internet, and change by words. Anything else needs a brain that can write code, such as the free Gemini key. The code runs in a closed
+frame with no internet and no access to XO, and endless code is stopped. See `docs/prototypes.md` for the design and its known gaps.
+`tests/preview.e2e.test.js` tries to break out. `tests/prototypes.e2e.test.js` uses every ready-made one at three sizes; its Gemini is a stand-in.
+
 ## Photo and video editing
 
 The Edit screen changes the colours of photos, makes videos and teaches editing apps. Everything runs on the device; media

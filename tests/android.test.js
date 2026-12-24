@@ -18,7 +18,7 @@ test('PERMISSION: only the runner can make the phone do something', () => {
   const app = fs.readdirSync(path.join(ROOT, 'app'), { recursive: true }).filter((f) => f.endsWith('.js') && !f.startsWith('vendor'));
   const using = (re) => app.filter((f) => re.test(read(`app/${f}`)));
   assert.deepEqual(using(/\.act\(/).sort(), ['adapters/phone.js', 'adapters/runner-phone.js']);
-  assert.deepEqual(using(/XOPhone/), ['adapters/phone.js']);
+  assert.deepEqual(using(/XOPhone/).sort(), ['adapters/phone.js', 'adapters/preview.js']);
   assert.deepEqual(using(/from '.*runner-phone\.js'/), ['adapters/runner.js']);
 });
 
@@ -34,6 +34,18 @@ test('SAFETY: the window shows only XO\'s own files, and other apps can reach on
   assert.equal(manifest.match(/android:exported="true"/g).length, 1);
   assert.match(java('Bridge'), /ACTION_DIAL/);
   assert.ok(!/ACTION_CALL|SmsManager|Runtime\.getRuntime|ProcessBuilder/.test(java('Bridge')));
+});
+
+test('SAFETY: a frame inside XO, such as a prototype, cannot use the phone', () => {
+  // Android shows XOPhone to every frame, so every call must carry a secret that only the main page is given.
+  const bridge = java('Bridge');
+  const calls = [...bridge.matchAll(/@JavascriptInterface\s+public String \w+\(([^)]*)\) \{\s*return (\w+\(\w+)/g)];
+  assert.equal(calls.length, bridge.match(/@JavascriptInterface/g).length);
+  for (const [, inputs, start] of calls) { assert.match(inputs, /^String secret/); assert.equal(start, 'answer(secret'); }
+  assert.match(bridge, /if \(!activity\.secret\.equals\(secret\)\) throw/);
+  assert.match(java('MainActivity'), /if \(!main \|\| !path\.equals\("index\.html"\)\) return file;/);
+  assert.match(java('MainActivity'), /open\(path, request\.isForMainFrame\(\)\)/);
+  assert.equal(java('MainActivity').match(/\bsecret\b/g).length, 2);
 });
 
 test('SAFETY: a waiting message opens nothing by itself when its time comes', () => {

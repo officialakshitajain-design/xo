@@ -38,10 +38,12 @@ public class Bridge {
     }
 
     /** Exceptions cannot cross to the page, so every answer is {value} or {error}. */
-    private static String answer(Work work) {
+    private String answer(String secret, Work work) {
         JSONObject reply = new JSONObject();
         try {
             try {
+                // Android shows this door to every frame in the window. Only XO's own page knows the secret.
+                if (!activity.secret.equals(secret)) throw new IllegalArgumentException("Only XO itself can do that.");
                 Object value = work.run();
                 reply.put("value", value == null ? JSONObject.NULL : value);
             } catch (ActivityNotFoundException e) {
@@ -58,8 +60,8 @@ public class Bridge {
     }
 
     @JavascriptInterface
-    public String act(String what, String details) {
-        return answer(() -> {
+    public String act(String secret, String what, String details) {
+        return answer(secret, () -> {
             JSONObject d = new JSONObject(details);
             switch (what) {
                 case "link": openLink(d.getString("link")); break;
@@ -75,8 +77,8 @@ public class Bridge {
     }
 
     @JavascriptInterface
-    public String apps() {
-        return answer(() -> {
+    public String apps(String secret) {
+        return answer(secret, () -> {
             JSONArray list = new JSONArray();
             Set<String> seen = new HashSet<>();
             Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -91,37 +93,37 @@ public class Bridge {
     }
 
     @JavascriptInterface
-    public String upcoming() {
-        return answer(() -> new Schedule(activity).list());
+    public String upcoming(String secret) {
+        return answer(secret, () -> new Schedule(activity).list());
     }
 
     @JavascriptInterface
-    public String cancel(String id) {
-        return answer(() -> {
+    public String cancel(String secret, String id) {
+        return answer(secret, () -> {
             new Schedule(activity).cancel(id);
             return null;
         });
     }
 
     @JavascriptInterface
-    public String listen() {
-        return answer(() -> {
+    public String listen(String secret) {
+        return answer(secret, () -> {
             activity.runOnUiThread(activity::listen);
             return null;
         });
     }
 
     @JavascriptInterface
-    public String openAppSettings() {
-        return answer(() -> {
+    public String openAppSettings(String secret) {
+        return answer(secret, () -> {
             activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.getPackageName())));
             return null;
         });
     }
 
     @JavascriptInterface
-    public String ready() {
-        return answer(activity::takeWaiting);
+    public String ready(String secret) {
+        return answer(secret, activity::takeWaiting);
     }
 
     private void openLink(String link) {
