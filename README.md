@@ -31,8 +31,8 @@ Google Calendar and Gmail, straight from the browser with the person's own Googl
 
 ## Instagram and Meta ads
 
-The Posts screen writes and checks captions, keeps a plan, shares to Instagram, posts reels and works with the person's own ads. The design and
-Meta's limits are in `docs/instagram-and-ads.md`. Posting and anything about ad money ask every time, and new ads are always made paused.
+The Posts screen writes and checks captions, keeps a plan, shares to Instagram and works with the person's own ads. The design and
+Meta's limits are in `docs/instagram-and-ads.md`. Sharing and anything about ad money ask every time, and new ads are always made paused.
 `plannedPosts(rows, from, to)` in `core/posts.js` lists planned posts from the rows of the `memory` table.
 `tests/posts.e2e.test.js` uses a stand-in for Meta. It has not yet run against a real account.
 

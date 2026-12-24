@@ -644,7 +644,7 @@ if (phone) {
 } else if ('serviceWorker' in navigator) {
   // Loads a new version by itself, but never while the person is in the middle of something.
   let updated = false;
-  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !connectors.meta.busy() && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor');
+  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor');
   const refresh = () => { if (updated && idle()) location.reload(); };
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updated = true; refresh(); });
   setInterval(refresh, 5000);

@@ -79,9 +79,9 @@ test('cards: say the most that can be spent, and never offer always allow or a b
   assert.match(describeAction(checkAction({ kind: 'ad_start', params: { ...START, per: 'day', budget: '100' } }), NOW).note, /about ₹500 in total/);
   const more = { campaign: '900', holder: '901', name: 'Tea', currency: 'INR', was: '500', budget: '800', per: 'total', on: true };
   assert.match(describeAction(checkAction({ kind: 'ad_budget', params: more }), NOW).note, /raises it from ₹500 to ₹800 in total.*running/);
-  assert.throws(() => checkAction({ kind: 'instagram_post', params: { account: '333', username: 'x', name: 'a.mp4', caption: '#a #b #c #d #e #f' } }), /hashtags/);
+  assert.throws(() => checkAction({ kind: 'post_share', params: { name: 'a.mp4', caption: '#a #b #c #d #e #f' } }), /hashtags/);
   const mine = Object.keys(ACTIONS).filter((k) => ['instagram', 'ads'].includes(ACTIONS[k].connector));
-  assert.equal(mine.length, 6);
+  assert.equal(mine.length, 5);
   assert.ok(!toolList().some((t) => mine.includes(t.name)));
 });
 
@@ -115,17 +115,9 @@ function setUp(answer) {
     if (reply instanceof Error) throw reply;
     return { ok: !reply.error, status: reply.error ? 400 : 200, json: async () => reply };
   };
-  const meta = createMeta({ settings: { get: async (k, d) => saved[k] ?? d, set: async (k, v) => { saved[k] = v; } }, fetch, now: () => NOW.getTime(), wait: async () => {} });
+  const meta = createMeta({ settings: { get: async (k, d) => saved[k] ?? d, set: async (k, v) => { saved[k] = v; } }, fetch, now: () => NOW.getTime() });
   return { meta, calls, saved };
 }
-const VIDEO = new File(['12345'], 'reel.mp4', { type: 'video/mp4' });
-const POST = { account: '333', username: 'me', name: 'reel.mp4', caption: 'Hello' };
-const instagram = (states, publish = { id: '1' }) => ({ path, host }) => {
-  if (path === '333/media') return { id: '700', uri: 'https://rupload.facebook.com/ig-api-upload/v26.0/700' };
-  if (host === 'rupload.facebook.com') return { success: true };
-  if (path === '700') return { status_code: states.shift() };
-  return publish;
-};
 
 test('connect: checks the key, finds the accounts, and never shows the key to a screen', async () => {
   const { meta, saved } = setUp(({ path }) => (path === 'me/accounts' ? { data: [{ id: '222', instagram_business_account: { id: '333', username: 'me' } }, { id: '223' }] } : { error: { code: 200 } }));
@@ -137,32 +129,6 @@ test('connect: checks the key, finds the accounts, and never shows the key to a 
   assert.ok(!JSON.stringify(now).includes(KEY));
   await meta.account.disconnect();
   await assert.rejects(meta.change.ad_pause({ campaign: '900' }), /not connected/);
-});
-
-test('post: uploads, waits until it is ready, and posts once', async () => {
-  const { meta, calls } = setUp(instagram(['IN_PROGRESS', 'FINISHED']));
-  await meta.change.instagram_post(POST, VIDEO);
-  assert.deepEqual(calls.map((c) => c.path), ['333/media', 'ig-api-upload/v26.0/700', '700', '700', '333/media_publish']);
-  assert.equal(calls[0].details.caption, 'Hello');
-  assert.deepEqual([calls[1].headers.Authorization, calls[1].headers.file_size], [`OAuth ${KEY}`, '5']);
-  assert.equal(meta.account.busy(), false);
-});
-
-test('post: says honestly what happened when something fails', async () => {
-  await assert.rejects(setUp(instagram(['ERROR'])).meta.change.instagram_post(POST, VIDEO), /could not use this video. Nothing was posted/);
-  const photo = setUp(() => ({}));
-  await assert.rejects(photo.meta.change.instagram_post(POST, new File(['1'], 'a.jpg', { type: 'image/jpeg' })), /Choose a video/);
-  assert.equal(photo.calls.length, 0);
-  const blocked = setUp((c) => (c.host === 'rupload.facebook.com' ? new TypeError('Failed to fetch') : instagram([])(c)));
-  await assert.rejects(blocked.meta.change.instagram_post(POST, VIDEO), /did not reach Instagram. Nothing was posted. Use Share/);
-  const wrongPlace = setUp(() => ({ id: '700', uri: 'https://evil.example/x' }));
-  await assert.rejects(wrongPlace.meta.change.instagram_post(POST, VIDEO), /does not know/);
-  assert.equal(wrongPlace.calls.length, 1, 'the key is never sent to another address');
-  const lost = setUp(instagram(['FINISHED', 'PUBLISHED'], new TypeError('gone')));
-  await lost.meta.change.instagram_post(POST, VIDEO);
-  const unknown = setUp(instagram(['FINISHED', 'FINISHED'], new TypeError('gone')));
-  await assert.rejects(unknown.meta.change.instagram_post(POST, VIDEO), /can't tell if it was posted/);
-  assert.equal(unknown.calls.filter((c) => c.path.endsWith('media_publish')).length, 1);
 });
 
 const real = (over = {}) => ({ id: '900', name: 'Tea', status: 'PAUSED', adsets: { data: [{ id: '901', lifetime_budget: '50000' }] }, ads: { data: [{ id: '902' }] }, ...over });

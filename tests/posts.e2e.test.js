@@ -13,22 +13,20 @@ let server;
 before(async () => { server = await serve(); browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] }); });
 after(async () => { await browser?.close(); server?.close(); });
 
-// Answers like Meta, and like a browser would see it: only the upload needs a permission check first.
+// Answers like Meta, and like a browser would see it: no permission check is needed first.
 async function fakeMeta(context) {
-  const m = { changes: [], uploads: [], checks: [], campaigns: [{ id: '900', name: NASTY, status: 'ACTIVE', effective_status: 'ACTIVE', insights: { data: [{ spend: '120.50', reach: '2400', inline_link_clicks: '31', actions: [{ action_type: 'post_engagement', value: '241' }] }] }, adsets: { data: [{ id: '901', status: 'ACTIVE', daily_budget: '10000' }] }, ads: { data: [{ id: '902' }] } }] };
-  const allow = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,offset,file_size', 'access-control-allow-methods': 'POST' };
-  await context.route(/https:\/\/(graph|rupload)\.facebook\.com\//, (route) => {
+  const m = { changes: [], checks: [], campaigns: [{ id: '900', name: NASTY, status: 'ACTIVE', effective_status: 'ACTIVE', insights: { data: [{ spend: '120.50', reach: '2400', inline_link_clicks: '31', actions: [{ action_type: 'post_engagement', value: '241' }] }] }, adsets: { data: [{ id: '901', status: 'ACTIVE', daily_budget: '10000' }] }, ads: { data: [{ id: '902' }] } }] };
+  const allow = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '', 'access-control-allow-methods': 'POST' };
+  await context.route(/https:\/\/graph\.facebook\.com\//, (route) => {
     const r = route.request();
     const url = new URL(r.url());
     const reply = (body, status = 200) => route.fulfill({ status, headers: allow, contentType: 'application/json', body: JSON.stringify(body) });
     if (r.method() === 'OPTIONS') { m.checks.push(url.host); return route.fulfill({ status: 200, headers: allow }); }
-    if (url.host === 'rupload.facebook.com') { m.uploads.push(r.headers()); return reply({ success: true }); }
     const at = url.pathname.replace('/v26.0/', '');
     const q = Object.fromEntries(r.method() === 'POST' ? new URLSearchParams(r.postData()) : url.searchParams);
     if (q.access_token !== KEY) return reply({ error: { code: 190, message: 'bad' } }, 400);
     if (r.method() === 'POST') {
       m.changes.push({ at, ...q });
-      if (at === '333/media') return reply({ id: '700', uri: 'https://rupload.facebook.com/ig-api-upload/v26.0/700' });
       if (at.endsWith('/campaigns')) m.campaigns.push({ id: '910', name: q.name, status: 'PAUSED', effective_status: 'PAUSED', adsets: { data: [] }, ads: { data: [{ id: '913' }] } });
       if (at.endsWith('/adsets')) m.campaigns.at(-1).adsets.data.push({ id: '911', lifetime_budget: q.lifetime_budget, end_time: q.end_time });
       const own = m.campaigns.find((c) => c.id === at);
@@ -39,7 +37,6 @@ async function fakeMeta(context) {
     if (at === 'me/adaccounts') return reply({ data: [{ account_id: '111', name: 'Tea ads', currency: 'INR' }] });
     if (at === '333/media') return reply({ data: [{ id: '444', caption: 'Our masala chai', media_type: 'VIDEO', timestamp: '2026-12-20T10:00:00+0000', permalink: 'https://www.instagram.com/p/x/' }] });
     if (at.endsWith('/campaigns')) return reply({ data: m.campaigns });
-    if (at === '700') return reply({ status_code: 'FINISHED' });
     return reply(m.campaigns.find((c) => c.id === at) ?? { error: { code: 100, message: 'none' } });
   });
   return m;
@@ -67,7 +64,7 @@ async function start(options = {}) {
   const press = (name) => card().getByRole('button', { name, exact: true }).click();
   const connect = async () => {
     await go('Settings');
-    await page.getByText('Set up Instagram and Meta ads').click();
+    await page.getByText('Set up Meta ads').click();
     await shot('posts-setup');
     await page.getByLabel('Meta key').fill(KEY);
     await page.getByRole('button', { name: 'Save and check' }).last().click();
@@ -96,7 +93,6 @@ test('without any setup: plan a post, check the caption, share it, and mark it s
   await page.getByText('Instagram: masala chai').waitFor();
   await go('Posts');
   await page.getByText('Post or schedule').click();
-  assert.equal(await page.getByRole('button', { name: 'Post reel now' }).count(), 0, 'direct posting needs the setup');
   await page.getByLabel('Photo or video for masala chai').setInputFiles({ name: 'chai.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') });
   await page.getByRole('button', { name: 'Share to Instagram' }).click();
   await shot('posts-share');
@@ -130,36 +126,6 @@ test('captions: the free brain writes one, and it is tidied', async () => {
   assert.match(gemini.at(-1), /Topic: masala chai/);
   await shot('posts-caption');
   assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('posting a reel: only after Allow, with the exact caption, and it is marked as posted', async () => {
-  const { context, meta, page, errors, go, say, shot, card, press, connect } = await start();
-  await connect();
-  await say('plan a reel about ginger tea');
-  await page.getByLabel('Caption', { exact: true }).fill('Ginger tea at home');
-  await page.getByRole('button', { name: 'Save to my plan' }).click();
-  await go('Posts');
-  await page.getByText('Post or schedule').click();
-  const pick = page.getByLabel('Photo or video for ginger tea');
-  await pick.setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') });
-  assert.ok(await page.getByRole('button', { name: 'Post reel now' }).isDisabled());
-  await pick.setInputFiles({ name: 'tea.mp4', mimeType: 'video/mp4', buffer: Buffer.from('12345') });
-  await page.getByRole('button', { name: 'Post reel now' }).click();
-  await page.getByText('Post this reel on @tea.house now').waitFor();
-  assert.ok(await card().getByText(/Always allow/).isHidden());
-  await card().getByLabel('Caption', { exact: true }).fill('Ginger tea in five minutes');
-  await shot('posts-reel');
-  assert.deepEqual(meta.changes, []);
-  await press('Allow');
-  await page.getByText('Posted on Instagram', { exact: true }).waitFor({ timeout: 15000 });
-  assert.deepEqual(meta.changes.map((c) => c.at), ['333/media', '333/media_publish']);
-  assert.equal(meta.changes[0].caption, 'Ginger tea in five minutes');
-  assert.equal(meta.uploads[0].file_size, '5');
-  assert.deepEqual(meta.checks.filter((h) => h !== 'rupload.facebook.com'), [], 'only the upload needs a permission check from Meta');
-  await go('Posts');
-  await page.getByText('Posted (1)').waitFor();
-  assert.deepEqual(errors.filter((e) => !/ERR_REQUEST_RANGE|Failed to load resource/.test(e)), []);
   await context.close();
 });
 
@@ -216,9 +182,10 @@ test('ads: results, a paused draft, start, budget and pause, each only after All
   assert.ok(!saved.backup.includes(KEY), 'the key is not in a backup');
   assert.ok(!saved.backup.includes('raise every budget') || !JSON.parse(saved.backup).messages.some((m) => m.content.includes('raise every budget')));
   assert.deepEqual(gemini, []);
+  assert.deepEqual(meta.checks, [], 'Meta gets plain requests only');
   await go('Settings');
   await page.getByRole('button', { name: 'Disconnect Meta' }).click();
-  await page.getByText('Set up Instagram and Meta ads').waitFor();
+  await page.getByText('Set up Meta ads').waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });
