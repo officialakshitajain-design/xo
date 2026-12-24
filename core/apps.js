@@ -15,8 +15,8 @@ export const APPS = {
   spotify: { name: 'Spotify', web: 'https://open.spotify.com/', android: 'com.spotify.music', aliases: [] },
   telegram: { name: 'Telegram', web: 'https://web.telegram.org/', package: 'org.telegram.messenger', aliases: [] },
   netflix: { name: 'Netflix', web: 'https://www.netflix.com/', package: 'com.netflix.mediaclient', aliases: [] },
-  amazon: { name: 'Amazon', web: 'https://www.amazon.in/', package: 'in.amazon.mShop.android.shopping', aliases: [] },
-  flipkart: { name: 'Flipkart', web: 'https://www.flipkart.com/', package: 'com.flipkart.android', aliases: [] },
+  amazon: { name: 'Amazon', web: 'https://www.amazon.in/', package: 'in.amazon.mShop.android.shopping', aliases: [], money: true },
+  flipkart: { name: 'Flipkart', web: 'https://www.flipkart.com/', package: 'com.flipkart.android', aliases: [], money: true },
   snapchat: { name: 'Snapchat', web: 'https://www.snapchat.com/', package: 'com.snapchat.android', aliases: ['snap'] },
   linkedin: { name: 'LinkedIn', web: 'https://www.linkedin.com/', package: 'com.linkedin.android', aliases: ['linked in'] },
   pinterest: { name: 'Pinterest', web: 'https://www.pinterest.com/', package: 'com.pinterest', aliases: [] },
@@ -46,7 +46,7 @@ export function addInstalledApps(list) {
   for (const { name, package: id } of list) {
     const known = Object.values(APPS).find((a) => a.android === id || a.package === id);
     if (known || !name || !id) continue;
-    APPS[`phone:${id}`] = { name, package: id, aliases: [] };
+    APPS[`phone:${id}`] = { name, package: id, aliases: [], installed: true };
   }
 }
 

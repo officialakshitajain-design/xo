@@ -36,6 +36,9 @@ const remindWith = (env) => (env.phoneApp
   : { google: 'Google Calendar', file: 'Calendar file (Apple Calendar and others)' });
 
 // `env.phoneApp` is true inside XO's Android app, which can do more than a browser.
+// `always` marks the few actions a person may choose to always allow. Leave it out
+// of anything that sends, deletes, records, shares or involves money: XO then asks
+// every time. It returns nothing when this particular request must still be asked.
 export const ACTIONS = {
   search: {
     about: 'Search Google, YouTube or Google Maps and open the results.',
@@ -56,6 +59,8 @@ export const ACTIONS = {
     },
     title: (p) => `Open ${APPS[p.app].name}`,
     fields: [],
+    // One app at a time. XO cannot tell a bank from a game among installed apps, so it keeps asking for those.
+    always: (p) => !APPS[p.app].money && !APPS[p.app].installed && { key: `open_app:${p.app}`, label: `opening ${APPS[p.app].name}` },
     note: (p, now, env) => {
       if (APPS[p.app].viaStore && !env.phoneApp) return 'This opens its store page. Tap Open there.';
       if (APPS[p.app].appleOnly) return 'If nothing opens, your iPad did not allow it. Open it from your Home Screen instead.';
@@ -105,6 +110,7 @@ export const ACTIONS = {
       { key: 'when', label: 'At', type: 'datetime-local' },
       { key: 'via', label: 'Add it with', options: remindWith(env) },
     ],
+    always: (p, now, env) => new Date(p.when) > now && p.via === Object.keys(remindWith(env))[0] && { key: 'reminder', label: 'setting reminders' },
     note: (p, now) => {
       if (new Date(p.when) <= now) return 'That time has already passed. Change it first.';
       if (p.via === 'phone') return 'XO notifies you then, even if the app is closed.';
@@ -148,6 +154,9 @@ export function describeAction(action, now = new Date(), env = {}) {
   const spec = ACTIONS[action.kind];
   return { title: spec.title(action.params), note: spec.note?.(action.params, now, env) || '', fields: typeof spec.fields === 'function' ? spec.fields(env) : spec.fields };
 }
+
+// What the person may always allow for this action, or null if XO must ask every time.
+export const alwaysFor = (action, now = new Date(), env = {}) => ACTIONS[action.kind].always?.(action.params, now, env) || null;
 
 // The exact content a person approves. Any change gives a different value.
 export const fingerprint = (action) => JSON.stringify([action.kind, Object.entries(action.params).sort(([a], [b]) => (a < b ? -1 : 1))]);

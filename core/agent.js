@@ -6,6 +6,7 @@ import { quickAnswer } from './answers.js';
 import { readCommand } from './commands.js';
 import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
+import { findSkill, readSkill } from './skills.js';
 import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
 
 const HISTORY = 12;
@@ -28,7 +29,12 @@ const ASKS = /^(?:why|how (?:do|does|did|can|could|should|to|are|is|much|many)|w
 const LIVE = /\b(?:today|tonight|tomorrow|now|near|nearby|nearest|weather|prices?|score|traffic|latest|current|news|route|tickets?|aaj|abhi|kal|whatsapp|remind|calendar)\b/i;
 export const isPlainQuestion = (text) => ASKS.test(text.trim()) && !LIVE.test(text);
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], lookup = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
+
+// True when only a brain could handle this message.
+export const needsBrain = (text, now = new Date()) => !smallTalk(text, now) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readLookup(text);
+
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', lookup = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Fills in a number the person used before. The card still shows it for checking.
   const suggest = async (raw) => {
     if (['whatsapp', 'call'].includes(raw.kind) && raw.params?.to && !raw.params.phone) {
@@ -41,17 +47,17 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
   let askedCity = null; // set after "Which city?", so the next message can be just "Delhi"
 
   // Facts and weather from the internet, once the person has turned look-ups on.
-  async function look(text, wanted, signal) {
-    if (wanted.kind === 'weather' && !wanted.topic) {
+  async function look(text, asked, { signal, lookups }) {
+    const wanted = asked.topic || asked.kind !== 'weather' ? asked : { ...asked, topic: await getCity() };
+    if (!wanted.topic) {
       askedCity = wanted;
       return { type: 'answer', text: 'For which city?', by: 'lookup' };
     }
-    const allowed = await lookup.allowed();
-    if (allowed === undefined) return { type: 'answer', text: 'I can look this up for you.', by: 'lookup', offerLookup: text };
-    if (!allowed) return null;
+    if (lookups === 'no') return wanted.kind === 'weather' ? { type: 'answer', text: 'Okay, I did not look it up.', by: 'lookup', offerSearch: text } : null;
+    if (lookups !== 'once' && !(await lookup.allowed())) return { type: 'answer', text: 'I can look this up for you.', by: 'lookup', offerLookup: { question: text, wanted } };
     try {
       const found = await lookup[wanted.kind](wanted, signal);
-      if (found) return { type: 'answer', by: 'lookup', ...found };
+      if (found) return { type: 'answer', by: 'lookup', ...found, ...(wanted.answersCity && { rememberCity: wanted.topic }) };
       return wanted.kind === 'weather' ? { type: 'answer', text: `I could not find a place called ${wanted.topic}.`, by: 'lookup', offerSearch: text } : null;
     } catch (error) {
       if (error.name === 'AbortError') throw error;
@@ -60,7 +66,21 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
   }
 
   return {
-    async handle(text, history = [], { onText, signal } = {}) {
+    async handle(text, history = [], { onText, signal, lookups, wanted: chosen, step = false } = {}) {
+      if (chosen) { // the person just answered the look-up card
+        const found = await look(text, chosen, { signal, lookups });
+        if (found) return found;
+      }
+      // `step` marks a line of a skill. A step cannot start, teach or delete a skill.
+      if (!step) {
+        const skills = await getSkills();
+        const about = readSkill(text, skills);
+        if (about?.type === 'skill_list') return { type: 'answer', by: 'commands', text: skills.length ? `Your skills:\n${skills.map((s) => `• ${s.text}: ${s.steps.join(', ')}`).join('\n')}` : 'You have not taught me a skill yet. Try: "When I say morning routine, show my tasks, tell me the weather and open WhatsApp".' };
+        if (about) return about;
+        const skill = findSkill(text, skills);
+        if (skill) return { type: 'skill', skill };
+      }
+
       const chat = smallTalk(text, now());
       if (chat) return { type: 'answer', text: chat, by: 'commands' };
       if (asksWhatXoKnows(text)) {
@@ -68,7 +88,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         return { type: 'answer', text: facts.length ? `You asked me to remember:\n${facts.map((f) => `• ${f}`).join('\n')}` : 'Nothing yet. Tell me with "remember that ...".', by: 'commands' };
       }
 
-      if (/^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i.test(text.trim())) {
+      if (MY_TASKS.test(text.trim())) {
         const open = (await getTasks()).filter((t) => !t.done).slice(-20);
         return { type: 'answer', text: open.length ? `Your open tasks:\n${open.map((t) => `• ${t.title}`).join('\n')}` : 'You have no open tasks. Say "add task ..." to add one.', by: 'commands' };
       }
@@ -80,12 +100,12 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       let brain = null;
       if (command.type === 'chat') {
         brain = await getBrain();
-        const city = askedCity;
-        askedCity = null;
-        const wanted = lookup && (readLookup(text) ?? (city && text.trim().split(/\s+/).length <= 4 ? { ...city, topic: text.trim() } : null));
+        const city = step ? null : askedCity;
+        if (!step) askedCity = null;
+        const wanted = lookup && !chosen && (readLookup(text) ?? (city && text.trim().split(/\s+/).length <= 4 ? { ...city, topic: text.trim(), answersCity: true } : null));
         // A strong brain explains facts better, but no brain here can see today's weather.
         if (wanted && (wanted.kind === 'weather' || !brain || brain.id === 'device')) {
-          const found = await look(text, wanted, signal);
+          const found = await look(text, wanted, { signal, lookups });
           if (found) return found;
         }
         if (!brain && acknowledges(text)) return { type: 'answer', text: 'Okay. Tell me when you need something.', by };

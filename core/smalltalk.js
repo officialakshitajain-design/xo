@@ -10,7 +10,8 @@ const HELP = `You can say things like:
 • Remember that I prefer short answers
 • 18% of 2,450, or 5 feet in cm
 • Weather in Delhi, or who is Kalpana Chawla
-I ask before I open or send anything.`;
+• When I say good morning, show my tasks and tell me the weather
+I ask before I open or send anything, except what you choose to always allow.`;
 
 const XO = '(?:\\s+(?:xo|there|dear|friend|buddy|bro|yaar))?';
 const whole = (body) => new RegExp(`^(?:${body})${XO}$`, 'iu');
