@@ -1,0 +1,266 @@
+
+// XO's posting script. It runs in your own Google account and posts reels you allowed in XO.
+// Never share this script: the line above and the Meta key in Script properties work like passwords.
+
+const META = 'https://graph.facebook.com/v26.0/';
+const UPLOAD = 'https://rupload.facebook.com/';
+const DRIVE = 'https://www.googleapis.com/drive/v3/files/';
+const NEW_FILE = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id';
+const MINUTE = 60000;
+const DAY = 1440 * MINUTE;
+const BIGGEST = 45 * 1024 * 1024;
+const EARLY = 20 * MINUTE; // when the reel goes to Meta, before its time
+const LATE = 180 * MINUTE; // after this, it is not posted any more
+const OPEN = ['waiting', 'preparing', 'ready', 'posting'];
+
+const store = () => PropertiesService.getScriptProperties();
+const load = (id) => JSON.parse(store().getProperty('post_' + id) || 'null');
+const save = (post) => store().setProperty('post_' + post.id, JSON.stringify(post));
+const every = () => Object.entries(store().getProperties()).filter(([k]) => k.startsWith('post_')).map(([, v]) => JSON.parse(v)).sort((a, b) => a.when - b.when);
+const stopped = (id) => Boolean(store().getProperty('stop_' + id));
+const known = (text) => Object.assign(new Error(text), { known: true });
+
+// Run this once. It asks Google for permission and checks your Meta key.
+function start() {
+  const found = account();
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'XO test: the posting script is ready', 'It can post reels on @' + found.username + '. Next, deploy it as a web app and paste its address in XO.');
+}
+
+// Run this to cancel everything at once.
+function stopEverything() {
+  every().forEach((p) => { store().setProperty('stop_' + p.id, '1'); });
+  tick();
+}
+
+function timer(on) {
+  const mine = ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'tick');
+  if (on && !mine.length) ScriptApp.newTrigger('tick').timeBased().everyMinutes(5).create();
+  if (!on) mine.forEach((t) => ScriptApp.deleteTrigger(t));
+}
+
+// ---------- Meta ----------
+
+// `lost` means there is no clear answer, so nobody knows if it worked.
+function meta(path, form) {
+  const key = store().getProperty('META_KEY');
+  if (!key) throw known('Add META_KEY in the script\'s Project Settings, under Script properties.');
+  let answer;
+  let reply;
+  try {
+    answer = UrlFetchApp.fetch(META + path, { method: form ? 'post' : 'get', headers: { Authorization: 'Bearer ' + key.trim() }, muteHttpExceptions: true, ...(form && { payload: form }) });
+    reply = JSON.parse(answer.getContentText());
+  } catch (error) { throw Object.assign(known('Meta did not answer.'), { lost: true }); }
+  if (answer.getResponseCode() === 200 && !reply.error) return reply;
+  const e = reply.error || {};
+  const text = e.code === 190 ? 'The Meta key no longer works. Put a new one in the script.' : 'Meta said: ' + String(e.error_user_msg || e.message || 'something went wrong').split(key.trim()).join('…').slice(0, 300);
+  throw Object.assign(known(text), { lost: answer.getResponseCode() >= 500 || Boolean(e.is_transient) });
+}
+
+function account() {
+  const all = (meta('me/accounts?fields=instagram_business_account%7Bid,username%7D&limit=100').data || []).map((p) => p.instagram_business_account).filter(Boolean);
+  const name = String(store().getProperty('INSTAGRAM') || '').replace('@', '').trim().toLowerCase();
+  const fit = name ? all.filter((a) => a.username.toLowerCase() === name) : all;
+  if (fit.length === 1) return { id: String(fit[0].id), username: String(fit[0].username) };
+  throw known(all.length ? 'The key covers these accounts: ' + all.map((a) => a.username).join(', ') + '. Add the one to use as INSTAGRAM in Script properties.' : 'The Meta key shows no Instagram account.');
+}
+
+// ---------- files ----------
+
+const google = (url, options = {}) => UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false, ...options, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), ...options.headers } });
+
+function drop(post) {
+  if (post.file) google(DRIVE + post.file, { method: 'delete' });
+  post.file = '';
+}
+
+function isIntact(post) {
+  const answer = google(DRIVE + post.file + '?fields=size,sha256Checksum');
+  if (answer.getResponseCode() !== 200) return false;
+  const file = JSON.parse(answer.getContentText());
+  return Number(file.size) === post.size && file.sha256Checksum === post.sha256;
+}
+
+// ---------- requests from XO ----------
+
+function doPost(e) {
+  let reply;
+  try {
+    const asked = JSON.parse(e.postData.contents);
+    if (typeof asked.code !== 'string' || asked.code !== PAIRING) throw known('The pairing code is wrong. Set up the script again in XO.');
+    if (!Object.prototype.hasOwnProperty.call(ANSWERS, asked.ask)) throw known('The script does not know that request. Copy the newest script from XO.');
+    reply = { ok: true, ...ANSWERS[asked.ask](asked) };
+  } catch (error) {
+    console.error(error.known ? error.message : error);
+    reply = { ok: false, error: error.known ? error.message : 'The script had a problem. Try again in a few minutes.' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(reply)).setMimeType(ContentService.MimeType.JSON);
+}
+
+const show = ({ id, caption, when, name, username, state, note }) => ({ id, caption, when: new Date(when).toISOString(), name, username, state: OPEN.includes(state) && state !== 'posting' && stopped(id) ? 'cancelled' : state, note: note || '' });
+
+const ANSWERS = {
+  hello: () => ({ username: account().username }),
+  list: () => ({ posts: every().filter((p) => p.state !== 'uploading').map(show) }),
+
+  begin({ post }) {
+    const p = { id: String(post.id), caption: String(post.caption), when: Date.parse(post.when), name: String(post.name).slice(0, 120), size: Number(post.size), sha256: String(post.sha256), username: String(post.username) };
+    if (!/^[\w-]{8,64}$/.test(p.id) || load(p.id)) throw known('This post is already in the script.');
+    if (!/^[0-9a-f]{64}$/.test(p.sha256) || !(p.size > 0 && p.size <= BIGGEST)) throw known('The script takes reels up to 45 MB.');
+    if (p.caption.length > 2200) throw known('The caption is too long.');
+    if (!(p.when - Date.now() >= 30 * MINUTE && p.when - Date.now() <= 30 * DAY)) throw known('Choose a time from 30 minutes to 30 days ahead.');
+    if (every().filter((x) => OPEN.includes(x.state) || x.state === 'uploading').length >= 20) throw known('20 posts are waiting already.');
+    const real = account();
+    if (real.username !== p.username) throw known('The script now posts on @' + real.username + ', not @' + p.username + '. Check the account in XO.');
+    const type = /\.mov$/i.test(p.name) ? 'video/quicktime' : 'video/mp4';
+    const opened = google(NEW_FILE, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ name: 'XO reel ' + p.id, mimeType: type }), headers: { 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(p.size) } });
+    const headers = opened.getHeaders();
+    const session = headers.Location || headers.location;
+    if (opened.getResponseCode() !== 200 || !session) throw known('Google Drive did not accept the file.');
+    save({ ...p, account: real.id, state: 'uploading', session, got: 0, began: Date.now() });
+    timer(true); // also cleans up if the upload never finishes
+    return {};
+  },
+
+  piece({ id, at, data }) {
+    const post = load(id);
+    if (!post || post.state !== 'uploading' || at !== post.got) throw known('The upload got mixed up. Start it again.');
+    const bytes = Utilities.base64Decode(data);
+    const end = at + bytes.length;
+    if (!bytes.length || end > post.size) throw known('The upload got mixed up. Start it again.');
+    const answer = google(post.session, { method: 'put', payload: Utilities.newBlob(bytes, 'application/octet-stream'), headers: { 'Content-Range': 'bytes ' + at + '-' + (end - 1) + '/' + post.size } });
+    const code = answer.getResponseCode();
+    if (code !== (end === post.size ? 200 : 308) && !(end === post.size && code === 201)) throw known('Google Drive did not accept the file.');
+    if (end === post.size) post.file = JSON.parse(answer.getContentText()).id;
+    post.got = end;
+    save(post);
+    return { got: end };
+  },
+
+  // Nothing can be posted before this. It needs the whole file, exactly as it was allowed.
+  finish({ id }) {
+    const post = load(id);
+    if (!post) throw known('The script does not have this post.');
+    if (post.state === 'waiting') return { post: show(post) };
+    if (post.state !== 'uploading' || !post.file || !isIntact(post)) throw known('The reel did not arrive complete. Nothing is scheduled.');
+    post.state = 'waiting';
+    delete post.session;
+    save(post);
+    try { timer(true); } catch (error) {
+      post.state = 'uploading';
+      save(post);
+      throw known('Google did not start the timer. Nothing is scheduled.');
+    }
+    return { post: show(post) };
+  },
+
+  // Leaves a mark that `publish` reads at the last moment, so it works even while the script is busy.
+  cancel({ id }) {
+    if (!load(id)) return { cancelled: true };
+    store().setProperty('stop_' + id, '1');
+    const { state } = load(id) || { state: 'cancelled' };
+    return { cancelled: state !== 'posting' && state !== 'posted' && state !== 'unsure' };
+  },
+};
+
+// ---------- the timer ----------
+
+function tick() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    const until = Date.now() + 3 * MINUTE;
+    let prepared = false;
+    every().forEach((post) => {
+      if (Date.now() > until) return;
+      try {
+        if (post.state === 'waiting' && !stopped(post.id) && post.when - Date.now() <= EARLY && prepared) return; // one upload in each run
+        if (post.state === 'waiting' && post.when - Date.now() <= EARLY) prepared = true;
+        step(post);
+      } catch (error) {
+        console.error(error.known ? error.message : error);
+        if (error.lost || !error.known) return; // tried again next time, until it is too late
+        end(post, 'failed', error.message + ' Nothing was posted.');
+      }
+    });
+    const busy = () => every().some((p) => OPEN.includes(p.state) || p.state === 'uploading');
+    if (!busy()) {
+      timer(false);
+      if (busy()) timer(true); // one arrived in between
+    }
+  } finally { lock.releaseLock(); }
+}
+
+function step(post) {
+  const now = Date.now();
+  if (post.state === 'posting') return settle(post);
+  if (post.state === 'uploading') {
+    if (stopped(post.id) || now - post.began > DAY) { drop(post); store().deleteProperty('post_' + post.id); store().deleteProperty('stop_' + post.id); }
+    return null;
+  }
+  if (!OPEN.includes(post.state)) {
+    if (now - post.ended > 14 * DAY) { store().deleteProperty('post_' + post.id); store().deleteProperty('stop_' + post.id); }
+    return null;
+  }
+  if (stopped(post.id)) return end(post, 'cancelled', '');
+  if (now - post.when > LATE) return end(post, 'missed', 'The script could not post it in time, so it did not post it at all.');
+  if (post.state === 'waiting' && post.when - now <= EARLY) prepare(post);
+  if (post.state === 'preparing') look(post);
+  if (post.state === 'ready' && Date.now() >= post.when) publish(post);
+  return null;
+}
+
+function prepare(post) {
+  if (!isIntact(post)) throw known('The stored reel is missing or was changed.');
+  const box = meta(post.account + '/media', { media_type: 'REELS', upload_type: 'resumable', share_to_feed: 'true', caption: post.caption });
+  if (!String(box.uri).startsWith(UPLOAD)) throw known('Meta gave an upload address the script does not know.');
+  const reel = google(DRIVE + post.file + '?alt=media');
+  if (reel.getResponseCode() !== 200) throw known('The stored reel could not be read.');
+  const answer = UrlFetchApp.fetch(box.uri, { method: 'post', contentType: 'application/octet-stream', payload: reel.getBlob(), muteHttpExceptions: true, headers: { Authorization: 'OAuth ' + store().getProperty('META_KEY').trim(), offset: '0', file_size: String(post.size) } });
+  if (answer.getResponseCode() >= 500) throw Object.assign(known('Meta did not take the reel.'), { lost: true });
+  if (answer.getResponseCode() !== 200) throw known('Meta did not accept the reel.');
+  post.box = String(box.id);
+  post.state = 'preparing';
+  save(post);
+}
+
+function look(post) {
+  const state = meta(post.box + '?fields=status_code').status_code;
+  if (state === 'ERROR' || state === 'EXPIRED') throw known('Instagram could not use this reel.');
+  if (state !== 'FINISHED') return;
+  post.state = 'ready';
+  save(post);
+}
+
+function publish(post) {
+  post.state = 'posting'; // saved first, so a crash can never lead to a second try
+  post.tried = Date.now();
+  save(post);
+  if (stopped(post.id)) { end(post, 'cancelled', ''); return; }
+  try {
+    meta(post.account + '/media_publish', { creation_id: post.box });
+  } catch (error) {
+    if (error.lost || !error.known) return; // `settle` asks Meta on the next run
+    end(post, 'failed', error.message + ' Nothing was posted.');
+    return;
+  }
+  end(post, 'posted', '');
+}
+
+function settle(post) {
+  let state = '';
+  try { state = meta(post.box + '?fields=status_code').status_code; } catch (error) { if (Date.now() - post.tried < 60 * MINUTE) return; }
+  if (state === 'PUBLISHED') end(post, 'posted', '');
+  else end(post, 'unsure', 'The connection dropped while posting, so the script cannot tell if it is on Instagram. Look there before you post it again. The script will not try again.');
+}
+
+function end(post, state, note) {
+  post.state = state;
+  post.note = note;
+  post.ended = Date.now();
+  save(post);
+  try { drop(post); save(post); } catch (error) { console.error('The file could not be deleted.'); }
+  if (state === 'cancelled') return;
+  const what = '"' + (post.caption.split('\n')[0].slice(0, 80) || post.name) + '"';
+  const title = { posted: 'Posted on @' + post.username, failed: 'Not posted: ' + what, missed: 'Not posted: ' + what, unsure: 'Please check Instagram: ' + what }[state];
+  try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'XO: ' + title, what + '\n' + (note || 'It went out as planned.')); } catch (error) { console.error('The email could not be sent.'); }
+}

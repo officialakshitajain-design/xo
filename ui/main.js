@@ -25,6 +25,7 @@ import { alwaysCard, permissionCard } from './card.js';
 import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
 import { metaSettings } from './meta.js';
+import { posterSettings } from './poster.js';
 import { createPosts } from './posts.js';
 import { createSiteCheck } from './site.js';
 import { deleteSkillCard, skillCard } from './skills.js';
@@ -136,7 +137,7 @@ async function askOrRun(request) {
 // ---------- posts and ads ----------
 
 const posts = createPosts({
-  store, newRow, notice, meta: connectors.meta, getBrain, onError: oops,
+  store, newRow, notice, meta: connectors.meta, poster: connectors.poster, getBrain, onError: oops,
   addBrain: (done) => geminiSetup(done),
   ask: (raw, file, after) => showRequest(gate.suggest(raw, file), after),
   remindMe: async (title, when) => ({ kind: await connectors.isConnected('calendar') ? 'calendar_add' : 'reminder', params: { title, when } }),
@@ -580,7 +581,7 @@ async function settingsScreen() {
     extra, bar, status,
     phone && el('h2', {}, 'Reminders on this phone'), phone && el('p', {}, 'Xiaomi phones stop apps in the background. So that reminders arrive on time, turn on Autostart for XO and set Battery saver to No restrictions.'),
     phone && el('button', { type: 'button', onclick: () => phone.openAppSettings() }, 'Open XO\'s phone settings'),
-    el('h2', { id: 'connected-apps' }, 'Connected apps'), await connectorSettings(connectors, { refresh: () => show('settings'), notice }), await metaSettings(connectors.meta, { refresh: () => show('settings'), notice }),
+    el('h2', { id: 'connected-apps' }, 'Connected apps'), await connectorSettings(connectors, { refresh: () => show('settings'), notice }), await metaSettings(connectors.meta, { refresh: () => show('settings'), notice }), await posterSettings(connectors.poster, { refresh: () => show('settings'), notice }),
     el('h2', {}, 'Always allowed'), el('p', {}, 'XO does these without asking. For everything else it asks every time.'), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(await store.get('lookups')), onchange: (e) => store.set('lookups', e.target.checked).catch(oops) }),
       el('span', {}, 'Look up facts on Wikipedia and weather on Open-Meteo')),
     alwaysList(),
@@ -655,7 +656,7 @@ if (phone) {
 } else if ('serviceWorker' in navigator) {
   // Loads a new version by itself, but never while the person is in the middle of something.
   let updated = false;
-  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor, .site-report');
+  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !connectors.poster.busy() && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor, .site-report');
   const refresh = () => { if (updated && idle()) location.reload(); };
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updated = true; refresh(); });
   setInterval(refresh, 5000);
