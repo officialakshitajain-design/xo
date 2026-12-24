@@ -17,7 +17,7 @@ export function whatsappLink({ phone, message }) {
   return `https://wa.me/${number}?text=${text}`;
 }
 
-export function createRunner({ platform, phone = null, connectors = null, win = window }) {
+export function createRunner({ platform, phone = null, connectors = null, browse = null, win = window }) {
   const withConnectors = (run) => (action, attachment) => (connectors?.canChange(action.kind) ? connectors.change(action, attachment) : run[action.kind](action.params, attachment));
   if (phone) {
     const run = phoneActions(phone, { searchLink: SEARCH_LINK, whatsappLink });
@@ -61,6 +61,7 @@ export function createRunner({ platform, phone = null, connectors = null, win = 
       const shared = Promise.resolve(run.share_file({}, file));
       return shared.then(() => copied.catch(() => { throw new Error('The file was shared, but the caption could not be copied. Copy it from the card above.'); }));
     },
+    use_browser: ({ plan }) => browse(JSON.parse(plan)),
     share_file: (_, file) => {
       if (platform !== 'desktop' && win.navigator.canShare?.({ files: [file] })) {
         return win.navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') throw e; });

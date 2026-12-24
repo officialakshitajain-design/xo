@@ -96,7 +96,7 @@ export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remi
 
   // ---------- one planned post ----------
 
-  function postRow(post, account) {
+  function postRow(post) {
     const area = el('div');
     const preview = el('div', { class: 'preview' });
     let file = null;
@@ -111,21 +111,15 @@ export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remi
       area.append(el('p', { class: 'note' }, 'To schedule it for free, open More options on Instagram\'s last screen and choose Schedule this post. Instagram posts it even when your devices are off, up to 75 days ahead. This needs a Creator or Business account.'),
         el('div', { class: 'buttons' }, button('I scheduled it', async () => { await mark('scheduled'); refresh(); }), button('I posted it', async () => { await mark('posted'); refresh(); })));
     }), { disabled: true });
-    const post_now = account && button('Post reel now', () => put({ kind: 'instagram_post', params: { account: account.id, username: account.username, name: file.name, caption: post.caption } }, file, async () => {
-      await mark('posted');
-      notice(`Posted on Instagram: ${post.text}`);
-    }), { disabled: true });
     const pick = el('input', { type: 'file', accept: 'image/*,video/*', onchange: () => {
       [file] = pick.files;
       clear();
       const video = file?.type.startsWith('video/');
       share.disabled = !file;
-      if (post_now) post_now.disabled = !video;
       area.replaceChildren();
       if (!file) { preview.replaceChildren(); return; }
       link = URL.createObjectURL(file);
-      preview.replaceChildren(video ? el('video', { src: link, controls: true, playsInline: true }) : el('img', { src: link, alt: 'The photo you chose' }),
-        !video && account ? el('p', { class: 'note' }, 'Meta lets XO post only videos by itself. A photo goes through Share to Instagram.') : '');
+      preview.replaceChildren(video ? el('video', { src: link, controls: true, playsInline: true }) : el('img', { src: link, alt: 'The photo you chose' }));
     } });
     const row = el('li', {},
       el('div', { class: 'row' }, el('span', { class: 'grow' }, el('strong', {}, post.text), el('small', {}, `${STATES[post.state] ?? STATES.planned}${post.when ? ` · ${showTime(post.when)}` : ' · no time yet'}`)),
@@ -139,7 +133,7 @@ export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remi
       post.caption && el('p', { class: 'caption' }, post.caption),
       post.state !== 'posted' && el('details', {}, el('summary', {}, 'Post or schedule'),
         el('div', { class: 'stack' }, el('label', { class: 'file' }, el('span', {}, `Photo or video for ${post.text}`), pick), preview,
-          el('div', { class: 'buttons' }, share, post_now, post.when && new Date(post.when) > new Date() && button('Remind me then', async () => { try { area.replaceChildren(ask(await remindMe(`Post on Instagram: ${post.text}`, post.when))); } catch (error) { onError(error); } })))),
+          el('div', { class: 'buttons' }, share, post.when && new Date(post.when) > new Date() && button('Remind me then', async () => { try { area.replaceChildren(ask(await remindMe(`Post on Instagram: ${post.text}`, post.when))); } catch (error) { onError(error); } })))),
       area);
     row.leave = () => { clear(); area.querySelector('form')?.leave(); };
     return row;
@@ -199,13 +193,13 @@ export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remi
     const byId = new Map(all.map((r) => [r.id, r]));
     const open = plannedPosts(all).map((p) => byId.get(p.id));
     const posted = all.filter((r) => r.state === 'posted').reverse().slice(0, 20);
-    const list = open.map((p) => postRow(p, now.instagram));
+    const list = open.map((p) => postRow(p));
     const fresh = editor({}, { onSaved: () => show('posts') });
     const ads = adsPart(now);
     const page = el('div', { class: 'page posts' }, el('h1', {}, 'Posts'),
       el('h2', {}, 'My plan'), list.length ? el('ul', { class: 'list linked' }, list) : el('p', { class: 'empty' }, 'Nothing planned. Write a caption below, or tell XO "plan a post about … on Friday at 6 pm".'),
       el('details', { class: 'steps', open: !list.length }, el('summary', {}, 'New post'), fresh),
-      posted.length > 0 && el('details', {}, el('summary', {}, `Posted (${posted.length})`), el('ul', { class: 'list linked' }, posted.map((p) => postRow(p, null)))),
+      posted.length > 0 && el('details', {}, el('summary', {}, `Posted (${posted.length})`), el('ul', { class: 'list linked' }, posted.map((p) => postRow(p)))),
       el('h2', {}, 'Ads'), ads);
     page.leave = () => [...list, fresh, ads].forEach((part) => part.leave?.());
     return page;

@@ -1,5 +1,5 @@
-// The changes XO can make on Instagram and in Meta ads. Merged into the list in actions.js.
-// None has an `always`: posting and anything about ad money must ask every time.
+// Sharing to Instagram, and the changes XO can make in Meta ads. Merged into the list in actions.js.
+// None has an `always`: sharing and anything about ad money must ask every time.
 // `internal` keeps them from brains. Only the Posts screen suggests them.
 
 import { money, readAmount } from './ads.js';
@@ -30,14 +30,6 @@ export function metaActions({ clean, need, toDate, showTime }) {
       title: () => 'Share this to Instagram',
       fields: [{ key: 'caption', label: 'Caption to copy', long: true }],
       note: () => 'XO copies the caption and your device asks where to send the file. Choose Instagram and paste the caption. Nothing is public until you press Share there.',
-    },
-    instagram_post: {
-      about: 'Post a reel to Instagram.', args: {}, required: ['account'], internal: true, connector: 'instagram',
-      check: (p) => ({ account: number(p.account, 'Your Instagram account'), username: need(line(p.username, 60), 'Your Instagram name'), name: need(line(p.name, 120), 'The video'), caption: caption(p.caption) }),
-      title: (p) => `Post this reel on @${p.username} now`,
-      fields: [{ key: 'caption', label: 'Caption', long: true }],
-      note: (p) => `${p.caption ? '' : 'It has no caption yet. '}The video is ${p.name}. Everyone who can see your account can see it. Keep XO open until it says Posted. To delete it later, use Instagram.`,
-      done: 'Posted on Instagram',
     },
     ad_draft: {
       about: 'Prepare a paused ad.', args: {}, required: ['budget'], internal: true, connector: 'ads',

@@ -4,12 +4,14 @@
 import { toolList } from './actions.js';
 import { quickAnswer } from './answers.js';
 import { newsReport, readBulletin, readHistory } from './bulletins.js';
+import { readBrowse } from './browse.js';
 import { readCommand } from './commands.js';
 import { readConnectorCommand } from './connector-commands.js';
 import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
 import { asksForPaper } from './paper.js';
 import { readPostCommand } from './posts.js';
+import { readSiteCheck } from './site.js';
 import { findSkill, readSkill } from './skills.js';
 import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
 import { readStudio } from './studio.js';
@@ -40,10 +42,10 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !smallTalk(text, now) && !readStudio(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text)
+export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !smallTalk(text, now) && !readStudio(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Fills in a number the person used before. The card still shows it for checking.
   const suggest = async (raw) => {
     if (['whatsapp', 'call'].includes(raw.kind) && raw.params?.to && !raw.params.phone) {
@@ -88,6 +90,20 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
     }
   }
 
+  // Work in the browser, through XO's add-on on the laptop. Returns null when this is about something else.
+  async function browse(text) {
+    const plan = readBrowse(text);
+    if (!plan) return null;
+    if (!(await browser?.version())) {
+      const clearly = plan.mode !== 'steps' || plan.steps.length > 1 || /\bmy browser\b/i.test(text);
+      if (!clearly) return null;
+      return { type: 'answer', by: 'commands', text: env.platform === 'desktop' ? 'I can do that once XO\'s free browser add-on is on this laptop. The steps are in Settings, under "Your browser".' : 'I can only work in a browser on your laptop. Browsers on the iPad and phone do not let me.' };
+    }
+    const brain = plan.mode === 'goal' ? await getBrain() : null;
+    if (plan.mode === 'goal' && !brain?.canSuggest) return { type: 'answer', by: 'commands', text: 'For an open task like that I need the free Gemini brain, or Ollama. Without one, I can follow exact steps, such as "open example.com, click Contact and type hello in Message".', ...(!brain && { offerBrain: text }) };
+    return { type: 'request', requests: [gate.suggest({ kind: 'use_browser', params: { plan: JSON.stringify(plan), brain: brain?.id } })], text: '', by: 'commands' };
+  }
+
   return {
     async handle(text, history = [], { onText, signal, lookups, wanted: chosen, step = false } = {}) {
       if (chosen) { // the person just answered the look-up card
@@ -111,6 +127,11 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const post = readPostCommand(text, now());
       if (post) return { by: 'commands', ...post };
 
+      // "Test my website" opens it in the browser when the add-on is there. Anything about Google goes to the website check.
+      const tests = readBrowse(text)?.mode === 'test' && /\btest\b/i.test(text) && !/\b(?:seo|speed|google|rank\w*)\b/i.test(text);
+      const site = readSiteCheck(text);
+      if (site && !(tests && await browser?.version())) return { type: 'answer', by: 'commands', text: site.address ? 'I can check that page. Look at the address first.' : 'I can check your website. Which page?', offerSite: site };
+
       const chat = smallTalk(text, now());
       if (chat) return { type: 'answer', text: chat, by: 'commands' };
       if (asksWhatXoKnows(text)) {
@@ -131,6 +152,9 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (studio?.known) return { type: 'answer', text: studio.text, source: 'Source of these steps', link: studio.link, by: 'lessons' };
       const quick = quickAnswer(text, now());
       if (quick) return { type: 'answer', text: quick, by: 'commands' };
+
+      const inBrowser = await browse(text);
+      if (inBrowser) return inBrowser;
 
       let command = readCommand(text, now());
       let by = 'commands';

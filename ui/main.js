@@ -9,20 +9,24 @@ import { VERSION } from '../core/version.js';
 import { createDeviceBrain, DEVICE_MODELS, removeDeviceModel, testDeviceModel } from '../adapters/brain-device.js';
 import { createGeminiBrain, GEMINI_MODEL } from '../adapters/brain-gemini.js';
 import { createOllamaBrain, listOllamaModels } from '../adapters/brain-ollama.js';
+import { createBrowserLink } from '../adapters/browser.js';
 import { createBulletins } from '../adapters/bulletins.js';
 import { createConnectors } from '../adapters/connectors.js';
 import { createLookup } from '../adapters/lookup.js';
 import { connectPhone } from '../adapters/phone.js';
 import { detectPlatform } from '../adapters/platform.js';
 import { createRunner } from '../adapters/runner.js';
+import { createSiteReader } from '../adapters/site.js';
 import { openStore } from '../adapters/store.js';
 import { createAlerts, itemList } from './alerts.js';
 import { createPaper } from './paper.js';
+import { createBrowse } from './browse.js';
 import { alwaysCard, permissionCard } from './card.js';
 import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
 import { metaSettings } from './meta.js';
 import { createPosts } from './posts.js';
+import { createSiteCheck } from './site.js';
 import { deleteSkillCard, skillCard } from './skills.js';
 import { createStudio } from './studio.js';
 
@@ -36,8 +40,10 @@ const newRow = (row) => ({ id: crypto.randomUUID(), at: new Date().toISOString()
 // Google does not allow its sign-in inside the Android app, so connected apps need a browser.
 const connectors = createConnectors({ settings: store, address: new URL('./', location.href).href, available: !phone });
 
+const link = createBrowserLink();
+const browse = createBrowse({ link, getBrain, platform });
 const gate = createGate({
-  run: createRunner({ platform, phone, connectors }),
+  run: createRunner({ platform, phone, connectors, browse: browse.run }),
   env,
   standing: await store.get('always', []),
   saveStanding: (list) => store.set('always', list).catch(() => notice('XO could not save that choice.')),
@@ -75,6 +81,7 @@ const paper = createPaper({
 const agent = createAgent({
   bulletins: { ...bulletins, allowed: alerts.allowed, check: alerts.check },
   gate, getBrain, env,
+  browser: phone ? null : link,
   getSorter,
   getTasks: () => store.all('tasks'),
   getSkills: () => memory('skill'),
@@ -107,7 +114,7 @@ async function learnContact(action) {
   notice(`XO will remember this number for ${to}. You can remove it in Memory.`);
 }
 function showRequest(request, after) {
-  const card = permissionCard(request, gate, { onError: oops, onDone: (a) => {
+  const card = permissionCard(request, gate, { onError: (error) => { if (!error.shown) oops(error); }, onDone: (a) => {
     const { done } = ACTIONS[a.kind];
     if (done) card.querySelector('.asks').textContent = done; // only once the other service confirmed it
     learnContact(a).catch(oops);
@@ -153,6 +160,7 @@ let stopReply = null;
 const bubble = (role, text) => el('div', { class: `message ${role}` }, text);
 const remember = (role, content) => store.put('messages', newRow({ role, content }));
 const toEnd = () => { const box = feed.parentElement; if (box) box.scrollTop = box.scrollHeight; };
+browse.showIn((panel) => { feed.append(panel); toEnd(); });
 
 function welcome() {
   const examples = ['WhatsApp Riya at 6 pm saying I will be late', 'Remind me to pay rent tomorrow at 10 am', 'YouTube pe lofi music search karo', 'Remember that I prefer short answers'];
@@ -285,6 +293,14 @@ function lookupCard({ question, wanted }) {
   return card;
 }
 
+// The website check. The report stays on the screen only. The chat keeps just how many things were found.
+const siteCheck = createSiteCheck({
+  store, reader: createSiteReader(), onError: oops,
+  log: (entry) => store.put('log', newRow(entry)),
+  said: (text) => remember('assistant', text),
+  search: (query, after) => after.after(showRequest(gate.suggest({ kind: 'search', params: { query } }))),
+});
+
 // Lets the person add the free brain without leaving the chat, then answers the question.
 function brainOffer(question) {
   const area = el('div', { class: 'offer' });
@@ -348,6 +364,7 @@ async function showResult(result, live) {
       const { screen, words } = result;
       feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, screen === 'photo' ? 'Choose a photo' : 'Choose a video')));
     }
+    if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
     if (result.offerBrain) feed.append(brainOffer(result.offerBrain));
     if (result.offerSearch) {
@@ -567,6 +584,7 @@ async function settingsScreen() {
     el('h2', {}, 'Always allowed'), el('p', {}, 'XO does these without asking. For everything else it asks every time.'), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(await store.get('lookups')), onchange: (e) => store.set('lookups', e.target.checked).catch(oops) }),
       el('span', {}, 'Look up facts on Wikipedia and weather on Open-Meteo')),
     alwaysList(),
+    el('h2', {}, 'Your browser'), ...await browse.settings(),
     el('h2', {}, 'Your data'), el('p', {}, 'Everything is stored on this device. To move it to another device, save a backup here and restore it there. Your Gemini key is not included.'),
     el('button', { type: 'button', onclick: async () => {
       const file = new File([await store.backup()], `xo-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
@@ -637,7 +655,7 @@ if (phone) {
 } else if ('serviceWorker' in navigator) {
   // Loads a new version by itself, but never while the person is in the middle of something.
   let updated = false;
-  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !connectors.meta.busy() && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor');
+  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor, .site-report');
   const refresh = () => { if (updated && idle()) location.reload(); };
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updated = true; refresh(); });
   setInterval(refresh, 5000);

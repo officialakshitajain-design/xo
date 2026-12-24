@@ -187,3 +187,23 @@ input[type=range] { width: 100%; min-height: 44px; padding: 0 !important; border
 .connectors code { overflow-wrap: anywhere; font-size: .875rem; }
 .posts .stack { grid-template-columns: minmax(0, 1fr); }
 .posts .stack > .buttons { width: 100%; }
+
+.steps-done { margin: 0; padding-left: 1.5rem; }
+.message.found { margin: 0; max-width: none; max-height: 50vh; overflow-y: auto; }
+.site-report { width: 100%; max-width: 640px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 1rem; overflow-wrap: anywhere; }
+.site-report h3 { margin-bottom: .25rem; }
+.site-report h4 { margin: 1.25rem 0 .25rem; font-size: 1rem; }
+.site-report p { margin: 0 0 .5rem; }
+.site-report details { border-top: 1px solid var(--line); padding: .25rem 0; }
+.site-report summary, .site-card summary { min-height: 44px; display: list-item; padding: .6rem 0; cursor: pointer; }
+.site-report ol:not(.findings) { padding-left: 1.2rem; margin: 0 0 .5rem; }
+.site-report ol:not(.findings) li { margin-bottom: .4rem; }
+.site-report label { display: block; margin: .5rem 0; }
+.findings { list-style: none; margin: 0; padding: 0; }
+.findings > li { border-top: 1px solid var(--line); padding: .75rem 0; display: grid; gap: .35rem; }
+.findings textarea { font: .8125rem/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--bg); }
+.findings small { color: var(--soft); font-size: .8125rem; }
+.findings .level { font-weight: 650; }
+.findings .stops .level { color: var(--bad); }
+.findings .important .level { color: var(--gate-ink); }
+.where { margin: 0; padding-left: 1.2rem; color: var(--soft); font-size: .9375rem; }

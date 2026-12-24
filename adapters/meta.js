@@ -1,17 +1,14 @@
-// Talks to Instagram and Meta ads with the person's own key. There is no server.
+// Talks to Meta ads with the person's own key, and reads their Instagram posts. There is no server.
+// It cannot post to Instagram: Meta's upload address refuses every web page except Meta's own.
 // The key stays in this device's settings, which are never in a backup.
 
 import { adParts, CAMPAIGN_FIELDS, readCampaign, toCoins } from '../core/ads.js';
 
 const GRAPH = 'https://graph.facebook.com/v26.0/';
-const UPLOAD = 'https://rupload.facebook.com/';
-const CHECKS = [5, 10, 15, 30, 60, 60, 60, 60, 60]; // seconds between looks at a video Instagram is preparing
-const BIGGEST = 300 * 1024 * 1024;
-
 const problem = (text, extra = {}) => Object.assign(new Error(text), extra);
 const BUSY = [4, 17, 32, 613];
 
-export function createMeta({ settings, fetch = (...a) => globalThis.fetch(...a), now = () => Date.now(), wait = (seconds) => new Promise((next) => { setTimeout(next, seconds * 1000); }) }) {
+export function createMeta({ settings, fetch = (...a) => globalThis.fetch(...a), now = () => Date.now() }) {
   const saved = () => settings.get('metaAccount', null);
 
   function explain({ code, message = '', error_user_msg: forPeople = '' }, key) {
@@ -24,7 +21,7 @@ export function createMeta({ settings, fetch = (...a) => globalThis.fetch(...a),
   // Sends the key inside the form, so the browser needs no extra permission check from Meta.
   async function request(path, { post = false, details = {}, signal, key } = {}) {
     const access = key ?? (await saved())?.key;
-    if (!access) throw problem('Instagram and ads are not connected yet. Add your key in Settings, Connected apps.', { signIn: true });
+    if (!access) throw problem('Meta ads are not connected yet. Add your key in Settings, Connected apps.', { signIn: true });
     const form = new URLSearchParams({ ...Object.fromEntries(Object.entries(details).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])), access_token: access });
     const options = { credentials: 'omit', referrerPolicy: 'no-referrer', signal };
     let response;
@@ -48,7 +45,7 @@ export function createMeta({ settings, fetch = (...a) => globalThis.fetch(...a),
     if (!/^[\w|.-]{40,1000}$/.test(key)) throw problem('That does not look like a Meta key. Copy all of it and paste it again.');
     const pages = await request('me/accounts', { key, details: { fields: 'id,name,instagram_business_account{id,username}', limit: 100 } });
     const instagram = (pages.data ?? []).filter((p) => p.instagram_business_account).map((p) => ({ page: String(p.id), id: String(p.instagram_business_account.id), username: String(p.instagram_business_account.username) }));
-    // The key may cover Instagram only, and that is fine.
+    // A missing permission shows as an empty list.
     const accounts = await request('me/adaccounts', { key, details: { fields: 'account_id,name,currency', limit: 100 } }).catch((error) => { if (error.lost || error.signIn) throw error; return {}; });
     const ads = (accounts.data ?? []).map((a) => ({ id: String(a.account_id), name: String(a.name ?? ''), currency: String(a.currency) }));
     if (!instagram.length && !ads.length) throw problem('The key works, but it shows no Instagram account and no ad account. Check step 4: both must be assigned to the system user.');
@@ -66,44 +63,6 @@ export function createMeta({ settings, fetch = (...a) => globalThis.fetch(...a),
     return { on: true, instagram: all.instagram.find((a) => a.id === all.useInstagram) ?? null, ads: all.ads.find((a) => a.id === all.useAds) ?? null, lists: { instagram: all.instagram, ads: all.ads } };
   }
   const disconnect = () => settings.set('metaAccount', null);
-
-  // ---------- Instagram ----------
-
-  let posting = 0; // XO must not reload itself while a video is on its way
-  const publish = (p, file) => { posting += 1; return post(p, file).finally(() => { posting -= 1; }); };
-
-  async function post({ account, caption }, file) {
-    if (!file?.size || !file.type.startsWith('video/')) throw problem('Choose a video first. Photos go through Share to Instagram.');
-    if (file.size > BIGGEST) throw problem('Instagram takes videos up to 300 MB. Make this one smaller first.');
-    const nothing = 'Nothing was posted.';
-    let box;
-    try {
-      box = await send(`${account}/media`, { media_type: 'REELS', upload_type: 'resumable', share_to_feed: true, caption });
-    } catch (error) { throw problem(`${error.message} ${nothing}`); }
-    if (!String(box.uri).startsWith(UPLOAD)) throw problem(`Meta gave an upload address XO does not know. ${nothing}`);
-    const { key } = await saved();
-    try {
-      const response = await fetch(box.uri, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Authorization: `OAuth ${key}`, offset: '0', file_size: String(file.size) }, body: file });
-      if (!response.ok) throw new Error('refused');
-    } catch { throw problem(`The video did not reach Instagram. ${nothing} Use Share to Instagram instead.`); }
-
-    const look = async () => (await request(box.id, { details: { fields: 'status_code' } })).status_code;
-    let state = '';
-    for (const seconds of CHECKS) {
-      await wait(seconds);
-      state = await look().catch((error) => { if (error.lost) return ''; throw problem(`${error.message} ${nothing}`); });
-      if (['FINISHED', 'ERROR', 'EXPIRED'].includes(state)) break;
-    }
-    if (state !== 'FINISHED') throw problem(state === 'ERROR' ? `Instagram could not use this video. ${nothing} It needs an MP4 or MOV file, 3 seconds to 15 minutes long.` : `Instagram is taking too long. ${nothing} Try again later.`);
-    try {
-      await send(`${account}/media_publish`, { creation_id: box.id });
-    } catch (error) {
-      if (!error.lost) throw problem(`${error.message} ${nothing}`);
-      // The answer got lost, so ask what happened. Never post again by itself.
-      await wait(5);
-      if (await look().catch(() => '') !== 'PUBLISHED') throw problem('I can\'t tell if it was posted, because the connection dropped. Look at your Instagram before you try again.');
-    }
-  }
 
   // ---------- ads ----------
 
@@ -152,7 +111,7 @@ export function createMeta({ settings, fetch = (...a) => globalThis.fetch(...a),
   }
 
   return {
-    account: { connect, choose, status, disconnect, busy: () => posting > 0 },
+    account: { connect, choose, status, disconnect },
     read: {
       async posts(_, signal) {
         const { instagram } = await status();
@@ -168,6 +127,6 @@ export function createMeta({ settings, fetch = (...a) => globalThis.fetch(...a),
         return (found.data ?? []).map((c) => readCampaign(c, ads.currency));
       },
     },
-    change: { instagram_post: publish, ad_draft: draft, ad_start: start, ad_pause: pause, ad_budget: budget },
+    change: { ad_draft: draft, ad_start: start, ad_pause: pause, ad_budget: budget },
   };
 }
