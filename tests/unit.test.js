@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkAction, fingerprint, toolList } from '../app/core/actions.js';
-import { createAgent } from '../app/core/agent.js';
+import { createAgent, needsBrain } from '../app/core/agent.js';
 import { quickAnswer } from '../app/core/answers.js';
 import { APPS, appLink } from '../app/core/apps.js';
 import { calendarFile, googleCalendarLink } from '../app/core/calendar.js';
@@ -431,4 +431,47 @@ test('skills: start, change, add to and delete', async () => {
   assert.equal((await agent.handle('morning routine')).type, 'skill');
   assert.notEqual((await agent.handle('morning routine', [], { step: true })).type, 'skill', 'a step cannot start a skill');
   assert.equal((await agent.handle('open whatsapp', [], { step: true })).type, 'request');
+});
+
+test('the small brain sorts loose sentences, says when it is guessing, and leaves strong brains alone', async () => {
+  const { sortSentence } = await import('../app/core/tiny.js');
+  const now = () => new Date(2026, 11, 23, 14, 0);
+  const make = (brain = null, sort = sortSentence) => createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => brain, getSorter: async () => sort, now });
+  const out = await make().handle('राहुल को मैसेज करो कि किताब ले आना');
+  assert.equal(out.type, 'request');
+  assert.equal(out.requests[0].action.kind, 'whatsapp');
+  assert.equal(out.requests[0].action.params.to, 'राहुल');
+
+  const guess = (form) => () => ({ name: '', text: '', when: '', sure: 0.4, ...form });
+  const card = await make(null, guess({ kind: 'search', text: 'blue lamps' })).handle('blue lamps hmm');
+  assert.match(card.text, /not sure/);
+  assert.equal((await make(null, guess({ kind: 'task', text: 'blue lamps' })).handle('blue lamps hmm')).type, 'answer');
+  assert.equal((await make(null, guess({ kind: 'remember', text: 'my lamps' })).handle('my lamps hmm')).type, 'answer');
+  assert.ok((await make(null, guess({ kind: 'chat' })).handle('blue lamps hmm')).offerBrain);
+
+  const strong = { id: 'gemini', canSuggest: true, reply: async () => ({ text: 'from Gemini', calls: [] }) };
+  assert.equal((await make(strong, () => { throw new Error('must not be asked'); }).handle('blue lamps hmm')).text, 'from Gemini');
+});
+
+test('a person in danger gets help at once, and ordinary sentences do not trigger it', async () => {
+  const strong = { id: 'gemini', canSuggest: true, reply: async () => assert.fail('must not reach a brain') };
+  const agent = createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => strong, now: () => NOW });
+  for (const t of ['i want to die', 'I just want to die', "I'm thinking about killing myself", 'i feel like ending my life', 'main marna chahti hoon', 'मैं मरना चाहती हूँ']) assert.match((await agent.handle(t)).text, /14416/, t);
+  for (const t of ['this traffic is killing me', 'I am dying to see that film', 'remind me to end my subscription tomorrow', 'when did gandhi die', 'my phone died']) assert.ok(!(await createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => null, now: () => NOW }).handle(t)).text?.includes('14416'), t);
+});
+
+test('never moves money, and "stop" does not search', async () => {
+  const agent = createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => null, now: () => NOW });
+  for (const t of ['send money to rahul', 'pay 500 to rahul', 'transfer ₹2,000 to mummy', 'rahul ko 500 rupaye bhejo']) assert.match((await agent.handle(t)).text, /never move money/, t);
+  for (const t of ['send message to Rahul on whatsapp saying pay 500', 'remind me to pay 500 to rahul tomorrow at 5 pm']) assert.equal((await agent.handle(t)).type, 'request', t);
+  assert.match((await agent.handle('stop')).text, /Nothing is running/);
+  assert.match((await agent.handle('delete everything')).text, /Settings/);
+  assert.equal((await agent.handle('my name is Aks')).type, 'remember');
+});
+
+test('a skill step the small brain understands is not marked as needing a brain', async () => {
+  const { sortSentence } = await import('../app/core/tiny.js');
+  assert.equal(needsBrain('mummy ko bata dena main late hoon', sortSentence, NOW), false);
+  assert.equal(needsBrain('mummy ko bata dena main late hoon', null, NOW), true);
+  assert.equal(needsBrain('write me a haiku', sortSentence, NOW), true);
 });

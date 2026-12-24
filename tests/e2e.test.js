@@ -406,3 +406,31 @@ test('teaches a skill, runs it, always allows one app, and takes both back', asy
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('The small brain works in the browser with no other brain and no internet', async () => {
+  const { page, say, opened, errors, context } = await start('tablet');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  await context.setOffline(true);
+  await say('राहुल को मैसेज करो कि किताब ले आना');
+  const card = page.locator('.permission').last();
+  await card.waitFor();
+  assert.equal(await card.getByLabel('Message').inputValue(), 'किताब ले आना');
+  assert.deepEqual(await opened(), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Always allow never applies to a guess', async () => {
+  const { page, say, opened, context } = await start('tablet', { serviceWorkers: 'block' });
+  await say('open youtube');
+  await page.getByRole('button', { name: 'Always allow opening YouTube' }).click();
+  assert.equal((await opened()).length, 1);
+  await page.route('**/core/tiny.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "export const sortSentence = () => ({ kind: 'open_app', name: 'youtube', text: '', when: '', sure: 0.4 });" }));
+  await say('blue lamps youtube hmm');
+  await page.getByText('I am not sure I understood').waitFor();
+  await page.locator('.permission:not(.finished)').getByRole('button', { name: 'Allow', exact: true }).waitFor();
+  assert.equal((await opened()).length, 1);
+  await context.close();
+});
