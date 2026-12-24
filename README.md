@@ -46,6 +46,10 @@ needed for the next fair comparison.
 
 Known: in WebKitGTK the on-device model loads but does not answer. It is untested on a real iPad.
 
+## Graphic design
+
+The Edit screen also makes graphics from words and a photo, and checks finished ones. See `docs/graphic-design.md`.
+
 ## Photo and video editing
 
 The Edit screen changes the colours of photos, makes videos and teaches editing apps. Everything runs on the device; media

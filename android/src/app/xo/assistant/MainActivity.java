@@ -189,6 +189,7 @@ public class MainActivity extends Activity {
             case "svg": return "image/svg+xml";
             case "png": return "image/png";
             case "wasm": return "application/wasm";
+            case "woff2": return "font/woff2";
             case "webmanifest": return "application/manifest+json";
             default: return "text/plain";
         }

@@ -45,6 +45,18 @@ try {
   await step('tasks are still there, page fits', () => run(`${ready} document.querySelector('[data-id=tasks]').click(); await new Promise(r => setTimeout(r, 500));
     if (!document.querySelector('main').textContent.includes('iPad test')) throw new Error('task lost');
     if (document.documentElement.scrollWidth > innerWidth) throw new Error('too wide'); return innerWidth;`));
+  await step('design: draws with its own fonts, spaces letters, and saves', () => run(`const g = await import('./adapters/graphic.js'); const { makeDesigns } = await import('./core/design.js'); const { cleanContent } = await import('./core/design-words.js');
+    const start = performance.now(); await g.loadFonts(); let worst = 0; const made = [];
+    for (const headline of ['Slow mornings, strong coffee', 'दिवाली की हार्दिक शुभकामनाएँ']) for (const d of makeDesigns({ content: cleanContent({ headline, support: 'Flat 30% off', details: 'शाम 7 बजे' }), measure: g.measure })) { made.push(d.id);
+      for (const t of d.items.filter((i) => i.type === 'text')) { const c = g.paint(document.createElement('canvas'), { ...d, bg: '#ffffff', items: [{ ...t, fill: '#000000' }] }); const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let x0 = 9999, x1 = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i] < 128) { const x = (i / 4) % c.width; if (x < x0) x0 = x; if (x > x1) x1 = x; } worst = Math.max(worst, Math.abs(x1 - x0 - t.w)); }
+      const f = await g.saveGraphic(d, null, 'x'); if (f.size < 5000) throw new Error('empty picture'); window.lastDesign = await new Promise((r) => { const q = new FileReader(); q.onload = () => r(q.result); q.readAsDataURL(f); }); }
+    if (worst > 8) throw new Error('letters are off by ' + worst); return { made: made.length, worst, ms: Math.round(performance.now() - start) };`));
+  await step('design: reads a photo and reviews a finished graphic', () => run(`const g = await import('./adapters/graphic.js'); const { studyPhoto } = await import('./core/picture.js'); const { makeDesigns } = await import('./core/design.js'); const { cleanContent } = await import('./core/design-words.js'); const R = await import('./core/design-review.js');
+    const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const x = c.getContext('2d'); x.fillStyle = '#335'; x.fillRect(0, 0, 3000, 2000); x.fillStyle = '#e84'; x.fillRect(1800, 600, 500, 500);
+    const raw = await g.readPicture(new File([await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))], 'p.jpg', { type: 'image/jpeg' })); const photo = { ...raw, ...studyPhoto(raw) };
+    const [d] = makeDesigns({ content: cleanContent({ headline: 'Slow mornings', details: 'From 2 January' }), measure: g.measure, photo, only: 'calm' }); const f = await g.saveGraphic(d, photo, 'x');
+    const { pixels, full } = await g.readGraphic(f, R.REVIEW_WIDTH); const t = performance.now(); const r = R.reviewGraphic(pixels, full); if (r.lines.length !== 2) throw new Error(r.lines.length + ' lines found'); return { type: f.type, ms: Math.round(performance.now() - t), fix: r.fix.map((v) => v.title) };`));
   await step('photo: opens, colours and saves', () => run(`const { previewPhoto, savePhoto } = await import('./adapters/photo.js'); const { buildTable, cleanRecipe, LOOKS } = await import('./core/look.js');
     const c = new OffscreenCanvas(4032, 3024); const x = c.getContext('2d'); x.fillStyle = '#a06030'; x.fillRect(0, 0, 4032, 3024);
     const f = new File([await c.convertToBlob({ type: 'image/jpeg' })], 'p.jpg', { type: 'image/jpeg' });

@@ -7,7 +7,7 @@ export const MOST_PIXELS = 4096 * 4096;
 const PREVIEW = 1200;
 const STRIP = 256;
 
-async function load(file) {
+export async function openPhoto(file) {
   const url = URL.createObjectURL(file);
   const image = new Image();
   try {
@@ -31,7 +31,7 @@ function draw(image, scale) {
 }
 
 export async function previewPhoto(file) {
-  const { image, close } = await load(file);
+  const { image, close } = await openPhoto(file);
   try {
     const { naturalWidth: width, naturalHeight: height } = image;
     const ctx = draw(image, Math.min(1, PREVIEW / Math.max(width, height)));
@@ -40,7 +40,7 @@ export async function previewPhoto(file) {
 }
 
 export async function savePhoto(file, table) {
-  const { image, close } = await load(file);
+  const { image, close } = await openPhoto(file);
   let ctx;
   let made;
   try {

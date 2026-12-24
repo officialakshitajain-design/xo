@@ -168,7 +168,7 @@ test('SAFETY: text can never become page code', () => {
 });
 
 test('FREE: there is no server part and nothing to pay for', () => {
-  for (const f of all) assert.match(f, /\.(html|css|js|svg|png|webmanifest|wasm|txt)$/, f);
+  for (const f of all) assert.match(f, /\.(html|css|js|svg|png|webmanifest|wasm|txt|woff2)$/, f);
   assert.deepEqual(filesWith(/require\(|from ['"]node:|process\.env/), []);
 });
 
