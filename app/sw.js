@@ -1,7 +1,7 @@
 // Keeps the app on the device, so it opens with no internet.
 // It only stores XO's own files. Requests to other sites pass through untouched.
 
-const VERSION = 'xo-11';
+const VERSION = 'xo-12';
 const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './ui/main.js', './ui/dom.js', './ui/card.js', './ui/studio.js', './ui/colour.js',
   './core/actions.js', './core/agent.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/intent.js', './core/smalltalk.js', './core/tiny.js', './core/tiny-weights.js', './core/when.js', './core/answers.js', './core/lookup.js', './core/skills.js', './ui/skills.js', './core/version.js', './core/look.js', './core/captions.js', './core/timeline.js', './core/mix.js', './core/lessons.js', './core/studio.js', './core/areas.js', './core/bulletins.js', './core/warnings.js', './adapters/bulletins.js', './ui/alerts.js', './core/paper.js', './ui/paper.js', './watcher.txt', './adapters/lookup.js',
