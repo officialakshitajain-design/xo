@@ -4,6 +4,7 @@
 import { toolList } from './actions.js';
 import { readCommand } from './commands.js';
 import { readIntent } from './intent.js';
+import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
 
 const HISTORY = 12;
 
@@ -11,7 +12,13 @@ export const rules = (now, facts = []) => `You are XO, a personal assistant. Alw
 You cannot see the internet, apps, files or messages. To search, open an app, prepare a WhatsApp message, set a reminder or hand a task to another AI, call the matching tool. Calling a tool only suggests the action. The person must allow it, so never say it is done.
 The time now is ${now.toString()}.${facts.length ? `\nThings this person asked you to remember:\n${facts.map((f) => `- ${f}`).join('\n')}` : ''}`;
 
-const NO_BRAIN = 'I can do set commands right now, like "search Google for ...", "WhatsApp Riya saying ...", "remind me to ... at 6 pm", "open YouTube" "add task ..." or "remember that ...". For open questions, choose a free brain in Settings, or tap Google it.';
+const NO_BRAIN = 'I can\'t answer that with my built-in commands. For open questions, add the free Gemini brain in Settings, or tap Google it. Say "help" to see what I can do now.';
+
+function cannotOpen(name, env) {
+  if (env.phoneApp) return `I can't find an app called ${name} on this phone. Check the name, or open it from your Home Screen.`;
+  if (env.platform === 'ios') return `I can't open ${name} on an iPad. Apple only lets a web app like XO open certain apps, and I have no working link for this one. Please open it from your Home Screen.`;
+  return `I can't open ${name} from a browser. I can open apps with a website, such as YouTube, Instagram and Gmail.`;
+}
 
 // Questions and writing requests need no sorting, which saves a small model's time.
 // Anything that may need today's information is still sorted.
@@ -19,7 +26,7 @@ const ASKS = /^(?:why|how (?:do|does|did|can|could|should|to|are|is|much|many)|w
 const LIVE = /\b(?:today|tonight|tomorrow|now|near|nearby|nearest|weather|prices?|score|traffic|latest|current|news|route|tickets?|aaj|abhi|kal|whatsapp|remind|calendar)\b/i;
 export const isPlainQuestion = (text) => ASKS.test(text.trim()) && !LIVE.test(text);
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Fills in a number the person used before. The card still shows it for checking.
   const suggest = async (raw) => {
     if (['whatsapp', 'call'].includes(raw.kind) && raw.params?.to && !raw.params.phone) {
@@ -31,11 +38,19 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], findPho
 
   return {
     async handle(text, history = [], { onText, signal } = {}) {
+      const chat = smallTalk(text, now());
+      if (chat) return { type: 'answer', text: chat, by: 'commands' };
+      if (asksWhatXoKnows(text)) {
+        const facts = await getFacts();
+        return { type: 'answer', text: facts.length ? `You asked me to remember:\n${facts.map((f) => `• ${f}`).join('\n')}` : 'Nothing yet. Tell me with "remember that ...".', by: 'commands' };
+      }
+
       let command = readCommand(text, now());
       let by = 'commands';
       let brain = null;
       if (command.type === 'chat') {
         brain = await getBrain();
+        if (!brain && acknowledges(text)) return { type: 'answer', text: 'Okay. Tell me when you need something.', by };
         if (!brain) return { type: 'answer', text: NO_BRAIN, by, offerSearch: text };
         // A small model cannot call tools reliably, but it can sort a sentence.
         if (brain.sort && !isPlainQuestion(text)) {
@@ -45,6 +60,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], findPho
       }
       if (command.type === 'task') return { type: 'task', title: command.title };
       if (command.type === 'remember') return { type: 'remember', fact: command.fact };
+      if (command.type === 'unknown_app') return { type: 'answer', text: cannotOpen(command.name, env), by, offerSearch: command.name };
       if (command.type === 'ask') return { type: 'answer', text: command.text, by };
       if (command.type === 'action') {
         try {

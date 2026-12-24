@@ -80,6 +80,7 @@ const TASK_LIST = [
 const REMEMBER = /^(?:remember|note(?:\s+down)?|yaad rakhna|yaad rakho|याद रखना|याद रखो)(?:\s+(?:that|ki|कि))?\s+(.+)$/isu;
 const OPEN = [/^(?:open(?:\s+up)?|launch|start|run|take me to|go to|(?:i want to |let me )(?:use|open|see))\s+(.+)$/iu, /^(?:mujhe\s+)?(.+?)\s+(?:start karo|start kar do|dekhna hai|kholna hai|chalana hai)$/iu, /^(.+?)\s+(?:kholo|kholna|khol do|chalao|open karo|open kar do|खोलो|खोल दो|चलाओ)$/iu];
 
+const OPEN_ANY = [/^(?:open(?:\s+up)?|launch)\s+(?:the\s+|my\s+)?(?!(?:an?|this|that|it|up)\b)(\S+(?:\s+\S+){0,2}?)(?:\s+app)?$/iu, /^(?!mujhe\b)(\S+(?:\s+\S+)?)(?:\s+app)?\s+(?:kholo|khol do|open karo|open kar do|खोलो|खोल दो)$/iu];
 const action = (kind, params) => ({ type: 'action', action: { kind, params } });
 
 export function readCommand(input, now = new Date()) {
@@ -131,6 +132,8 @@ export function readCommand(input, now = new Date()) {
     const app = findApp(m[1]);
     if (app) return action('open_app', { app });
   }
+  // "Open Camera": clearly an app, but not one XO can open.
+  if ((m = OPEN_ANY.map((re) => short.match(re)).find(Boolean))) return { type: 'unknown_app', name: strip(m[1]) };
 
   for (const [re, place, query] of SEARCH) {
     if (!(m = short.match(re))) continue;
