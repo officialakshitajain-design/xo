@@ -4,6 +4,7 @@ A free personal assistant that runs in the browser on each device. It asks befor
 
 - `app/` is the whole app. It needs no build step and no server beyond a plain file host with HTTPS.
 - `laptop/` starts it on Windows.
+- `addon/` is the Chrome and Edge add-on that lets XO work in the laptop's browser. See `docs/browser.md`.
 - `android/` wraps the same `app/` in a small Android app. `android/build.sh` builds it.
 - `npm install`, then `npm test` (rules and architecture), `npm run test:e2e` (real browser, needs Chrome),
   `npm run test:model -- path/to/model.gguf` (the on-device model).

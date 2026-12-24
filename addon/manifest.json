@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "XO for your browser",
+  "description": "Lets XO work on the sites you allow, and nowhere else.",
+  "version": "1.0",
+  "minimum_chrome_version": "121",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5OPKSAhO2ilcy+MW6OdT/SScI5VnWpgH/XuC4fHUsNAY2mpvJY2+8H5+P3ce/u6BjTedOd0I/f2mbATyJwiWp2vCwd7v2Oh44t4xqN5wQ53vftOHVOQGfFgyFKY1PW1dg4RsE+fHZG48p5j+aoQA3/LVYhtSTkVK803x3dPNjQBJgUu63jw6oEDw6aOLv1vQgA3z+kr2ivCgH3czBTsmaiIOmW/mO9olCa0egTbw00lf0TtXxU2dma1fi0sMcjbuFLkaLvi7DFyaUT75xaTQm4H8TZ5ms/a6zC2VYctRWPuhvE0VSb1uQp691aI1TgIh+lQQTN3XjlAAlo2YWkuy4wIDAQAB",
+  "permissions": ["scripting", "activeTab"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "externally_connectable": { "matches": ["https://officialakshitajain-design.github.io/xo/*"] },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "XO" },
+  "icons": { "192": "icons/icon-192.png" }
+}

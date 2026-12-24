@@ -3,6 +3,7 @@
 
 import { APPS, AI_APPS, findApp } from './apps.js';
 import { connectorActions } from './connector-actions.js';
+import { sayStep } from './browse.js';
 import { metaActions } from './meta-actions.js';
 
 const clean = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max);
@@ -134,6 +135,31 @@ export const ACTIONS = {
     title: (p) => `Give this task to ${APPS[p.app].name}`,
     fields: [{ key: 'task', label: 'Task', long: true }],
     note: (p) => `The task is copied and ${APPS[p.app].name} opens. Paste it there. The answer stays in that app.`,
+  },
+  use_browser: {
+    about: 'Work in the browser on the laptop.',
+    internal: true, // comes only from the person's own words, never from a brain
+    args: { plan: 'what to do' },
+    required: ['plan'],
+    // Kept as one line of text, so the approval covers the exact steps.
+    check: (p) => {
+      const plan = JSON.parse(p.plan);
+      if (!['steps', 'goal', 'test'].includes(plan.mode)) throw new Error('XO does not know how to do that in the browser.');
+      return { plan: JSON.stringify(plan), brain: clean(p.brain, 20) };
+    },
+    title: (p) => {
+      const plan = JSON.parse(p.plan);
+      if (plan.mode === 'test') return `Test ${clean(plan.address, 200)} in your browser`;
+      return plan.mode === 'goal' ? `Work in your browser: ${clean(plan.goal, 400)}` : `In your browser: ${plan.steps.map(sayStep).map((s) => clean(s, 300)).join(', then ')}`;
+    },
+    fields: [],
+    note: (p) => {
+      const { mode } = JSON.parse(p.plan);
+      if (mode === 'test') return 'XO opens up to 12 pages of this site and follows links. It does not press buttons or send forms.';
+      const asks = 'XO asks again before it sends, posts, buys or deletes anything.';
+      if (mode === 'goal' && p.brain === 'gemini') return `The text of the pages XO opens goes to Google's Gemini. On the free tier Google may use it to improve its products, so do not use this on private pages. ${asks}`;
+      return asks;
+    },
   },
   share_file: {
     about: 'Share a finished photo, video or file.',

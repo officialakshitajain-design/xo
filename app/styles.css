@@ -187,3 +187,6 @@ input[type=range] { width: 100%; min-height: 44px; padding: 0 !important; border
 .connectors code { overflow-wrap: anywhere; font-size: .875rem; }
 .posts .stack { grid-template-columns: minmax(0, 1fr); }
 .posts .stack > .buttons { width: 100%; }
+
+.steps-done { margin: 0; padding-left: 1.5rem; }
+.message.found { margin: 0; max-width: none; max-height: 50vh; overflow-y: auto; }

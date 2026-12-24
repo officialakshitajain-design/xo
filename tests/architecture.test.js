@@ -28,7 +28,7 @@ test('PERMISSION: only the start-up file touches the runner, and hands it straig
   assert.deepEqual(usedBy('adapters/runner.js'), ['ui/main.js']);
   const uses = code('ui/main.js').match(/createRunner/g).length;
   assert.equal(uses, 2, 'createRunner may appear only in its import and in createGate');
-  assert.match(code('ui/main.js'), /createGate\(\{\s*run: createRunner\(\{ platform, phone, connectors \}\),/);
+  assert.match(code('ui/main.js'), /createGate\(\{\s*run: createRunner\(\{ platform, phone, connectors, browse: browse\.run \}\),/);
 });
 
 test('PERMISSION: only the runner can open apps, copy, share or download', () => {
