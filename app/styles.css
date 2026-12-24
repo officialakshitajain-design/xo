@@ -120,3 +120,13 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .warning-bar.serious { background: var(--bad); color: #fff; font-weight: 600; }
 .warning-bar span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .warning-bar button { flex: none; color: var(--ink); }
+a.button { display: inline-grid; place-items: center; min-height: 44px; padding: .5rem 1rem; border-radius: 10px; background: var(--gate); color: var(--button-ink); font-weight: 650; text-decoration: none; }
+.connectors strong, .connectors small, .linked strong, .linked small { display: block; font-weight: 600; }
+.connectors small, .linked small { font-weight: 400; color: var(--soft); font-size: .875rem; }
+.connectors details { margin: 1rem 0; }
+.connectors summary { cursor: pointer; min-height: 44px; display: list-item; padding: .6rem 0; font-weight: 600; }
+details.steps li { margin-bottom: .6rem; }
+.linked { width: 100%; }
+.mail { display: grid; gap: .5rem; justify-items: start; }
+.mail:empty { display: none; }
+.mail .body { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; margin: 0; width: 100%; }

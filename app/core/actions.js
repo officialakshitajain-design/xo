@@ -2,6 +2,7 @@
 // This file only checks and describes actions. It never performs them.
 
 import { APPS, AI_APPS, findApp } from './apps.js';
+import { connectorActions } from './connector-actions.js';
 
 const clean = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max);
 const need = (v, what) => { if (!v) throw new Error(`${what} is missing.`); return v; };
@@ -141,6 +142,7 @@ export const ACTIONS = {
     fields: [],
     note: () => 'Your device asks where to send it. Pick Edits, or save it to your gallery.',
   },
+  ...connectorActions({ clean, need, toDate, showTime }),
 };
 
 // Turns a suggestion into a checked, unchangeable action. Throws if it is not allowed.

@@ -19,6 +19,15 @@ A timed WhatsApp message becomes a notification: tapping it opens WhatsApp with 
 
 `tests/android.test.js` checks the code. The app has not yet run on an Android phone or emulator.
 
+## Connected apps
+
+Google Calendar and Gmail, straight from the browser with the person's own Google project in Personal mode. No server, no cost.
+- Built-in commands only. Google requires AI-driven tools to use its MCP servers, which refuse web pages, so brains never see or use
+  these connectors. Do not add their actions to `toolList()` or put what they read into the chat history.
+- Reading is allowed by connecting. Adding, changing, deleting and sending always show the permission card.
+- To add an app: `core/connectors.js`, `core/connector-actions.js`, `core/connector-commands.js`, and one file in `adapters/`.
+- `tests/connectors.e2e.test.js` uses a stand-in for Google. It has not yet run against a real Google account.
+
 ## How well it understands
 
 `tests/everyday.js` and `tests/everyday-fresh.js` hold everyday requests in English and Hinglish with the expected result, and

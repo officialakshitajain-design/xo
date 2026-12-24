@@ -28,7 +28,7 @@ test('PERMISSION: only the start-up file touches the runner, and hands it straig
   assert.deepEqual(usedBy('adapters/runner.js'), ['ui/main.js']);
   const uses = code('ui/main.js').match(/createRunner/g).length;
   assert.equal(uses, 2, 'createRunner may appear only in its import and in createGate');
-  assert.match(code('ui/main.js'), /createGate\(\{\s*run: createRunner\(\{ platform, phone \}\),/);
+  assert.match(code('ui/main.js'), /createGate\(\{\s*run: createRunner\(\{ platform, phone, connectors \}\),/);
 });
 
 test('PERMISSION: only the runner can open apps, copy, share or download', () => {
@@ -77,9 +77,9 @@ test('LAYERS: no circular imports', () => {
 });
 
 test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
-  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/lookup.js', 'sw.js']);
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
-  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov'].sort());
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com'].sort());
 });
 
 test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
@@ -87,12 +87,41 @@ test('PRIVACY: the Gemini key is read only by the screen file and never in a bac
   assert.match(code('adapters/store.js'), /const SAVED = \['messages', 'tasks', 'log', 'memory'\]/);
 });
 
+test('CONNECTORS: only the runner can change anything in a connected app', () => {
+  assert.deepEqual(filesWith(/connectors\??\.change\b/), ['adapters/runner.js']);
+  assert.deepEqual(usedBy('adapters/connectors.js'), ['ui/main.js']);
+  for (const f of ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/google.js']) assert.deepEqual(usedBy(f), ['adapters/connectors.js'], f);
+  assert.deepEqual(filesWith(/\.change\(action\)|\bchange: \{/), ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/runner.js']);
+  // Reading is always a plain GET, so it cannot change anything.
+  for (const f of ['adapters/google-calendar.js', 'adapters/google-mail.js']) {
+    const reads = code(f).split(/\bchange: \{/)[0];
+    assert.ok(!/method:/.test(reads.slice(reads.indexOf('read: {'))), f);
+  }
+});
+
+test('CONNECTORS: every change asks each time and is hidden from brains', () => {
+  const kinds = Object.keys(ACTIONS).filter((k) => ACTIONS[k].connector);
+  assert.deepEqual(kinds, ['calendar_add', 'calendar_change', 'calendar_delete', 'mail_send']);
+  for (const k of kinds) { assert.equal(ACTIONS[k].always, undefined, k); assert.equal(ACTIONS[k].internal, true, k); }
+  for (const f of own.filter((x) => x.startsWith('adapters/brain-') || x === 'core/intent.js')) assert.ok(!imports(f).some((i) => /connector|google|mail/.test(i)), f);
+});
+
+test('CONNECTORS: XO asks Google for the least it needs', () => {
+  const scopes = [...read('core/connectors.js').matchAll(/\$\{GOOGLE\}([\w.]+)/g)].map((m) => m[1]);
+  assert.deepEqual(scopes, ['calendar.events.owned', 'gmail.messages.readonly', 'gmail.send']);
+});
+
+test('CONNECTORS: sign-ins stay in the settings, and no client details are in the code', () => {
+  assert.deepEqual(filesWith(/googleSignIns|googleClient\b|googlePending/), ['adapters/google.js']);
+  for (const f of own.filter((x) => x !== 'core/tiny-weights.js')) assert.ok(!/\d{6,}-\w+\.apps\.googleusercontent|GOCSPX|ya29\.|1\/\/0/.test(read(f)), f);
+});
+
 test('PRIVACY: phone numbers are not part of what brains are told', () => {
   assert.match(code('ui/main.js'), /getFacts: async \(\) => \(await memory\('fact'\)\)/);
 });
 
 test('PRIVACY: the district is a setting, so it is not in a backup or sent with a request for warnings', () => {
-  assert.deepEqual(filesWith(/['"]place['"]/), ['ui/alerts.js']);
+  assert.deepEqual(filesWith(/[gs]et\('place'/), ['ui/alerts.js']);
   const online = code('adapters/bulletins.js');
   assert.match(online, /get\(MIRROR, \{ signal \}\)/);
   assert.match(online, /get\(QUAKES, \{ signal \}\)/);

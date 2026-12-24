@@ -5,8 +5,8 @@ import { findApp, AI_APPS } from './apps.js';
 import { findWhen } from './when.js';
 
 const strip = (s) => s.trim().replace(/^["'“”]+|["'“”]+$/g, '').trim();
-const POLITE = /^(?:(?:hey|ok|okay|hi|bhai|yaar)\b\s*[,:]?\s*)?(?:(?:xo|x o|jarvis|siri|google|assistant)\b\s*,\s*|(?:xo|x o|jarvis|siri)\b\s*:?\s*)?(?:(?:please|can you|could you|will you|i want you to|zara|kripya)\s+)*/iu;
-const TAIL = /(?:[\s,]+(?:please|na|yaar|plz|for me))*[\s.!?।]*$/iu;
+export const POLITE = /^(?:(?:hey|ok|okay|hi|bhai|yaar)\b\s*[,:]?\s*)?(?:(?:xo|x o|jarvis|siri|google|assistant)\b\s*,\s*|(?:xo|x o|jarvis|siri)\b\s*:?\s*)?(?:(?:please|can you|could you|will you|i want you to|zara|kripya)\s+)*/iu;
+export const TAIL = /(?:[\s,]+(?:please|na|yaar|plz|for me))*[\s.!?।]*$/iu;
 
 const PLACE = { google: 'google', गूगल: 'google', youtube: 'youtube', यूट्यूब: 'youtube', 'google maps': 'maps', maps: 'maps' };
 const PLACES = Object.keys(PLACE).sort((a, b) => b.length - a.length).join('|');
