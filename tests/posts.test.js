@@ -81,7 +81,7 @@ test('cards: say the most that can be spent, and never offer always allow or a b
   assert.match(describeAction(checkAction({ kind: 'ad_budget', params: more }), NOW).note, /raises it from ₹500 to ₹800 in total.*running/);
   assert.throws(() => checkAction({ kind: 'post_share', params: { name: 'a.mp4', caption: '#a #b #c #d #e #f' } }), /hashtags/);
   const mine = Object.keys(ACTIONS).filter((k) => ['instagram', 'ads'].includes(ACTIONS[k].connector));
-  assert.equal(mine.length, 5);
+  assert.equal(mine.length, 7);
   assert.ok(!toolList().some((t) => mine.includes(t.name)));
 });
 

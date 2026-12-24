@@ -77,9 +77,9 @@ test('LAYERS: no circular imports', () => {
 });
 
 test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
-  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'adapters/site.js', 'sw.js']);
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'adapters/poster.js', 'adapters/site.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
-  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://r.jina.ai', 'https://pagespeedonline.googleapis.com', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com'].sort());
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://r.jina.ai', 'https://pagespeedonline.googleapis.com', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com', 'https://script.google.com', 'https://script.googleusercontent.com'].sort());
 });
 
 test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
@@ -90,8 +90,8 @@ test('PRIVACY: the Gemini key is read only by the screen file and never in a bac
 test('CONNECTORS: only the runner can change anything in a connected app', () => {
   assert.deepEqual(filesWith(/connectors\??\.change\b/), ['adapters/runner.js']);
   assert.deepEqual(usedBy('adapters/connectors.js'), ['ui/main.js']);
-  for (const f of ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/google.js', 'adapters/meta.js']) assert.deepEqual(usedBy(f), ['adapters/connectors.js'], f);
-  assert.deepEqual(filesWith(/\.change\(action, attachment\)|\bchange: \{/), ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/meta.js', 'adapters/runner.js']);
+  for (const f of ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/google.js', 'adapters/meta.js', 'adapters/poster.js']) assert.deepEqual(usedBy(f), ['adapters/connectors.js'], f);
+  assert.deepEqual(filesWith(/\.change\(action, attachment\)|\bchange: \{/), ['adapters/google-calendar.js', 'adapters/google-mail.js', 'adapters/meta.js', 'adapters/poster.js', 'adapters/runner.js']);
   // Reading is always a plain GET, so it cannot change anything.
   for (const f of ['adapters/google-calendar.js', 'adapters/google-mail.js']) {
     const reads = code(f).split(/\bchange: \{/)[0];
@@ -101,7 +101,7 @@ test('CONNECTORS: only the runner can change anything in a connected app', () =>
 
 test('CONNECTORS: every change asks each time and is hidden from brains', () => {
   const kinds = Object.keys(ACTIONS).filter((k) => ACTIONS[k].connector);
-  assert.deepEqual(kinds, ['calendar_add', 'calendar_change', 'calendar_delete', 'mail_send', 'post_share', 'ad_draft', 'ad_start', 'ad_pause', 'ad_budget']);
+  assert.deepEqual(kinds, ['calendar_add', 'calendar_change', 'calendar_delete', 'mail_send', 'post_share', 'post_schedule', 'post_cancel', 'ad_draft', 'ad_start', 'ad_pause', 'ad_budget']);
   for (const k of kinds) { assert.equal(ACTIONS[k].always, undefined, k); assert.equal(ACTIONS[k].internal, true, k); }
   for (const f of own.filter((x) => x.startsWith('adapters/brain-') || x === 'core/intent.js')) assert.ok(!imports(f).some((i) => /connector|google|mail|meta|ads|posts/.test(i)), f);
 });

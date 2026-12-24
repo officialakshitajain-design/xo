@@ -8,7 +8,7 @@ export const MAX_TAGS = 5; // Instagram's limit since December 2025
 const FIRST_LINES = 125; // about what people see before "more"
 const TAG = /#[\p{L}\p{M}\p{N}_]+/gu;
 
-export const STATES = { planned: 'Planned', scheduled: 'Scheduled in Instagram', posted: 'Posted' };
+export const STATES = { planned: 'Planned', scheduled: 'Scheduled in Instagram', queued: 'Scheduled by XO', posted: 'Posted' };
 
 const tags = (text) => text.match(TAG) ?? [];
 const count = (n) => n.toLocaleString('en-IN');

@@ -52,7 +52,7 @@ export function gatherPlans({ tasks = [], log = [], waiting = null, posts = [] }
     all.push({ title: l.kind === 'whatsapp' ? `WhatsApp${l.params.to ? ` to ${l.params.to}` : ''}: ${l.params.message}` : l.params.title, when: l.params.when, allDay: false, from: l.kind === 'whatsapp' ? 'Timed message' : 'Reminder' });
   }
   for (const w of waiting ?? []) all.push({ title: w.type === 'whatsapp' ? `WhatsApp to ${w.title}` : w.title, when: new Date(w.at).toISOString(), allDay: false, from: w.type === 'whatsapp' ? 'Timed message' : 'Reminder' });
-  for (const p of posts) all.push({ title: `Instagram: ${p.title}`, when: p.when, allDay: false, from: p.state === 'scheduled' ? 'Scheduled in Instagram' : 'Planned post' });
+  for (const p of posts) all.push({ title: `Instagram: ${p.title}`, when: p.when, allDay: false, from: { scheduled: 'Scheduled in Instagram', queued: 'Scheduled by XO' }[p.state] ?? 'Planned post' });
 
   const seen = new Set();
   const plans = all.filter((p) => { const key = `${p.title.toLowerCase()}|${p.when}`; return !seen.has(key) && seen.add(key); })

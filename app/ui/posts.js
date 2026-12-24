@@ -4,6 +4,7 @@ import { canStart, money, weekText } from '../core/ads.js';
 import { showTime } from '../core/actions.js';
 import { captionRequest, checkCaption, plannedPosts, STATES, tidyCaption } from '../core/posts.js';
 import { el } from './dom.js';
+import { waitingPart } from './poster.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const local = (iso) => {
@@ -13,7 +14,7 @@ const local = (iso) => {
 };
 const button = (text, onclick, props = {}) => el('button', { type: 'button', ...props, onclick }, text);
 
-export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remindMe, show, notice, onError }) {
+export function createPosts({ store, newRow, meta, poster, getBrain, addBrain, ask, remindMe, show, notice, onError }) {
   const rows = async () => (await store.all('memory')).filter((m) => m.type === 'post');
   const save = async (row, changes) => {
     // Read it again: a post can finish long after its card was made.
@@ -96,7 +97,8 @@ export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remi
 
   // ---------- one planned post ----------
 
-  function postRow(post) {
+  function postRow(post, script = { on: false }) {
+    const queued = post.state === 'queued' && script.on; // the script has it, so it is changed only by cancelling
     const area = el('div');
     const preview = el('div', { class: 'preview' });
     let file = null;
@@ -111,11 +113,24 @@ export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remi
       area.append(el('p', { class: 'note' }, 'To schedule it for free, open More options on Instagram\'s last screen and choose Schedule this post. Instagram posts it even when your devices are off, up to 75 days ahead. This needs a Creator or Business account.'),
         el('div', { class: 'buttons' }, button('I scheduled it', async () => { await mark('scheduled'); refresh(); }), button('I posted it', async () => { await mark('posted'); refresh(); })));
     }), { disabled: true });
+    const later = script.on && button('Post by itself', async () => {
+      later.disabled = true;
+      try {
+        if (!post.when) throw new Error('Press Edit and choose a time first.');
+        if (file.size > poster.biggest) throw new Error('The script takes reels up to 45 MB. Make this one smaller in Edit, or use Share to Instagram.');
+        const id = crypto.randomUUID();
+        put({ kind: 'post_schedule', params: { id, sha256: await poster.fingerprintOf(file), size: file.size, username: script.username, name: file.name, caption: post.caption, when: post.when } }, file, async ({ params }) => {
+          await save(post, { state: 'queued', script: id, caption: params.caption, when: params.when });
+          refresh();
+        });
+      } catch (error) { onError(error); } finally { later.disabled = false; }
+    }, { disabled: true });
     const pick = el('input', { type: 'file', accept: 'image/*,video/*', onchange: () => {
       [file] = pick.files;
       clear();
       const video = file?.type.startsWith('video/');
       share.disabled = !file;
+      if (later) later.disabled = !video;
       area.replaceChildren();
       if (!file) { preview.replaceChildren(); return; }
       link = URL.createObjectURL(file);
@@ -123,17 +138,17 @@ export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remi
     } });
     const row = el('li', {},
       el('div', { class: 'row' }, el('span', { class: 'grow' }, el('strong', {}, post.text), el('small', {}, `${STATES[post.state] ?? STATES.planned}${post.when ? ` · ${showTime(post.when)}` : ' · no time yet'}`)),
-        button('Edit', () => { const form = editor(post, { onSaved: refresh }); area.replaceChildren(form); }, { class: 'quiet', 'aria-label': `Edit ${post.text}` }),
-        button('Delete', async (e) => {
+        !queued && button('Edit', () => { const form = editor(post, { onSaved: refresh }); area.replaceChildren(form); }, { class: 'quiet', 'aria-label': `Edit ${post.text}` }),
+        !queued && button('Delete', async (e) => {
           const b = e.currentTarget;
           if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
           await store.remove('memory', post.id);
           refresh();
         }, { class: 'quiet', 'aria-label': `Delete ${post.text}` })),
       post.caption && el('p', { class: 'caption' }, post.caption),
-      post.state !== 'posted' && el('details', {}, el('summary', {}, 'Post or schedule'),
+      post.state !== 'posted' && !queued && el('details', {}, el('summary', {}, 'Post or schedule'),
         el('div', { class: 'stack' }, el('label', { class: 'file' }, el('span', {}, `Photo or video for ${post.text}`), pick), preview,
-          el('div', { class: 'buttons' }, share, post.when && new Date(post.when) > new Date() && button('Remind me then', async () => { try { area.replaceChildren(ask(await remindMe(`Post on Instagram: ${post.text}`, post.when))); } catch (error) { onError(error); } })))),
+          el('div', { class: 'buttons' }, share, later, post.when && new Date(post.when) > new Date() && button('Remind me then', async () => { try { area.replaceChildren(ask(await remindMe(`Post on Instagram: ${post.text}`, post.when))); } catch (error) { onError(error); } })))),
       area);
     row.leave = () => { clear(); area.querySelector('form')?.leave(); };
     return row;
@@ -186,22 +201,36 @@ export function createPosts({ store, newRow, meta, getBrain, addBrain, ask, remi
     return box;
   }
 
+  // Brings the plan up to date with what the script did. True if anything changed.
+  async function sync(posts) {
+    let changed = false;
+    for (const row of (await rows()).filter((r) => r.state === 'queued')) {
+      const real = posts.find((p) => p.id === row.script);
+      if (real && ['waiting', 'preparing', 'ready', 'posting'].includes(real.state)) continue;
+      await save(row, { state: real?.state === 'posted' ? 'posted' : 'planned', script: null });
+      changed = true;
+    }
+    return changed;
+  }
+
   // ---------- the screen ----------
 
   async function screen() {
-    const [all, now] = [await rows(), await meta.status()];
+    const [all, now, script] = [await rows(), await meta.status(), await poster.status()];
     const byId = new Map(all.map((r) => [r.id, r]));
     const open = plannedPosts(all).map((p) => byId.get(p.id));
     const posted = all.filter((r) => r.state === 'posted').reverse().slice(0, 20);
-    const list = open.map((p) => postRow(p));
+    const list = open.map((p) => postRow(p, script));
     const fresh = editor({}, { onSaved: () => show('posts') });
     const ads = adsPart(now);
+    const waiting = script.on ? waitingPart(poster, { ask, sync, onError, refresh: () => show('posts') }) : null;
     const page = el('div', { class: 'page posts' }, el('h1', {}, 'Posts'),
       el('h2', {}, 'My plan'), list.length ? el('ul', { class: 'list linked' }, list) : el('p', { class: 'empty' }, 'Nothing planned. Write a caption below, or tell XO "plan a post about … on Friday at 6 pm".'),
       el('details', { class: 'steps', open: !list.length }, el('summary', {}, 'New post'), fresh),
+      waiting && el('h2', {}, 'Going out by itself'), waiting,
       posted.length > 0 && el('details', {}, el('summary', {}, `Posted (${posted.length})`), el('ul', { class: 'list linked' }, posted.map((p) => postRow(p)))),
       el('h2', {}, 'Ads'), ads);
-    page.leave = () => [...list, fresh, ads].forEach((part) => part.leave?.());
+    page.leave = () => [...list, fresh, ads, waiting].forEach((part) => part?.leave?.());
     return page;
   }
 

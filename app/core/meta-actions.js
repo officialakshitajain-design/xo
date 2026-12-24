@@ -31,6 +31,29 @@ export function metaActions({ clean, need, toDate, showTime }) {
       fields: [{ key: 'caption', label: 'Caption to copy', long: true }],
       note: () => 'XO copies the caption and your device asks where to send the file. Choose Instagram and paste the caption. Nothing is public until you press Share there.',
     },
+    post_schedule: {
+      about: 'Post a reel at a set time.', args: {}, required: ['when'], internal: true, connector: 'instagram',
+      check: (p) => {
+        if (!/^[\w-]{8,64}$/.test(p.id ?? '') || !/^[0-9a-f]{64}$/.test(p.sha256 ?? '') || !(p.size > 0)) throw new Error('Choose the reel again.');
+        return { id: p.id, sha256: p.sha256, size: Number(p.size), username: need(line(p.username, 60), 'Your Instagram name'), name: need(line(p.name, 120), 'The reel'), caption: caption(p.caption), when: toDate(p.when, true) };
+      },
+      title: (p) => `Post this reel on @${p.username} on ${showTime(p.when)}`,
+      fields: [{ key: 'caption', label: 'Caption', long: true }, { key: 'when', label: 'Goes out at', type: 'datetime-local' }],
+      note: (p, now) => {
+        const minutes = (new Date(p.when) - now) / 60000;
+        if (minutes < 30 || minutes > 30 * 1440) return 'Choose a time from 30 minutes to 30 days ahead.';
+        return `${p.caption ? '' : 'It has no caption yet. '}The reel is ${p.name}. Your script posts it by itself, usually within 5 minutes of that time, even if your devices are off. Until then it waits in your Google Drive, and you can cancel it in Posts. Keep XO open while it uploads.`;
+      },
+      done: 'Scheduled. Your script posts it',
+    },
+    post_cancel: {
+      about: 'Cancel a scheduled reel.', args: {}, required: ['id'], internal: true, connector: 'instagram',
+      check: (p) => { if (!/^[\w-]{8,64}$/.test(p.id ?? '')) throw new Error('That post could not be found.'); return { id: p.id, what: line(p.what, 80), when: toDate(p.when, true) }; },
+      title: (p) => `Cancel "${p.what}"`,
+      fields: [],
+      note: (p) => `It will not go out on ${showTime(p.when)}. Your script deletes its copy of the reel.`,
+      done: 'Cancelled. It will not be posted',
+    },
     ad_draft: {
       about: 'Prepare a paused ad.', args: {}, required: ['budget'], internal: true, connector: 'ads',
       check: (p) => {
