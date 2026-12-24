@@ -99,7 +99,7 @@ export function createAlerts({ store, source, log, openScreen, onError }) {
         el('li', {}, 'On your laptop, open ', el('a', { href: 'https://script.google.com/create', target: '_blank', rel: 'noopener noreferrer' }, 'script.google.com'), ' and sign in.'),
         el('li', {}, 'Delete the few lines already there. Copy everything from the box below and paste it.'),
         el('li', {}, 'Press Save. In the list next to Debug choose "start", then press Run.'),
-        el('li', {}, 'Google asks for permission to read SACHET, add to your calendar, email you and run on a timer. Google also says the app is not verified, because you made it yourself: choose Advanced, then Go to the project.'),
+        el('li', {}, 'Google asks for permission to read SACHET, Wikipedia, add to your calendar, email you and run on a timer. Google also says the app is not verified, because you made it yourself: choose Advanced, then Go to the project.'),
         el('li', {}, 'A test arrives in about 2 minutes. Check that it shows on your phone, tablet and laptop. Each needs the Google Calendar app, signed in, with notifications on.')),
       script, el('p', { class: 'note' }, 'To stop it, choose "stop" in the same list and press Run. If you change your district, paste a new copy and run "start" again.'));
     };
@@ -125,10 +125,10 @@ export function createAlerts({ store, source, log, openScreen, onError }) {
       refresh().catch(failed);
     }
     page.append(el('h2', {}, where ? `Your district: ${where.district}, ${where.state}` : 'Your district'), placeForm(where, again));
-    if (where) page.append(el('h2', {}, 'Warn me when XO is closed'), el('p', {}, 'XO can only check while it is open. A small free script in your own Google account can keep watching and notify all your devices about serious warnings, usually within 15 to 30 minutes. It is an extra: keep your phone\'s emergency alerts on.'), watcherHelp(where));
+    if (where) page.append(el('h2', {}, 'Warn me when XO is closed'), el('p', {}, 'XO can only check while it is open. A small free script in your own Google account can keep watching and notify all your devices about serious warnings, usually within 15 to 30 minutes. It also emails you the news part of your newspaper every morning. It is an extra: keep your phone\'s emergency alerts on.'), watcherHelp(where));
     if (on) page.append(el('h2', {}, 'Turn off'), el('button', { type: 'button', onclick: () => allow(false).then(again, onError) }, 'Stop news and warnings'));
     return page;
   }
 
-  return { banner, screen, permission, check, allowed, autoCheck };
+  return { banner, screen, permission, check, allowed, autoCheck, place };
 }

@@ -146,3 +146,33 @@ input[type=range] { width: 100%; min-height: 44px; padding: 0 !important; border
 .sliders { display: grid; gap: .25rem 1.5rem; }
 .clips { padding-left: 1.4rem; margin: 0; }
 @media (min-width: 760px) { .sliders { grid-template-columns: 1fr 1fr; } }
+
+.check small { display: block; color: var(--soft); font-size: .8125rem; }
+.paper { max-width: 1040px; }
+.paper header { text-align: center; border-top: 4px double var(--ink); border-bottom: 1px solid var(--ink); padding: .75rem 0; margin-bottom: 1.25rem; }
+.paper h1, .paper h2, .paper .items strong { font-family: Georgia, "Times New Roman", serif; }
+.paper h1 { font-size: clamp(2.25rem, 9vw, 4rem); line-height: 1.05; letter-spacing: -.02em; margin: 0 0 .35rem; }
+.paper .dateline, .paper .edition { margin: 0; max-width: none; }
+.leads { display: grid; gap: 0 2.5rem; }
+.leads > * { min-width: 0; }
+.leads .first { order: -1; }
+@media (min-width: 1000px) { .leads { grid-template-columns: 1fr 1fr; } }
+.paper .edition, .paper .by { color: var(--soft); font-size: .875rem; }
+.paper h2 { font-size: 1.375rem; margin: 0 0 .5rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+.paper h3 { font-size: 1rem; margin: 1rem 0 .25rem; }
+.paper section { margin-bottom: 2rem; }
+.paper .items li:first-child { border-top: 0; }
+.columns { columns: 300px; column-gap: 2rem; }
+.columns li, .columns section > p { break-inside: avoid; }
+.columns h2 { break-after: avoid; }
+.plans { list-style: none; margin: 0; padding: 0; }
+.plans li { display: grid; grid-template-columns: 7.5rem 1fr; grid-template-rows: auto 1fr; gap: 0 .75rem; padding: .4rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.plans li.undated { display: block; }
+.plans .undated small { display: block; }
+.plans li:first-child { border-top: 0; }
+.plans time { grid-row: span 2; font-variant-numeric: tabular-nums; font-weight: 600; }
+.plans small { grid-column: 2; color: var(--soft); font-size: .8125rem; }
+.paper details { margin-top: 1rem; }
+.paper details > button, .paper details div > button { margin-top: .75rem; }
+.paper summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--focus); font-weight: 600; }
+@media (max-width: 400px) { #nav button { font-size: .6875rem; padding-inline: 0; } }

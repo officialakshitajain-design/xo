@@ -18,6 +18,7 @@ const PATHS = {
   tasks: 'M4 6l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7',
   edit: 'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',
   alerts: 'M12 4l9 16H3zM12 10v4M12 17v.5',
+  paper: 'M4 4h13v16H6a2 2 0 0 1-2-2zM17 9h3v9a2 2 0 0 1-2 2M7 8h7M7 12h7M7 16h4',
   memory: 'M6 3h12v18l-6-4-6 4z',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   send: 'M12 20V5M5 12l7-7 7 7',

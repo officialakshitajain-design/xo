@@ -3,6 +3,7 @@
 
 const SACHET = 'https://sachet.ndma.gov.in/cap_public_website/';
 const MINUTES = 15;
+const PAPER_HOUR = 7; // your morning paper by email, between 7 and 8 am. Write -1 for no paper.
 
 // Run this once. It asks Google for permission, sends a test, and starts the checks.
 function start() {
@@ -10,6 +11,7 @@ function start() {
   PropertiesService.getScriptProperties().deleteAllProperties();
   tell('XO test: warnings are on for ' + PLACE.district, 'If you can see this as a notification on your phone, tablet and laptop, it works. XO checks about every ' + MINUTES + ' minutes.');
   ScriptApp.newTrigger('check').timeBased().everyMinutes(MINUTES).create();
+  if (PAPER_HOUR >= 0) ScriptApp.newTrigger('paper').timeBased().atHour(PAPER_HOUR).everyDays(1).inTimezone('Asia/Kolkata').create();
   check();
 }
 
@@ -95,6 +97,37 @@ function look(store, now) {
     store.setProperty('seen', JSON.stringify(seen));
   });
   store.setProperty('seen', JSON.stringify(seen));
+}
+
+// The public part of the newspaper. Your plans stay on your device, so they are not in it.
+function paper() {
+  const now = Date.now();
+  const day = (pattern) => Utilities.formatDate(new Date(now), 'UTC', pattern);
+  const safe = (s) => String(s || '').replace(/<!--[\s\S]*?-->|<[^>]*>/g, '').replace(/&(?:nbsp|#160);/g, ' ').replace(/&(?!(?:amp|lt|gt|quot|#\d+);)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').trim();
+  const get = (address) => { const a = UrlFetchApp.fetch(address, { muteHttpExceptions: true }); if (a.getResponseCode() !== 200) throw new Error('answered ' + a.getResponseCode()); return a.getContentText(); };
+  const part = (name, lines) => {
+    let body;
+    try { const found = lines(); body = found.length ? '<ul>' + found.map((l) => '<li>' + l + '</li>').join('') + '</ul>' : '<p>Nothing listed.</p>'; } catch (error) { console.error(error); body = '<p>I could not check this today.</p>'; }
+    return '<h2>' + name + '</h2>' + body;
+  };
+  let wiki = null;
+  const featured = () => (wiki = wiki || JSON.parse(get('https://en.wikipedia.org/api/rest_v1/feed/featured/' + day('yyyy/MM/dd'))));
+  const warnings = () => {
+    const ids = [...new Set([...get(SACHET + 'rss/rss_india.xml').matchAll(/FetchXMLFile\?identifier=([\w-]+)/g)].map((m) => m[1]))];
+    const files = ids.length ? UrlFetchApp.fetchAll(ids.map((id) => ({ url: SACHET + 'FetchXMLFile?identifier=' + id, muteHttpExceptions: true }))) : [];
+    const alerts = files.filter((f) => f.getResponseCode() === 200).map((f) => readCap(f.getContentText())).filter(Boolean);
+    if (!ids.length || alerts.length < ids.length) throw new Error('The list of warnings is not complete');
+    const { here, maybe } = sortWarnings(alerts, PLACE, now);
+    const lines = [...here, ...maybe].map((w) => '<b>' + safe(w.event) + ' (' + safe(w.level) + ')</b> ' + safe(w.headline) + ' <i>' + safe(w.sender) + '</i>');
+    return lines.length ? lines : ['No official warning on the list names ' + safe(PLACE.district) + '. That does not mean it is safe.'];
+  };
+  const html = '<div style="font-family:Georgia,serif;max-width:640px"><h1 style="border-top:4px double;border-bottom:1px solid;text-align:center">The XO Daily</h1>'
+    + part('Official warnings for ' + safe(PLACE.district), warnings)
+    + part('Around the world', () => (featured().news || []).slice(0, 5).map((n) => safe(n.story)))
+    + part('What people are reading', () => ((featured().mostread || {}).articles || []).filter((a) => !/^(?:Main_Page|Special:|Wikipedia:)/.test(a.title)).slice(0, 5).map((a) => safe((a.titles || {}).normalized || a.title) + (a.description ? ': ' + safe(a.description) : '')))
+    + part('On this day', () => (JSON.parse(get('https://en.wikipedia.org/api/rest_v1/feed/onthisday/selected/' + Utilities.formatDate(new Date(now), 'Asia/Kolkata', 'MM/dd'))).selected || []).slice(0, 5).map((e) => '<b>' + Number(e.year) + '</b> ' + safe(e.text)))
+    + '<p>News and history from Wikipedia, warnings from SACHET. Open XO for your own plans and the weather.</p></div>';
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: 'The XO Daily, ' + Utilities.formatDate(new Date(now), 'Asia/Kolkata', 'EEEE d MMMM'), htmlBody: html });
 }
 
 function readCap(xml) {
