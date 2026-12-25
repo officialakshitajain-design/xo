@@ -119,6 +119,8 @@ try {
     return finish(names.length);`));
   if (clip) await step('video', () => run(`const { makeVideo } = await import('./adapters/video.js'); const b = await (await fetch(args[0])).blob();
     const r = await makeVideo({ clips: [{ file: new File([b], 'c.webm'), start: 1, end: 3 }], shape: 'vertical', captions: 'Hi' }); return [r.file.name, r.file.size, r.lostSound];`, `${server.url}/clip`));
+  if (clip) await step('video check', () => run(`const { readVideo } = await import('./adapters/video-read.js'); const { auditVideo } = await import('./core/video-findings.js'); const b = await (await fetch(args[0])).blob(); const t = performance.now();
+    const f = await readVideo(new File([b], 'c.mp4')); return { ms: Math.round(performance.now() - t), lufs: f.sound.lufs, looks: f.pictures?.looks.length, words: f.pictures?.wordLooks.map((w) => w.lines.length).join(''), found: auditVideo(f).findings.map((v) => v.id) };`, `${server.url}/clip`));
   // Known: in WebKitGTK the model loads but does not answer, and can freeze the page.
   if (model) await step('on-device brain', async () => {
     // Polled, because WebDriver gives up on one long call.

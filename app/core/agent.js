@@ -17,6 +17,7 @@ import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
 import { readDesign, rulesText } from './design-words.js';
 import { kindFor, readBuild } from './prototype.js';
 import { readStudio } from './studio.js';
+import { readVideoCheck } from './video-findings.js';
 
 const HISTORY = 12;
 
@@ -44,7 +45,7 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
@@ -153,6 +154,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const design = readDesign(text);
       if (design?.kind === 'design_rules') return { type: 'answer', text: `${rulesText()}\nTo use them, say "make a poster for ..." or "check my poster".`, by: 'lessons' };
       if (design) return { type: 'screen', screen: design.screen, words: design.words, text: design.screen === 'design' ? 'Yes. I will put your words into a few finished designs. You can add a photo there.' : 'Yes. Choose the graphic, and I will tell you what to change and why.', by: 'commands' };
+      if (readVideoCheck(text)) return { type: 'screen', screen: 'check', words: 'video', text: 'Yes. Choose the video, and I will measure it here and tell you what to fix first.', by: 'commands' };
       const studio = readStudio(text);
       if (studio?.kind === 'screen') {
         const what = studio.screen === 'photo' ? 'photo and I will change its light and colours' : 'video and I will edit it';

@@ -147,6 +147,20 @@ test('PRIVACY: the website check asks first, and a page\'s words stay out of the
   assert.deepEqual(code('ui/site.js').match(/said\(.*\)/g), ['said(`I checked ${hostname}. ${summary(result.findings)}`)']);
 });
 
+test('PRIVACY: a video stays on the device, except small samples after a yes each time', () => {
+  assert.deepEqual(usedBy('adapters/video-read.js'), ['ui/video-check.js']);
+  assert.ok(!imports('adapters/video-read.js').some((i) => /brain|runner|google|meta/.test(i)));
+  const screen = code('ui/video-check.js');
+  assert.ok(!imports('ui/video-check.js').some((i) => /brain|runner|gate|store/.test(i)));
+  // The only thing sent is made of the samples, and only `allow` sends it.
+  assert.equal(screen.match(/brain\.reply\(/g).length, 1);
+  assert.ok(screen.indexOf('brain.reply(') > screen.indexOf('async function allow()'));
+  assert.deepEqual(screen.match(/.*allow\(\).*/g).map((l) => l.trim().slice(0, 40)), ["el('div', { class: 'buttons' }, el('butt", 'async function allow() {']);
+  assert.deepEqual(filesWith(/\.media\b/), ['adapters/brain-gemini.js', 'core/ads.js', 'core/meta-actions.js', 'ui/video-check.js']); // the ad files use the word for Instagram posts
+  assert.match(screen, /tools: \[\]/);
+  assert.ok(!/file\.name/.test(screen.slice(screen.indexOf('async function allow()'))));
+});
+
 test('PRIVACY: phone numbers are not part of what brains are told', () => {
   assert.match(code('ui/main.js'), /getFacts: async \(\) => \(await memory\('fact'\)\)/);
 });

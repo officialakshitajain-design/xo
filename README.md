@@ -50,6 +50,11 @@ Known: in WebKitGTK the on-device model loads but does not answer. It is unteste
 
 The Edit screen also makes graphics from words and a photo, and checks finished ones. See `docs/graphic-design.md`.
 
+## Video check
+
+The Check tab also takes a finished video, says what to fix first, and can open XO's editor with the fixes filled in. See `docs/video-check.md`.
+`tests/video-check.e2e.test.js` makes its own reels; its Gemini is a stand-in.
+
 ## Pages and small apps
 
 XO builds small web pages and apps on its Build screen, reached from the chat or from Edit. Fourteen ready-made ones work with no key and

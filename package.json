@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/unit.test.js tests/studio.test.js tests/design.test.js tests/architecture.test.js tests/android.test.js tests/warnings.test.js tests/paper.test.js tests/connectors.test.js tests/posts.test.js tests/poster.test.js tests/browse.test.js tests/site.test.js tests/prototype.test.js",
-    "test:e2e": "node --test tests/e2e.test.js tests/alerts.e2e.test.js tests/connectors.e2e.test.js tests/posts.e2e.test.js tests/poster.e2e.test.js tests/browse.e2e.test.js tests/site.e2e.test.js tests/design.e2e.test.js tests/preview.e2e.test.js tests/prototypes.e2e.test.js",
+    "test": "node --test tests/unit.test.js tests/studio.test.js tests/design.test.js tests/architecture.test.js tests/android.test.js tests/warnings.test.js tests/paper.test.js tests/connectors.test.js tests/posts.test.js tests/poster.test.js tests/browse.test.js tests/site.test.js tests/prototype.test.js tests/video-check.test.js",
+    "test:e2e": "node --test tests/e2e.test.js tests/alerts.e2e.test.js tests/connectors.e2e.test.js tests/posts.e2e.test.js tests/poster.e2e.test.js tests/browse.e2e.test.js tests/site.e2e.test.js tests/design.e2e.test.js tests/preview.e2e.test.js tests/prototypes.e2e.test.js tests/video-check.e2e.test.js",
     "test:model": "node tests/model.check.js"
   },
   "devDependencies": {

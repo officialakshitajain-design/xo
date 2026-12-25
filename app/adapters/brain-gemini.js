@@ -13,6 +13,7 @@ const PROBLEMS = {
   429: 'You have used up the free Gemini limit for now. Try again later, or switch to the on-device brain.',
 };
 
+// A message may carry `media`: [{ type, data }], with data in base64. Only the video check does this, after a yes.
 export function createGeminiBrain({ key, model = GEMINI_MODEL, fetch = (...a) => globalThis.fetch(...a) }) {
   return {
     id: 'gemini',
@@ -21,7 +22,7 @@ export function createGeminiBrain({ key, model = GEMINI_MODEL, fetch = (...a) =>
       const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
       const body = {
         systemInstruction: { parts: [{ text: system }] },
-        contents: messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
+        contents: messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [...(m.media ?? []).map(({ type, data }) => ({ inlineData: { mimeType: type, data } })), { text: m.content }] })),
         ...(tools.length && { tools: [{ functionDeclarations: tools }] }),
       };
       const response = await fetch(`${HOST}${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
