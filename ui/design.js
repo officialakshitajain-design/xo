@@ -5,11 +5,13 @@ import { CANNOT, REVIEW_WIDTH, reviewGraphic } from '../core/design-review.js';
 import { cleanContent, otherScript, readBrief, RULES, tooLong } from '../core/design-words.js';
 import { PROBLEMS, rescue, studyPhoto } from '../core/picture.js';
 import { el } from './dom.js';
+import { createVideoCheck, isVideo } from './video-check.js';
 
 const problem = (text) => el('p', { class: 'problem', role: 'alert' }, text);
 const breathe = () => new Promise((next) => { setTimeout(next, 30); }); // lets the screen show the message first
 
-export function createDesign({ share, brand }) {
+export function createDesign({ share, brand, opinion, openEditor }) {
+  const checkVideo = createVideoCheck({ opinion, openEditor });
   // ---------- make ----------
 
   function designPart(words) {
@@ -194,11 +196,15 @@ export function createDesign({ share, brand }) {
   function checkPart() {
     const area = el('div');
     let turn = 0;
-    const file = el('input', { type: 'file', accept: 'image/*', onchange: async () => {
+    let video = null;
+    const file = el('input', { type: 'file', accept: 'image/*,video/*', onchange: async () => {
       const [picture] = file.files;
       if (!picture) return;
       turn += 1;
       const mine = turn;
+      video?.leave();
+      video = isVideo(picture) ? checkVideo(picture) : null;
+      if (video) { area.replaceChildren(video.node); return; }
       area.replaceChildren(el('p', { class: 'note', role: 'status' }, 'Looking closely…'));
       try {
         const { canvas, pixels, full } = await readGraphic(picture, REVIEW_WIDTH);
@@ -217,10 +223,10 @@ export function createDesign({ share, brand }) {
           el('p', { class: 'note' }, `I measured ${lines.length} line${lines.length === 1 ? '' : 's'} of text. On busy photos I can miss words, or take part of the photo for words. The marks show what I saw.`)));
       } catch (error) { if (mine === turn) area.replaceChildren(problem(error.message)); }
     } });
-    const node = el('div', {}, el('p', {}, 'Choose a finished graphic. XO measures it and tells you what to change and why. The picture stays on this device.'),
-      el('label', { class: 'file' }, el('span', {}, 'Choose a graphic'), file), area,
+    const node = el('div', {}, el('p', {}, 'Choose a finished graphic or video. XO measures it and tells you what to change and why. It stays on this device.'),
+      el('label', { class: 'file' }, el('span', {}, 'Choose a graphic or a video'), file), area,
       el('details', {}, el('summary', {}, 'How to make a graphic look premium'), el('ol', {}, RULES.map(([title, how]) => el('li', {}, el('strong', {}, `${title}. `), how)))));
-    return { node, leave: () => { turn += 1; } };
+    return { node, leave: () => { turn += 1; video?.leave(); } };
   }
 
   return { design: designPart, check: checkPart };

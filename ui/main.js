@@ -364,7 +364,7 @@ async function showResult(result, live) {
     if (result.source) feed.append(el('p', { class: 'source' }, el('a', { href: result.link, target: '_blank', rel: 'noopener' }, result.source)));
     if (result.type === 'screen') {
       const { screen, words } = result;
-      feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, { photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: 'Choose the graphic' }[screen])));
+      feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, { photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: words === 'video' ? 'Choose the video' : 'Choose the graphic' }[screen])));
     }
     if (result.type === 'build') feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('build', { words: result.words }) }, result.words ? 'Build it' : 'Open Build')));
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
@@ -437,6 +437,12 @@ async function tasksScreen() {
 // ---------- photo, video, graphics and lessons ----------
 
 const editScreen = createStudio({
+  opinion: {
+    // Only Gemini can look at pictures here, whichever brain answers in the chat.
+    brain: async () => { const key = await store.get('geminiKey', ''); return key ? createGeminiBrain({ key, model: await store.get('geminiModel', GEMINI_MODEL) }) : null; },
+    setup: (done) => geminiSetup(done),
+    log: (entry) => store.put('log', newRow({ at: new Date().toISOString(), kind: 'video_opinion', ...entry })),
+  },
   openBuild: () => show('build'),
   brand: { get: () => store.get('designName', ''), set: (name) => store.set('designName', name) },
   share: (file) => showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)),

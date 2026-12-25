@@ -248,3 +248,19 @@ input[type=range] { width: 100%; min-height: 44px; padding: 0 !important; border
 .side .problem p { margin: 0 0 .5rem; }
 @media (min-width: 700px) { .wide-only { display: inline-block; } .words { grid-template-columns: repeat(2, minmax(0, 1fr)); } .words label:has(textarea) { grid-column: 1 / -1; } }
 @media (min-width: 1100px) { .bench { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); align-items: start; } .bench .frame:not(.full) { position: sticky; top: 1rem; } }
+
+.video-report { overflow-wrap: anywhere; }
+.video-report > h2 { margin-top: 1.5rem; }
+.video-report > h2:first-child { margin-top: .5rem; }
+.video-report .fix { border-top: 1px solid var(--line); padding: 1rem 0 0; }
+.video-report .fix .note { margin-top: .5rem; }
+.video-report summary { min-height: 44px; display: list-item; padding: .6rem 0; cursor: pointer; }
+.findings .maybe .level { color: var(--soft); }
+.measured { display: grid; grid-template-columns: auto 1fr; gap: .35rem 1rem; margin: 0 0 1rem; }
+.measured dt { color: var(--soft); }
+.measured dd { margin: 0; }
+.sent { display: flex; gap: .35rem; overflow-x: auto; }
+.sent img { height: 120px; width: auto; border-radius: 6px; flex: none; }
+.opinion { border: 1px solid var(--line); border-radius: 14px; padding: 1rem; background: var(--panel); }
+.opinion h3 { margin: 1rem 0 .25rem; }
+.opinion p { margin: 0; }

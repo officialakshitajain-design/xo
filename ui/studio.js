@@ -10,7 +10,8 @@ import { el } from './dom.js';
 
 const TABS = { photo: 'Photo', video: 'Video', design: 'Design', check: 'Check', lessons: 'Lessons' };
 
-export function createStudio({ share, looks, brand, openBuild }) {
+export function createStudio({ share, looks, brand, openBuild, opinion }) {
+  let openPart = () => {}; // set when the screen opens
   const problem = (text) => el('p', { class: 'problem', role: 'alert' }, text);
   const matchPhoto = async (file) => (await previewPhoto(file)).pixels;
   const picker = (label, input) => el('label', { class: 'file' }, el('span', {}, label), input);
@@ -60,7 +61,8 @@ export function createStudio({ share, looks, brand, openBuild }) {
 
   // ---------- video ----------
 
-  function videoPart(words) {
+  // `plan` is filled in when the video check offers to fix something. The person still looks and presses Make video.
+  function videoPart(words, plan = null) {
     let clips = [];
     let colour = null;
     let stop = null;
@@ -117,9 +119,7 @@ export function createStudio({ share, looks, brand, openBuild }) {
       if (colourBox.open) openColour();
     }
 
-    const file = el('input', { type: 'file', accept: 'video/*', multiple: true, onchange: async () => {
-      const chosen = [...file.files];
-      file.value = ''; // so the same clip can be added twice
+    async function addClips(chosen) {
       result.replaceChildren();
       for (const f of chosen) {
         try {
@@ -129,6 +129,11 @@ export function createStudio({ share, looks, brand, openBuild }) {
         } catch (error) { result.append(problem(error.message)); }
       }
       showClips();
+    }
+    const file = el('input', { type: 'file', accept: 'video/*', multiple: true, onchange: () => {
+      const chosen = [...file.files];
+      file.value = ''; // so the same clip can be added twice
+      return addClips(chosen);
     } });
 
     const options = el('form', { class: 'stack', hidden: true, onsubmit: async (e) => {
@@ -165,7 +170,18 @@ export function createStudio({ share, looks, brand, openBuild }) {
 
     const node = el('div', {}, el('p', {}, 'Trim and join clips, then add captions, music and colour. It all happens on this device, and your originals stay as they are.'),
       picker('Choose one or more videos', file), list, options, result);
-    if (words) colourBox.open = true;
+    if (plan) {
+      if (plan.shape) shape.value = plan.shape;
+      if (plan.volume) { clipVolume.max = Math.max(100, plan.volume); clipVolume.value = plan.volume; clipVolume.closest('details').open = true; }
+      addClips([plan.file]).then(() => {
+        const [clip] = clips;
+        if (!clip) return;
+        clip.start.value = plan.start;
+        if (plan.end < Number(clip.end.value)) clip.end.value = plan.end;
+        if (words) colourBox.open = true;
+        (plan.captions && !plan.does.length ? captions : list).scrollIntoView({ block: 'center' });
+      });
+    } else if (words) colourBox.open = true;
     return { node, leave: () => { stop?.(); urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear(); } };
   }
 
@@ -181,7 +197,7 @@ export function createStudio({ share, looks, brand, openBuild }) {
       })))) };
   }
 
-  const graphics = createDesign({ share, brand });
+  const graphics = createDesign({ share, brand, opinion, openEditor: (plan) => openPart('video', plan.words, plan) });
   const PARTS = { photo: photoPart, video: videoPart, design: graphics.design, check: graphics.check, lessons: lessonsPart };
   let last = 'photo';
 
@@ -189,10 +205,10 @@ export function createStudio({ share, looks, brand, openBuild }) {
     let part = null;
     const area = el('div');
     const bar = el('div', { class: 'tabs', role: 'group', 'aria-label': 'What to edit' });
-    const open = (id, wish = '') => {
+    const open = openPart = (id, wish = '', plan = null) => {
       part?.leave();
       last = id;
-      part = PARTS[id](wish);
+      part = PARTS[id](wish, plan);
       area.replaceChildren(part.node);
       for (const b of bar.children) b.setAttribute('aria-pressed', String(b.dataset.tab === id));
     };
