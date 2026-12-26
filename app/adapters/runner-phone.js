@@ -33,6 +33,7 @@ export function phoneActions(phone, { searchLink, whatsappLink }) {
       if (p.via === 'alarm') return phone.act('alarm', { title: p.title, at: new Date(p.when).getTime() });
       return later('reminder', p.title, p.when, '');
     },
+    copy: ({ text }) => phone.act('copy', { text }),
     hand_off: ({ app, task }) => { phone.act('copy', { text: task }); return openApp(app); },
     post_share: ({ caption }, file) => { if (caption) phone.act('copy', { text: caption }); return sendFile(phone, file); },
     share_file: (_, file) => sendFile(phone, file),

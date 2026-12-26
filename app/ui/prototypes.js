@@ -10,7 +10,7 @@ const SIZES = { small: 'Small', normal: 'Normal', large: 'Large' };
 const count = (n) => n.toLocaleString('en-IN');
 const local = (iso) => { if (!iso) return ''; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
-export function createPrototypes({ store, newRow, getBrain, addBrain, share, platform, onError }) {
+export function createPrototypes({ store, newRow, getBrain, share, platform, onError }) {
   const rows = async () => (await store.all('memory')).filter((m) => m.type === 'prototype').reverse();
   const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
   const coder = async () => { const brain = await getBrain(); return brain?.canSuggest ? brain : null; };
@@ -42,11 +42,7 @@ export function createPrototypes({ store, newRow, getBrain, addBrain, share, pla
       }
     }
     const say = (status, text, ...more) => status.replaceChildren(el('span', {}, text), ...more.filter(Boolean));
-    // A way to add the free brain, right where it is missed.
-    const offerBrain = (status, text, again) => say(status, text, el('div', { class: 'offer' }, button('Add the free brain', async () => {
-      const box = el('div', { class: 'permission' }, el('h3', {}, 'Add the free Gemini brain'), ...await addBrain(() => { status.replaceChildren(); return again(); }));
-      status.replaceChildren(box);
-    })));
+    const OTHER_AI = 'You can also ask an AI app you have for "one complete HTML file", and paste it under "Use code from somewhere else".';
 
     // ---------- the list ----------
 
@@ -69,7 +65,7 @@ export function createPrototypes({ store, newRow, getBrain, addBrain, share, pla
         const writer = await coder();
         if (!writer) {
           if (kind) { await ready(kind, said); return; }
-          offerBrain(status, 'None of my ready-made ones fits that, and I cannot write new code by myself. The free Gemini brain can. Or pick a ready-made one below.', build);
+          say(status, `None of my ready-made ones fits that, and I can't write new code by myself. Pick the closest one below and change it. ${OTHER_AI}`);
           return;
         }
         go.disabled = true;
@@ -94,7 +90,7 @@ export function createPrototypes({ store, newRow, getBrain, addBrain, share, pla
         el('p', {}, 'Describe a small page or app. XO builds it here, shows it working, and changes it when you ask.'),
         el('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); build().catch((error) => say(status, error.message)); } }, el('label', {}, el('span', {}, 'What should XO build?'), text), go, status),
         el('p', { class: 'note' }, brain ? `${brain.id === 'gemini' ? 'Google\'s Gemini writes the code. It sees what you write here and the code, and on the free tier Google may use both to improve its products, so leave out private details. It never sees what you type into a prototype.' : 'Ollama on this laptop writes the code.'}`
-          : 'These ready-made ones work now, without a key or internet. For anything else, add the free Gemini brain in Settings.'),
+          : 'These ready-made ones work without a key or internet.'),
         ...(mine.length ? [el('h2', {}, 'Yours'), el('ul', { class: 'list' }, mine.map((row) => el('li', {}, el('div', { class: 'row' },
           button(row.text, () => open(row).catch(onError), { class: 'grow link' }), remove(row)))))] : []),
         el('h2', {}, 'Ready-made'),
@@ -162,7 +158,7 @@ export function createPrototypes({ store, newRow, getBrain, addBrain, share, pla
       };
       async function mend() {
         const writer = await coder();
-        if (!writer) { offerBrain(status, 'Fixing code needs the free Gemini brain.', mend); return; }
+        if (!writer) { say(status, `I can't fix code by myself. Press Undo to go back, or change the code below. ${OTHER_AI}`); return; }
         const found = errors;
         const fixed = await write(writer, repairRequest(html(), found), status);
         if (fixed && !gone) { await set({ html: fixed, spec: null }); if (!errors.length) say(status, 'Fixed. Please check that it does what you want.'); }
@@ -176,7 +172,7 @@ export function createPrototypes({ store, newRow, getBrain, addBrain, share, pla
         const spec = row.spec && changeSpec(row.spec, said);
         if (spec) { ask.value = ''; await set({ spec, text: spec.title }); say(status, 'Done.'); return; }
         const writer = await coder();
-        if (!writer) { offerBrain(status, row.spec ? `I can't make that change by myself. ${CHANGE_HELP}` : 'Changing this code by words needs the free Gemini brain. You can also edit the code below.', change); return; }
+        if (!writer) { say(status, row.spec ? `I can't make that change by myself. ${CHANGE_HELP}` : `I can't change this code by words. You can edit it below. ${OTHER_AI}`); return; }
         send.disabled = true;
         try {
           const code = await write(writer, changeRequest(html(), said), status);
@@ -228,7 +224,7 @@ export function createPrototypes({ store, newRow, getBrain, addBrain, share, pla
       document.getElementById('main').scrollTop = 0;
       if (start) {
         await run();
-        if (row.spec && isExample(row.spec) && !errors.length) say(status, `The words in it are examples.${row.spec.kind === 'quiz' ? ' I cannot write questions by myself: type yours below, or add the free Gemini brain in Settings.' : ' Put yours in below, or tell me what to change.'}`);
+        if (row.spec && isExample(row.spec) && !errors.length) say(status, `The words in it are examples.${row.spec.kind === 'quiz' ? ' I cannot write questions by myself, so type yours below.' : ' Put yours in below, or tell me what to change.'}`);
       } else idle();
     }
 

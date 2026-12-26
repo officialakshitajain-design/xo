@@ -112,13 +112,19 @@ test('without any setup: plan a post, check the caption, share it, and mark it s
   await context.close();
 });
 
-test('captions: the free brain writes one, and it is tidied', async () => {
-  const { context, gemini, page, errors, say, shot } = await start();
+test('captions: XO writes one by itself, and the free brain can write one that is tidied', async () => {
+  const { context, gemini, page, errors, say, go, shot } = await start();
   await say('write a caption for masala chai');
-  await page.getByText(/I need a brain to write it/).waitFor();
-  await page.getByRole('button', { name: 'Add the free brain' }).click();
+  await page.getByText('XO wrote this by itself').waitFor();
+  assert.match(await page.getByLabel('Caption', { exact: true }).inputValue(), /masala chai/i);
+  assert.equal(gemini.length, 0);
+  await go('Settings');
+  await page.getByRole('radio', { name: /Gemini/ }).check();
   await page.getByLabel('Gemini key (kept on this device)').fill('KEY');
   await page.getByRole('button', { name: 'Save and check' }).click();
+  await page.getByText('Gemini is ready.').waitFor();
+  await go('Chat');
+  await page.getByRole('button', { name: 'Write the caption' }).click();
   await page.getByText('Check that every fact is right').waitFor();
   await page.getByLabel('Main keyword').fill('masala chai');
   await page.getByText('✓ "masala chai" is near the start').waitFor();

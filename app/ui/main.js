@@ -5,6 +5,7 @@ import { CONNECTORS } from '../core/connectors.js';
 import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { ACTIONS, showTime } from '../core/actions.js';
 import { createGate } from '../core/gate.js';
+import { cleanWriting } from '../core/writer.js';
 import { VERSION } from '../core/version.js';
 import { createDeviceBrain, DEVICE_MODELS, removeDeviceModel, testDeviceModel } from '../adapters/brain-device.js';
 import { createGeminiBrain, GEMINI_MODEL } from '../adapters/brain-gemini.js';
@@ -21,7 +22,7 @@ import { openStore } from '../adapters/store.js';
 import { createAlerts, itemList } from './alerts.js';
 import { createPaper } from './paper.js';
 import { createBrowse } from './browse.js';
-import { alwaysCard, permissionCard } from './card.js';
+import { alwaysCard, copyButton, pastCard, permissionCard } from './card.js';
 import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
 import { metaSettings } from './meta.js';
@@ -31,6 +32,7 @@ import { createPrototypes } from './prototypes.js';
 import { createSiteCheck } from './site.js';
 import { deleteSkillCard, skillCard } from './skills.js';
 import { createStudio } from './studio.js';
+import { writingCard } from './writer.js';
 
 const store = await openStore();
 const platform = detectPlatform();
@@ -57,7 +59,7 @@ async function getBrain() {
   const choice = await store.get('brain', 'commands');
   if (choice === 'gemini') {
     const key = await store.get('geminiKey', '');
-    if (!key) return null; // the chat then offers to add the key
+    if (!key) return null;
     return createGeminiBrain({ key, model: await store.get('geminiModel', GEMINI_MODEL) });
   }
   if (choice === 'device') return createDeviceBrain({ size: await store.get('deviceModel', 'small') });
@@ -115,8 +117,8 @@ async function learnContact(action) {
   await store.put('memory', { ...(known || newRow({ type: 'contact', text: to })), phone, changed: new Date().toISOString() });
   notice(`XO will remember this number for ${to}. You can remove it in Memory.`);
 }
-function showRequest(request, after) {
-  const card = permissionCard(request, gate, { onError: (error) => { if (!error.shown) oops(error); }, onDone: (a) => {
+function showRequest(request, after, onDecided) {
+  const card = permissionCard(request, gate, { onDecided, onError: (error) => { if (!error.shown) oops(error); }, onDone: (a) => {
     const { done } = ACTIONS[a.kind];
     if (done) card.querySelector('.asks').textContent = done; // only once the other service confirmed it
     learnContact(a).catch(oops);
@@ -127,11 +129,12 @@ function showRequest(request, after) {
 
 // Shows the card, unless the person always allows this. A browser may refuse to
 // open something without a tap, and then the card is shown after all.
-async function askOrRun(request) {
+async function askOrRun(request, onDecided) {
   const running = gate.allowIfAlways(request.id);
-  if (!running) return showRequest(request);
-  const ask = () => showRequest(gate.suggest(request.action));
+  if (!running) return showRequest(request, null, onDecided);
+  const ask = () => showRequest(gate.suggest(request.action), null, onDecided);
   try { await running; } catch { return ask(); }
+  onDecided?.('allowed', request.action);
   return alwaysCard(request, ask);
 }
 
@@ -139,7 +142,6 @@ async function askOrRun(request) {
 
 const posts = createPosts({
   store, newRow, notice, meta: connectors.meta, poster: connectors.poster, getBrain, onError: oops,
-  addBrain: (done) => geminiSetup(done),
   ask: (raw, file, after) => showRequest(gate.suggest(raw, file), after),
   remindMe: async (title, when) => ({ kind: await connectors.isConnected('calendar') ? 'calendar_add' : 'reminder', params: { title, when } }),
   show: (id) => show(id),
@@ -160,7 +162,7 @@ const feed = el('div', { class: 'feed', role: 'log', 'aria-label': 'Conversation
 let stopReply = null;
 
 const bubble = (role, text) => el('div', { class: `message ${role}` }, text);
-const remember = (role, content) => store.put('messages', newRow({ role, content }));
+const remember = (role, content, more = {}) => store.put('messages', newRow({ role, content, ...more }));
 const toEnd = () => { const box = feed.parentElement; if (box) box.scrollTop = box.scrollHeight; };
 browse.showIn((panel) => { feed.append(panel); toEnd(); });
 
@@ -248,7 +250,7 @@ async function reply(text, live, isNew, options = {}) {
       signal: controller.signal,
       onText: (t) => { live.className = 'message assistant'; live.textContent = t; toEnd(); },
     });
-    await showResult(result, live);
+    await showResult(result, live, text);
     if (result.type === 'skill') await runSkill(result.skill, controller.signal);
   } catch (error) {
     live.className = 'message assistant';
@@ -267,7 +269,7 @@ async function runSkill(skill, signal) {
     feed.append(el('p', { class: 'step' }, step), live);
     toEnd();
     try {
-      await showResult(await agent.handle(step, [], { signal, step: true, onText: (t) => { live.className = 'message assistant'; live.textContent = t; toEnd(); } }), live);
+      await showResult(await agent.handle(step, [], { signal, step: true, onText: (t) => { live.className = 'message assistant'; live.textContent = t; toEnd(); } }), live, step);
     } catch (error) {
       live.className = 'message assistant';
       live.textContent = error.name === 'AbortError' ? '(stopped)' : error.message;
@@ -303,20 +305,6 @@ const siteCheck = createSiteCheck({
   search: (query, after) => after.after(showRequest(gate.suggest({ kind: 'search', params: { query } }))),
 });
 
-// Lets the person add the free brain without leaving the chat, then answers the question.
-function brainOffer(question) {
-  const area = el('div', { class: 'offer' });
-  area.append(el('button', { type: 'button', class: 'primary', onclick: async () => {
-    area.className = 'permission';
-    area.replaceChildren(el('h3', {}, 'Add the free Gemini brain'), ...await geminiSetup(async () => {
-      area.replaceChildren(el('p', { class: 'asks' }, 'Gemini is ready'));
-      await again(question);
-    }));
-    toEnd();
-  } }, 'Add the free brain'));
-  return area;
-}
-
 // Asks the same question again, without showing it twice.
 async function again(question, options) {
   while (stopReply) await new Promise((next) => { setTimeout(next, 200); }); // a skill may still be running
@@ -325,7 +313,77 @@ async function again(question, options) {
   await reply(question, live, false, options);
 }
 
-async function showResult(result, live) {
+// ---------- what stays with a message ----------
+//
+// A reply is more than its words: it can hold a request, a script or a button. Those are saved as plain facts
+// next to the words, so the chat still works after XO is closed and opened again. Nothing here runs by itself:
+// a saved request always comes back as a card, even for something the person always allows.
+
+const AGAIN = ['skill_draft', 'skill_delete', 'post_draft', 'post_list', 'ads', 'linked'];
+const viewOf = (result, text) => {
+  if (result.type === 'write') return { type: 'write', writing: result.writing };
+  if (AGAIN.includes(result.type) || result.offerLookup || result.offerBulletins || result.offerSite || result.offerConnect || result.items?.length) return { type: 'again', text };
+  if (result.type === 'screen') return { type: 'screen', screen: result.screen, words: result.words };
+  if (result.type === 'build') return { type: 'build', words: result.words };
+  if (result.offerSearch || result.offerApps || result.source) return { type: 'more', search: result.offerSearch, apps: result.offerApps, source: result.source, link: result.link };
+  return null;
+};
+
+// The part under a reply that can be built from saved facts. `row` is where changes are kept.
+function viewPart(view, row) {
+  const button = (label, onclick, primary = true) => el('button', { type: 'button', class: primary ? 'primary' : '', onclick }, label);
+  if (view.type === 'write') {
+    const writing = cleanWriting(view.writing);
+    return writing && writingCard(writing, {
+      copy: (getText) => copyButton(getText, gate, { onError: oops }),
+      ask: (raw) => showRequest(gate.suggest(raw)),
+      onChange: (w) => { row.view = { type: 'write', writing: w }; store.put('messages', row).catch(oops); },
+    });
+  }
+  if (view.type === 'screen') {
+    const { screen, words } = view;
+    return el('div', { class: 'offer' }, button({ photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: words === 'video' ? 'Choose the video' : 'Choose the graphic' }[screen], () => show('edit', { tab: screen, words })));
+  }
+  if (view.type === 'build') return el('div', { class: 'offer' }, button(view.words ? 'Build it' : 'Open Build', () => show('build', { words: view.words })));
+  if (view.type === 'again') {
+    const part = el('div', { class: 'offer' }, button('Show it again', () => { part.remove(); again(view.text, {}).catch(oops); }, false));
+    return part;
+  }
+  const part = el('div', { class: 'offer more' });
+  const ask = (raw) => () => { try { part.after(showRequest(gate.suggest(raw))); } catch (error) { oops(error); } };
+  if (view.source) part.append(el('p', { class: 'source' }, el('a', { href: /^https:\/\//.test(view.link) ? view.link : null, target: '_blank', rel: 'noopener' }, view.source)));
+  if (view.search) part.append(button('Google it', ask({ kind: 'search', params: { query: view.search } }), false));
+  if (view.apps) part.append(...['chatgpt', 'gemini', 'claude'].map((app) => button(`Ask ${APPS[app].name}`, ask({ kind: 'hand_off', params: { app, task: view.apps } }), false)));
+  return part;
+}
+
+// Keeps what was decided on a card, so it is not offered as new after XO reopens.
+const decided = (row, i) => (state, action) => {
+  const saved = row.cards[i];
+  row.cards[i] = { ...saved, state, ...(saved.params && { params: action.params }) };
+  store.put('messages', row).catch(oops);
+};
+// Requests to connected apps can hold parts of an email or event, so only their title is saved.
+const cardFacts = ({ action, title }) => ({ kind: action.kind, title, state: 'waiting', ...(!ACTIONS[action.kind].connector && { params: action.params }) });
+
+// One saved message, as it looked before. `before` is what the person had said.
+function bringBack(row, before, newest) {
+  if (row.role === 'user') return [bubble('user', row.content)];
+  // Version 19 and older saved only the words, so a request can be asked for again.
+  if (!row.cards && before && /^\(I (?:prepared|asked for permission|showed)/m.test(row.content)) return [viewPart({ type: 'again', text: before }, row)];
+  if (!row.cards) return [bubble('assistant', row.content), row.view && viewPart(row.view, row)];
+  return [row.said && bubble('assistant', row.said), ...row.cards.map((saved, i) => {
+    if (!saved.params) return pastCard(saved, '', (card) => { card.remove(); again(row.asked, {}).catch(oops); });
+    const fresh = () => showRequest(gate.suggest({ kind: saved.kind, params: saved.params }), null, decided(row, i));
+    try {
+      if (newest && saved.state === 'waiting') { const card = fresh(); card.classList.add('restored'); return card; }
+    } catch { /* it can no longer be done, such as an app that was removed */ }
+    const detail = Object.entries(saved.params).filter(([k, v]) => ['query', 'message', 'title', 'task'].includes(k) && v).map(([, v]) => v)[0];
+    return pastCard(saved, detail, (card) => { try { card.replaceWith(fresh()); } catch (error) { oops(error); } });
+  })];
+}
+
+async function showResult(result, live, asked) {
   live.className = 'message assistant';
   if (result.type === 'task') {
     await store.put('tasks', newRow({ title: result.title, done: false }));
@@ -335,8 +393,10 @@ async function showResult(result, live) {
     live.textContent = `I will remember: ${result.fact}`;
   } else if (result.type === 'request') {
     if (result.text) { live.className = 'message assistant'; live.textContent = result.text; } else live.remove();
-    for (const request of result.requests) feed.append(await (result.unsure ? showRequest : askOrRun)(request)); // a guess is always asked
-    await remember('assistant', result.remember ?? [result.text, ...result.requests.map((r) => `(I prepared: ${r.title})`)].filter(Boolean).join('\n'));
+    const content = result.remember ?? [result.text, ...result.requests.map((r) => `(I prepared: ${r.title})`)].filter(Boolean).join('\n');
+    const row = newRow({ role: 'assistant', content, said: result.text, asked, cards: result.requests.map(cardFacts) });
+    for (const [i, request] of result.requests.entries()) feed.append(result.unsure ? showRequest(request, null, decided(row, i)) : await askOrRun(request, decided(row, i))); // a guess is always asked
+    await store.put('messages', row);
     return;
   } else if (result.type === 'skill') {
     live.textContent = `Starting "${result.skill.text}".`;
@@ -361,31 +421,23 @@ async function showResult(result, live) {
     }
     if (result.items?.length && result.type !== 'linked') feed.append(itemList(result.items));
     if (result.offerBulletins) feed.append(alerts.permission(async (yes) => { if (yes) await again(result.offerBulletins, { step: true }); }));
-    if (result.source) feed.append(el('p', { class: 'source' }, el('a', { href: result.link, target: '_blank', rel: 'noopener' }, result.source)));
-    if (result.type === 'screen') {
-      const { screen, words } = result;
-      feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('edit', { tab: screen, words }) }, { photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: words === 'video' ? 'Choose the video' : 'Choose the graphic' }[screen])));
-    }
-    if (result.type === 'build') feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('build', { words: result.words }) }, result.words ? 'Build it' : 'Open Build')));
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
     if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
-    if (result.offerBrain) feed.append(brainOffer(result.offerBrain));
-    if (result.offerSearch) {
-      feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', onclick: (e) => {
-        e.currentTarget.remove();
-        feed.append(showRequest(gate.suggest({ kind: 'search', params: { query: result.offerSearch } })));
-        toEnd();
-      } }, 'Google it')));
-    }
   }
-  await remember('assistant', result.remember ?? live.textContent);
+  const view = viewOf(result, asked);
+  const row = newRow({ role: 'assistant', content: result.remember ?? live.textContent, ...(view && { view }) });
+  if (view && view.type !== 'again') feed.append(viewPart(view, row) ?? '');
+  // These are built above, with buttons of their own, so only the search is still missing.
+  if (view?.type === 'again' && result.offerSearch) feed.append(viewPart({ type: 'more', search: result.offerSearch }, row));
+  await store.put('messages', row);
   if (result.openScreen) await show(result.openScreen);
 }
 
 async function chatScreen() {
   if (!feed.childElementCount) {
     const old = (await store.all('messages')).slice(-60);
-    feed.append(...(old.length ? old.map((m) => bubble(m.role, m.content)) : [welcome()]));
+    const last = old.findLastIndex((m) => m.role === 'user');
+    feed.append(...(old.length ? old.flatMap((m, i) => bringBack(m, old.slice(0, i).findLast((x) => x.role === 'user')?.content, i > last)).filter(Boolean) : [welcome()]));
   }
   return el('div', { class: 'chat' }, alerts.banner, paper.bar, el('div', { class: 'scroll' }, feed), composer);
 }
@@ -456,7 +508,6 @@ const editScreen = createStudio({
 
 const prototypes = createPrototypes({
   store, newRow, getBrain, platform, onError: oops,
-  addBrain: (done) => geminiSetup(done),
   share: (file) => showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)),
 });
 
@@ -506,11 +557,17 @@ async function geminiSetup(onReady) {
     status.textContent = 'Checking the key…';
     try {
       const chosen = { key: key.value.trim(), model: model.value.trim() || GEMINI_MODEL };
-      await createGeminiBrain(chosen).reply({ messages: [{ role: 'user', content: 'Reply with the word ready.' }], tools: [] });
+      let later = '';
+      try {
+        await createGeminiBrain(chosen).reply({ messages: [{ role: 'user', content: 'Reply with the word ready.' }], tools: [] });
+      } catch (error) {
+        if ([400, 401, 403, 404].includes(error.status)) throw error;
+        later = 'Your key is saved. Google is not answering right now, so XO will use it as soon as it can.'; // busy, offline or over the limit: the key may be fine
+      }
       await store.set('geminiKey', chosen.key);
       await store.set('geminiModel', chosen.model);
       await store.set('brain', 'gemini');
-      status.textContent = 'Gemini is ready.';
+      status.textContent = later || 'Gemini is ready.';
       await onReady?.();
     } catch (error) { status.textContent = error.message; } finally { save.disabled = false; }
   } }, 'Save and check');
@@ -676,7 +733,7 @@ if (phone) {
 } else if ('serviceWorker' in navigator) {
   // Loads a new version by itself, but never while the person is in the middle of something.
   let updated = false;
-  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !connectors.poster.busy() && !feed.querySelector('.permission:not(.finished), .mail textarea, .post-editor, .site-report');
+  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !connectors.poster.busy() && !feed.contains(document.activeElement) && !feed.querySelector('.permission:not(.finished, .restored), .mail textarea, .post-editor, .site-report');
   const refresh = () => { if (updated && idle()) location.reload(); };
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updated = true; refresh(); });
   setInterval(refresh, 5000);

@@ -40,7 +40,9 @@ test('PERMISSION: only the runner can open apps, copy, share or download', () =>
 test('PERMISSION: only the card can allow, and only from a tap', () => {
   assert.deepEqual(filesWith(/\.allow\(/), ['ui/card.js']);
   assert.match(code('ui/card.js'), /const approve = \(fromNowOn\) => \{[\s\S]*?gate\.allow\(current\.id, current\.print, \{ fromNowOn \}\)/);
-  assert.equal(code('ui/card.js').match(/gate\.allow/g).length, 1);
+  // The second one is Copy: the tap on Copy is the yes, and it can only copy the text beside it.
+  assert.equal(code('ui/card.js').match(/gate\.allow/g).length, 2);
+  assert.match(code('ui/card.js'), /button\.addEventListener\('click', \(\) => \{\s*try \{\s*const request = gate\.suggest\(\{ kind: 'copy', params: \{ text: getText\(\) \} \}\);\s*gate\.allow\(request\.id, request\.print\)/);
   assert.deepEqual(code('ui/card.js').match(/.*approve\((?!fromNowOn\) =>).*/g).map((l) => l.trim()), ["allow.addEventListener('click', () => approve(false));", "allowAlways.addEventListener('click', () => approve(true));"]);
 });
 

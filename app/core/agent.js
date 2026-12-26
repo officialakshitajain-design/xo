@@ -17,6 +17,7 @@ import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
 import { readDesign, rulesText } from './design-words.js';
 import { kindFor, readBuild } from './prototype.js';
 import { readStudio } from './studio.js';
+import { needsTopic, readWriting } from './writer.js';
 import { readVideoCheck } from './video-findings.js';
 
 const HISTORY = 12;
@@ -25,7 +26,7 @@ export const rules = (now, facts = []) => `You are XO, a personal assistant. Alw
 You cannot see the internet, apps, files or messages. To search, open an app, prepare a WhatsApp message, set a reminder or hand a task to another AI, call the matching tool. Calling a tool only suggests the action. The person must allow it, so never say it is done.
 The time now is ${now.toString()}.${facts.length ? `\nThings this person asked you to remember:\n${facts.map((f) => `- ${f}`).join('\n')}` : ''}`;
 
-const NO_BRAIN = 'I need a brain for that one. Google\'s Gemini gives you one free, and I can use it right here in the chat.';
+const NO_BRAIN = 'I can\'t answer that one by myself. I can search for it, or hand it to an AI app you already have.';
 
 function cannotOpen(name, env) {
   if (env.phoneApp) return `I can't find an app called ${name} on this phone. Check the name, or open it from your Home Screen.`;
@@ -45,8 +46,11 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
+
+// What the chat says above a piece of writing.
+const wrote = (writing) => ({ type: 'write', writing, by: 'commands', text: needsTopic(writing) ? 'Yes. What is it about? Pick one, or type it.' : 'Here you go. You can change any word.' });
 
 export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Fills in a number the person used before. The card still shows it for checking.
@@ -58,6 +62,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
     return gate.suggest(raw);
   };
 
+  let askedTopic = null; // set after "What is it about?", so the next message can be just "coffee"
   let askedCity = null; // set after "Which city?", so the next message can be just "Delhi"
 
   // Facts and weather from the internet, once the person has turned look-ups on.
@@ -103,7 +108,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       return { type: 'answer', by: 'commands', text: env.platform === 'desktop' ? 'I can do that once XO\'s free browser add-on is on this laptop. The steps are in Settings, under "Your browser".' : 'I can only work in a browser on your laptop. Browsers on the iPad and phone do not let me.' };
     }
     const brain = plan.mode === 'goal' ? await getBrain() : null;
-    if (plan.mode === 'goal' && !brain?.canSuggest) return { type: 'answer', by: 'commands', text: 'For an open task like that I need the free Gemini brain, or Ollama. Without one, I can follow exact steps, such as "open example.com, click Contact and type hello in Message".', ...(!brain && { offerBrain: text }) };
+    if (plan.mode === 'goal' && !brain?.canSuggest) return { type: 'answer', by: 'commands', text: 'I can\'t plan an open task like that by myself. I can follow exact steps, such as "open example.com, click Contact and type hello in Message".' };
     return { type: 'request', requests: [gate.suggest({ kind: 'use_browser', params: { plan: JSON.stringify(plan), brain: brain?.id } })], text: '', by: 'commands' };
   }
 
@@ -123,6 +128,11 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         if (skill) return { type: 'skill', skill };
       }
 
+      const waitingTopic = step ? null : askedTopic;
+      if (!step) askedTopic = null;
+      const chat = smallTalk(text, now());
+      if (chat) return { type: 'answer', text: chat, by: 'commands' };
+
       if (asksForPaper(text)) return { type: 'answer', text: 'Here is your newspaper.', by: 'commands', openScreen: 'paper' };
       // Calendar and email are handled before any brain, and what they hold never reaches one.
       const connected = await connectors?.(text, signal);
@@ -130,17 +140,23 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const post = readPostCommand(text, now());
       if (post) return { by: 'commands', ...post };
 
+      // XO writes everyday things itself. A strong brain, if the person added one, writes them better.
+      const writing = readWriting(text);
+      if (writing?.kind === 'caption') return { type: 'post_draft', write: Boolean(writing.topic), draft: { text: writing.topic, hi: writing.hi }, by: 'commands' };
+      if (writing && !(await getBrain().catch(() => null))?.canSuggest) {
+        if (needsTopic(writing) && !step) askedTopic = writing;
+        return wrote(writing);
+      }
+
       // "Test my website" opens it in the browser when the add-on is there. Anything about Google goes to the website check.
       const tests = readBrowse(text)?.mode === 'test' && /\btest\b/i.test(text) && !/\b(?:seo|speed|google|rank\w*)\b/i.test(text);
       const site = readSiteCheck(text);
       if (site && !(tests && await browser?.version())) return { type: 'answer', by: 'commands', text: site.address ? 'I can check that page. Look at the address first.' : 'I can check your website. Which page?', offerSite: site };
 
       // Building happens on its own screen, which the person opens with a tap. Its code never enters the chat.
-      const build = readBuild(text);
+      const build = !writing && readBuild(text);
       if (build) return { type: 'build', words: build.words, by: 'commands', text: build.words ? 'Yes. I will build it on the Build screen, where you can use it and change it.' : 'Your prototypes are on the Build screen.' };
 
-      const chat = smallTalk(text, now());
-      if (chat) return { type: 'answer', text: chat, by: 'commands' };
       if (asksWhatXoKnows(text)) {
         const facts = await getFacts();
         return { type: 'answer', text: facts.length ? `You asked me to remember:\n${facts.map((f) => `• ${f}`).join('\n')}` : 'Nothing yet. Tell me with "remember that ...".', by: 'commands' };
@@ -174,6 +190,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (command.type === 'chat') {
         const bulletin = bulletins && readBulletin(text);
         if (bulletin) return tell(text, bulletin, signal);
+        if (waitingTopic && text.trim().split(/\s+/).length <= 12 && !isPlainQuestion(text)) return wrote({ ...waitingTopic, topic: text.trim().replace(/^(?:it(?:'s| is) )?(?:about|on)\s+/i, '').replace(/[.!]+$/, '') });
         brain = await getBrain();
         const city = step ? null : askedCity;
         if (!step) askedCity = null;
@@ -196,7 +213,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
             unsure = form.sure < SURE;
           }
         }
-        if (!brain && command.type === 'chat') return { type: 'answer', text: NO_BRAIN, by, offerBrain: text, offerSearch: text };
+        if (!brain && command.type === 'chat') return { type: 'answer', text: NO_BRAIN, by, offerApps: text, offerSearch: text };
         // A small model cannot call tools reliably, but it can sort a sentence.
         if (!sorts && brain?.sort && !isPlainQuestion(text)) {
           command = readIntent(await brain.sort(text, { signal }), text, now());
@@ -220,7 +237,15 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const recent = history.slice(-HISTORY);
       while (recent.length && recent[0].role !== 'user') recent.shift();
       const messages = [{ role: 'system', content: rules(now(), (await getFacts()).slice(-40)) }, ...recent, { role: 'user', content: text }];
-      const reply = await brain.reply({ messages, tools: brain.canSuggest ? toolList() : [], onText, signal });
+      let reply;
+      try {
+        reply = await brain.reply({ messages, tools: brain.canSuggest ? toolList() : [], onText, signal });
+      } catch (error) {
+        if (error.name === 'AbortError') throw error;
+        // The brain is busy, offline or its free limit is used up. XO still does what it can.
+        if (writing) return { ...wrote(writing), text: `${error.message} So I wrote this one myself.` };
+        return { type: 'answer', text: error.message, by: brain.id, offerApps: text, offerSearch: text };
+      }
 
       const requests = [];
       const problems = [];

@@ -114,7 +114,7 @@ test('no key: words in the chat become a page, changes work, Undo works, and wha
   await page.getByRole('button', { name: '‹ All prototypes' }).click();
   await page.getByLabel('What should XO build?').fill('a weather map of the world');
   await page.getByRole('button', { name: 'Build it' }).click();
-  await status.getByText(/cannot write new code by myself/).waitFor();
+  await status.getByText(/can't write new code by myself/).waitFor();
   await page.getByRole('button', { name: /^Delete Goa/ }).click();
   await page.getByRole('button', { name: /^Delete Goa/ }).click();
   await page.getByRole('heading', { name: 'Yours' }).waitFor({ state: 'detached' });

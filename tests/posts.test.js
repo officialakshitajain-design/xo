@@ -22,7 +22,7 @@ test('sentences: captions, plans, lists and ads', () => {
   for (const t of ['show my posts', 'my planned posts', 'what posts are planned?']) assert.equal(readPostCommand(t, NOW)?.type, 'post_list', t);
   for (const t of ['how are my ads doing?', 'show me my campaigns', 'run an ad on Instagram', 'boost my last post']) assert.equal(readPostCommand(t, NOW)?.type, 'ads', t);
   for (const t of ['write a linkedin post about my project', 'write a caption for my YouTube video', 'post office near me', 'what is a caption', 'open Instagram', 'schedule a meeting tomorrow', 'ask ChatGPT to write a caption for my beach photo']) assert.equal(readPostCommand(t, NOW), null, t);
-  assert.equal(needsBrain('write a caption for my cafe reel'), true);
+  assert.equal(needsBrain('write a caption for my cafe reel'), false);
   assert.equal(needsBrain('show my posts'), false);
   assert.equal(needsBrain('plan a post about tea on Friday at 6 pm'), false);
 });

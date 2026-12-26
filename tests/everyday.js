@@ -46,7 +46,7 @@ export const EVERYDAY = [
   { say: 'What is compound interest?', want: 'chat' },
   { say: 'How are you today?', want: 'chat' },
   { say: 'mujhe neend nahi aa rahi, kya karu?', want: 'chat' },
-  { say: 'Give me three ideas for a reel about coffee', want: 'chat' },
+  { say: 'Give me three ideas for a reel about coffee', want: 'write' },
   { say: 'Why does WhatsApp need my phone number?', want: 'chat' },
   { say: 'Is it better to open a savings account or a fixed deposit?', want: 'chat' },
   { say: 'What should I say to my boss if I am late?', want: 'chat' },

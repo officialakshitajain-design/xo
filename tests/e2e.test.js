@@ -521,7 +521,7 @@ test('iPad: greets, opens Notes after Allow, and late speech cannot refill the b
   await context.close();
 });
 
-test('answers by itself, looks things up only after a yes, and adds the free brain from the chat', async () => {
+test('answers by itself, looks things up only after a yes, and takes the free brain from Settings', async () => {
   const { page, say, go, context, shot, errors } = await start('tablet', { serviceWorkers: 'block' });
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   const online = [];
@@ -548,12 +548,22 @@ test('answers by itself, looks things up only after a yes, and adds the free bra
   assert.deepEqual(online, ['Kalpana Chawla']);
   assert.equal(await page.getByText('who is Kalpana Chawla', { exact: true }).count(), 1);
   await say('write a poem about rain');
-  await page.getByRole('button', { name: 'Add the free brain' }).click();
+  await page.getByText("I can't answer that one by myself").waitFor();
+  assert.equal(await page.getByText(/Gemini key|free brain/).count(), 0); // the chat never asks for a key
+  await page.getByRole('button', { name: 'Ask ChatGPT' }).click();
+  assert.equal(await page.locator('.permission').last().getByLabel('Task').inputValue(), 'write a poem about rain');
+  await go('Settings');
+  await page.getByRole('radio', { name: /Gemini/ }).check();
   await page.getByLabel('Gemini key').fill('test-key-123');
   await shot('tablet-add-brain');
   await page.getByRole('button', { name: 'Save and check' }).click();
+  await page.getByText('Gemini is ready.').waitFor();
+  await go('Chat');
+  await say('write a poem about rain');
   await page.getByText('Here is a short poem.').waitFor();
   assert.equal(await last.innerText(), 'Here is a short poem.');
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
   await go('Settings');
   assert.ok(await page.getByRole('radio', { name: /Gemini/ }).isChecked());
   await page.getByLabel(/Look up facts/).uncheck();
@@ -647,5 +657,86 @@ test('Always allow never applies to a guess', async () => {
   await page.getByText('I am not sure I understood').waitFor();
   await page.locator('.permission:not(.finished)').getByRole('button', { name: 'Allow', exact: true }).waitFor();
   assert.equal((await opened()).length, 1);
+  await context.close();
+});
+
+test('reopening the chat brings back requests, scripts and buttons, and runs nothing', async () => {
+  const { page, say, go, opened, context, shot, errors } = await start('tablet', { serviceWorkers: 'block' });
+  const reopen = async () => { await page.reload(); await page.waitForSelector('html[data-ready=yes]'); };
+  await say('YouTube pe lofi music search karo');
+  await page.locator('.permission').waitFor();
+  await reopen();
+  const card = page.locator('.permission').last();
+  assert.equal(await card.getByLabel('Search for').inputValue(), 'lofi music');
+  assert.deepEqual(await opened(), []);
+  await shot('tablet-reopened');
+  await card.getByRole('button', { name: 'Allow', exact: true }).click();
+  assert.deepEqual(await opened(), ['https://www.youtube.com/results?search_query=lofi%20music']);
+  await reopen();
+  await page.getByText('You allowed this').waitFor();
+  await page.getByText('lofi music', { exact: true }).waitFor();
+  assert.deepEqual(await opened(), []);
+  await page.getByRole('button', { name: 'Do it again' }).click();
+  await page.locator('.permission').last().getByRole('button', { name: "Don't allow" }).click();
+  await page.waitForTimeout(300); // the choice is being saved
+  await reopen();
+  await page.getByText('You did not allow this').waitFor();
+
+  // Always allowed or not, a saved request never runs by itself.
+  await say('open youtube');
+  await page.getByRole('button', { name: 'Always allow opening YouTube' }).click();
+  await say('open youtube');
+  await page.getByText('Done, because you always allow').waitFor();
+  await reopen();
+  assert.deepEqual(await opened(), []);
+
+  await say('Write a trial reel script for my Instagram');
+  await page.getByText('What is it about?').waitFor();
+  await shot('tablet-script-topic');
+  await reopen();
+  await page.getByRole('button', { name: 'Skincare' }).click();
+  const script = page.getByLabel(/^Reel script\. /);
+  assert.match(await script.inputValue(), /Trial reel script: skincare[\s\S]*sunscreen/);
+  await shot('tablet-script');
+  await page.getByRole('button', { name: 'In Hinglish' }).click();
+  assert.match(await script.inputValue(), /Har subah sunscreen/);
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await page.getByRole('button', { name: 'Copied' }).waitFor();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Har subah sunscreen/);
+  await script.fill('My own words');
+  await reopen();
+  assert.equal(await script.inputValue(), 'My own words');
+
+  await say('reel script likh do');
+  await say('pottery');
+  await page.getByText('Reel script: pottery').or(page.getByLabel(/^Reel script\. /).nth(1)).last().waitFor();
+  assert.match(await page.getByLabel(/^Reel script\. /).last().inputValue(), /pottery/);
+  await say('Riya ke liye birthday message likho');
+  await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
+  assert.match(await page.locator('.permission').last().getByLabel('Message', { exact: true }).inputValue(), /Happy birthday, Riya!/);
+  assert.equal(await page.getByText(/Gemini key|free brain/).count(), 0);
+
+  // Chats from version 19 and older saved only the words.
+  await page.evaluate(() => new Promise((done) => { const o = indexedDB.open('xo'); o.onsuccess = () => { const t = o.result.transaction('messages', 'readwrite').objectStore('messages'); t.clear(); t.put({ id: 'a', at: '2026-12-26T10:00:00.000Z', role: 'user', content: 'YouTube pe lofi music search karo' }); t.put({ id: 'b', at: '2026-12-26T10:00:01.000Z', role: 'assistant', content: '(I prepared: Search YouTube)' }).onsuccess = done; }; }));
+  await reopen();
+  assert.equal(await page.getByText('(I prepared').count(), 0);
+  await page.getByRole('button', { name: 'Show it again' }).click();
+  await page.locator('.permission').last().getByLabel('Search for').waitFor();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert.ok(overflow <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('iPad: greets in German, French, Spanish and Tamil with no brain and no internet', async () => {
+  const { page, say, errors, context, shot } = await start('tablet');
+  await context.setOffline(true);
+  for (const [text, reply] of [['Wie gehts?', 'Mir geht es gut, danke!'], ['Bonjour', 'Bonjour !'], ['¿Cómo estás?', 'Muy bien'], ['வணக்கம்', 'வணக்கம்!']]) {
+    await say(text);
+    await page.locator('#chat, main').first().getByText(reply).last().waitFor();
+  }
+  assert.equal(await page.getByText("I can't answer that one").count(), 0);
+  await shot('ipad-small-talk');
+  assert.deepEqual(errors, []);
   await context.close();
 });

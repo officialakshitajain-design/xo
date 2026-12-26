@@ -108,7 +108,7 @@ test('CHAT: browser work shows a card, and says what is missing', async () => {
   assert.equal(r.requests[0].always, null);
   assert.match((await agentWith('').handle('open example.com and click Contact')).text, /add-on/);
   assert.match((await agentWith('', { platform: 'ios' }).handle('open example.com and click Contact')).text, /laptop/);
-  assert.match((await agentWith('1.0').handle('in my browser, find red shoes on shop.com')).text, /Gemini brain/);
+  assert.match((await agentWith('1.0').handle('in my browser, find red shoes on shop.com')).text, /exact steps/);
   const g = await agentWith('1.0', undefined, brainOf()).handle('in my browser, find red shoes on shop.com');
   assert.match(g.requests[0].note, /goes to Google/);
 });

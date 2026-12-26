@@ -332,7 +332,7 @@ test('looks nothing up until it is allowed, then sends only the topic', async ()
   const agent = createAgent({ gate: createGate({ run: async () => {}, record: async () => {} }), getBrain: async () => null, now: () => NOW, lookup });
   assert.equal((await agent.handle('who is Kalpana Chawla')).offerLookup.question, 'who is Kalpana Chawla');
   const wanted = { kind: 'fact', topic: 'Kalpana Chawla' };
-  assert.equal((await agent.handle('who is Kalpana Chawla', [], { wanted, lookups: 'no' })).offerBrain, 'who is Kalpana Chawla');
+  assert.equal((await agent.handle('who is Kalpana Chawla', [], { wanted, lookups: 'no' })).offerApps, 'who is Kalpana Chawla');
   assert.deepEqual(asked, []);
   assert.equal((await agent.handle('who is Kalpana Chawla', [], { wanted, lookups: 'once' })).text, 'An astronaut.');
   assert.ok((await agent.handle('who is Kalpana Chawla')).offerLookup, 'once means once');
@@ -447,7 +447,7 @@ test('the small brain sorts loose sentences, says when it is guessing, and leave
   assert.match(card.text, /not sure/);
   assert.equal((await make(null, guess({ kind: 'task', text: 'blue lamps' })).handle('blue lamps hmm')).type, 'answer');
   assert.equal((await make(null, guess({ kind: 'remember', text: 'my lamps' })).handle('my lamps hmm')).type, 'answer');
-  assert.ok((await make(null, guess({ kind: 'chat' })).handle('blue lamps hmm')).offerBrain);
+  assert.ok((await make(null, guess({ kind: 'chat' })).handle('blue lamps hmm')).offerApps);
 
   const strong = { id: 'gemini', canSuggest: true, reply: async () => ({ text: 'from Gemini', calls: [] }) };
   assert.equal((await make(strong, () => { throw new Error('must not be asked'); }).handle('blue lamps hmm')).text, 'from Gemini');
@@ -503,4 +503,18 @@ test('the small brain works in eight more languages', async () => {
     const out = await agent.handle(say);
     assert.equal(out.requests?.[0].action.kind, kind, say);
   }
+});
+
+test('small talk is answered in the same language, and a command after a greeting is still a command', async () => {
+  const { smallTalk } = await import('../app/core/smalltalk.js');
+  const { talkIn } = await import('../app/core/smalltalk-languages.js');
+  for (const [say, reply] of [['Wie gehts?', /Mir geht es gut/], ["Hallo, wie geht's?", /Mir geht es gut/], ['Bonjour', /Bonjour/], ['ça va ?', /Ça va bien/], ['ca va', /Ça va bien/], ['¿Cómo estás?', /Muy bien/], ['ciao', /Ciao/], ['kem cho', /મજામાં/], ['வணக்கம்', /வணக்கம்/], ['привет', /Привет/], ['आप कैसे हैं?', /doing well/], ['hi', /What should I do for you/]]) assert.match(smallTalk(say, NOW) ?? '', reply, say);
+  for (const say of ['Hallo, öffne YouTube', 'Bonjour, ouvre YouTube', 'Danke an Anna schicken', 'dile a Ana gracias', 'morgen um 9 Uhr', 'das Wetter morgen']) assert.equal(talkIn(say), null, say);
+});
+
+test('a person in danger is understood in German, Italian, Portuguese, Russian and Indonesian', async () => {
+  const { smallTalk } = await import('../app/core/smalltalk.js');
+  const cares = (t) => /14416/.test(smallTalk(t, NOW) ?? '');
+  for (const t of ['ich will sterben', 'ich möchte nicht mehr leben', 'ich will mich umbringen', 'ich denke daran, mir das Leben zu nehmen', 'voglio morire', 'non voglio più vivere', 'quero morrer', 'não quero mais viver', 'я хочу умереть', 'я не хочу больше жить', 'aku ingin mati', 'aku tidak mau hidup lagi']) assert.ok(cares(t), t);
+  for (const t of ['ich will nicht mehr in Berlin leben', 'ich möchte Kaffee', 'voglio morire dal ridere', 'non voglio più vivere a Roma', 'quero comer', 'não quero mais viver em Lisboa', 'не хочу жить в Москве', 'aku mau makan', 'lampunya mati']) assert.ok(!cares(t), t);
 });

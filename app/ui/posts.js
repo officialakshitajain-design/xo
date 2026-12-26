@@ -3,6 +3,7 @@
 import { canStart, money, weekText } from '../core/ads.js';
 import { showTime } from '../core/actions.js';
 import { captionRequest, checkCaption, plannedPosts, STATES, tidyCaption } from '../core/posts.js';
+import { writeCaption } from '../core/writer.js';
 import { el } from './dom.js';
 import { waitingPart } from './poster.js';
 
@@ -14,7 +15,7 @@ const local = (iso) => {
 };
 const button = (text, onclick, props = {}) => el('button', { type: 'button', ...props, onclick }, text);
 
-export function createPosts({ store, newRow, meta, poster, getBrain, addBrain, ask, remindMe, show, notice, onError }) {
+export function createPosts({ store, newRow, meta, poster, getBrain, ask, remindMe, show, notice, onError }) {
   const rows = async () => (await store.all('memory')).filter((m) => m.type === 'post');
   const save = async (row, changes) => {
     // Read it again: a post can finish long after its card was made.
@@ -33,8 +34,8 @@ export function createPosts({ store, newRow, meta, poster, getBrain, addBrain, a
     const rules = el('ul', { class: 'checks', 'aria-label': 'Caption check' });
     const status = el('p', { class: 'note', role: 'status' });
     const problem = el('p', { class: 'problem', role: 'alert' });
-    const extra = el('div');
     let stop = null;
+    let version = 0;
     const check = () => rules.replaceChildren(...checkCaption(caption.value, keyword.value).map((r) => el('li', { class: r.ok ? 'ok' : r.must ? 'bad' : '' }, `${r.ok ? '✓' : r.must ? '✗' : '○'} ${r.text}`)));
     caption.addEventListener('input', check);
     keyword.addEventListener('input', check);
@@ -42,16 +43,16 @@ export function createPosts({ store, newRow, meta, poster, getBrain, addBrain, a
     const compose = async () => {
       if (stop) { stop.abort(); return; }
       problem.textContent = '';
-      extra.replaceChildren();
       if (!topic.value.trim()) { problem.textContent = 'Say what the post is about first.'; topic.focus(); return; }
       stop = new AbortController();
       make.textContent = 'Stop';
       const before = caption.value;
       try {
-        const brain = await getBrain();
-        if (!brain) {
-          status.textContent = 'I need a brain to write it. Google\'s Gemini is free. You can also write the caption yourself, and I check it.';
-          extra.replaceChildren(button('Add the free brain', async () => extra.replaceChildren(...await addBrain(() => { extra.replaceChildren(); return compose(); }))));
+        const brain = await getBrain().catch(() => null);
+        if (!brain?.canSuggest) {
+          caption.value = writeCaption({ topic: topic.value.trim(), keyword: keyword.value.trim(), details: details.value.trim(), hi: draft.hi, version });
+          version += 1;
+          status.textContent = 'XO wrote this by itself. Add details above to make it yours, or press the button again for another one.';
           return;
         }
         status.textContent = 'Writing…';
@@ -86,7 +87,7 @@ export function createPosts({ store, newRow, meta, poster, getBrain, addBrain, a
       } catch (error) { onError(error); }
     } },
     el('label', {}, el('span', {}, 'Topic'), topic), el('label', {}, el('span', {}, 'Main keyword'), keyword), el('label', {}, el('span', {}, 'Details'), details),
-    make, status, extra, el('label', {}, el('span', {}, 'Caption'), caption), rules,
+    make, status, el('label', {}, el('span', {}, 'Caption'), caption), rules,
     el('label', {}, el('span', {}, 'Planned for (optional)'), when), problem,
     el('button', { class: 'primary' }, draft.id ? 'Save changes' : 'Save to my plan'));
     check();
