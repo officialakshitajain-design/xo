@@ -197,7 +197,7 @@ export function changeSpec(spec, words, now = new Date()) {
   for (const part of parts) { out = one(out, part); if (!out) return null; }
   return JSON.stringify(out) === JSON.stringify(spec) ? null : out;
 }
-export const CHANGE_HELP = 'Without a brain I can change the title, the line under it, colours, dark or light, text size and the list. Try "make it blue", "call it Riya\'s bakery" or "add Brownies - 80".';
+export const CHANGE_HELP = 'I can change the title, the line under it, colours, dark or light, text size and the list. Try "make it blue", "call it Riya\'s bakery" or "add Brownies - 80".';
 
 // ---------- code from a brain ----------
 

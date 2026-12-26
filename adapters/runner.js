@@ -50,6 +50,7 @@ export function createRunner({ platform, phone = null, connectors = null, browse
       const text = calendarFile(p, { id: `${win.crypto.randomUUID()}@xo` });
       return download(new win.File([text], 'reminder.ics', { type: 'text/calendar' }));
     },
+    copy: ({ text }) => win.navigator.clipboard.writeText(text).catch(() => { throw new Error('Your browser did not allow copying. Hold your finger on the text and choose Copy.'); }),
     hand_off: ({ app, task }) => {
       const copied = win.navigator.clipboard.writeText(task);
       open(appLink(app, platform));

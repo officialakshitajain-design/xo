@@ -29,7 +29,7 @@ export function createGeminiBrain({ key, model = GEMINI_MODEL, fetch = (...a) =>
         method: 'POST', signal, body: JSON.stringify(body),
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       });
-      if (!response.ok) throw new Error(PROBLEMS[response.status] || `Gemini is not answering right now (${response.status}). Try again in a minute.`);
+      if (!response.ok) throw Object.assign(new Error(PROBLEMS[response.status] || `Gemini is not answering right now (${response.status}). Try again in a minute.`), { status: response.status });
 
       let text = '';
       const calls = [];

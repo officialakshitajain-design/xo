@@ -136,6 +136,15 @@ export const ACTIONS = {
     fields: [{ key: 'task', label: 'Task', long: true }],
     note: (p) => `The task is copied and ${APPS[p.app].name} opens. Paste it there. The answer stays in that app.`,
   },
+  copy: {
+    about: 'Copy text that XO wrote.',
+    internal: true, // only the Copy button next to the text can suggest this
+    args: { text: 'the text' },
+    required: ['text'],
+    check: (p) => ({ text: need(clean(p.text, 8000), 'The text') }),
+    title: () => 'Copy the text',
+    fields: [],
+  },
   use_browser: {
     about: 'Work in the browser on the laptop.',
     internal: true, // comes only from the person's own words, never from a brain

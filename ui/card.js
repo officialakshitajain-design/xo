@@ -10,7 +10,7 @@ const localTime = (iso) => {
 };
 const shown = (field, value) => (field.type === 'datetime-local' ? localTime(value) : value ?? '');
 
-export function permissionCard(request, gate, { onDone, onError }) {
+export function permissionCard(request, gate, { onDone, onError, onDecided = () => {} }) {
   let current = request;
   let valid = true;
   const title = el('h3', {}, current.title);
@@ -72,13 +72,34 @@ export function permissionCard(request, gate, { onDone, onError }) {
     const { action, always } = current;
     let running;
     try { running = gate.allow(current.id, current.print, { fromNowOn }); } catch (error) { problem.textContent = error.message; return; }
+    onDecided('allowed', action);
     finish(fromNowOn ? `You always allow ${always.label}. Undo it in Settings.` : 'You allowed this');
     running.then(() => onDone?.(action), (error) => { card.querySelector('.asks').textContent = 'Allowed, but it did not work'; onError?.(error); });
   };
   allow.addEventListener('click', () => approve(false));
   allowAlways.addEventListener('click', () => approve(true));
-  refuse.addEventListener('click', () => { gate.refuse(current.id); finish('You did not allow this'); });
+  refuse.addEventListener('click', () => { gate.refuse(current.id); onDecided('refused', current.action); finish('You did not allow this'); });
   refresh();
+  return card;
+}
+
+// Copies exactly the text next to the button. The tap on Copy is the yes, so there is no second question.
+export function copyButton(getText, gate, { onError }) {
+  const button = el('button', { type: 'button', class: 'primary' }, 'Copy');
+  button.addEventListener('click', () => {
+    try {
+      const request = gate.suggest({ kind: 'copy', params: { text: getText() } });
+      gate.allow(request.id, request.print).then(() => { button.textContent = 'Copied'; setTimeout(() => { button.textContent = 'Copy'; }, 2000); }, onError);
+    } catch (error) { onError(error); }
+  });
+  return button;
+}
+
+// A request from earlier in the chat, after XO was closed and opened again.
+export function pastCard({ title, state }, detail, showAgain) {
+  const card = el('section', { class: 'permission finished', 'aria-label': 'Earlier request' },
+    el('p', { class: 'asks' }, { allowed: 'You allowed this', refused: 'You did not allow this' }[state] ?? 'Still waiting for you'), el('h3', {}, title), detail && el('p', { class: 'note' }, detail),
+    el('button', { type: 'button', onclick: () => showAgain(card) }, state === 'waiting' ? 'Open this request' : 'Do it again'));
   return card;
 }
 

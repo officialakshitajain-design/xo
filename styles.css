@@ -264,3 +264,15 @@ input[type=range] { width: 100%; min-height: 44px; padding: 0 !important; border
 .opinion { border: 1px solid var(--line); border-radius: 14px; padding: 1rem; background: var(--panel); }
 .opinion h3 { margin: 1rem 0 .25rem; }
 .opinion p { margin: 0; }
+
+.writing { max-width: 720px; margin: 0 0 1.25rem; }
+.writing .draft { resize: none; overflow: hidden; line-height: 1.55; padding: 1rem; border-radius: 14px; margin-bottom: .75rem; }
+.writing .buttons { flex-wrap: wrap; margin-bottom: .75rem; }
+.writing .buttons > * { flex: 0 1 auto; width: auto; }
+.writing details { margin-bottom: .75rem; }
+.writing details button { margin-top: .5rem; }
+.examples.chips { display: flex; flex-wrap: wrap; margin-bottom: .75rem; }
+.offer.more { display: flex; flex-wrap: wrap; gap: .5rem; }
+.offer.more .source { flex-basis: 100%; margin: 0; }
+.inline button { white-space: nowrap; }
+.permission.finished > button { min-height: 40px; }
