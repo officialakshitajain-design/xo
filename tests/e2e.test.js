@@ -672,6 +672,7 @@ test('reopening the chat brings back requests, scripts and buttons, and runs not
   await shot('tablet-reopened');
   await card.getByRole('button', { name: 'Allow', exact: true }).click();
   assert.deepEqual(await opened(), ['https://www.youtube.com/results?search_query=lofi%20music']);
+  await page.waitForTimeout(300); // the choice is being saved
   await reopen();
   await page.getByText('You allowed this').waitFor();
   await page.getByText('lofi music', { exact: true }).waitFor();
@@ -737,6 +738,28 @@ test('iPad: greets in German, French, Spanish and Tamil with no brain and no int
   }
   assert.equal(await page.getByText("I can't answer that one").count(), 0);
   await shot('ipad-small-talk');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('iPad: everyday requests work with no key, a task is ticked off, and screens open from the chat', async () => {
+  const { page, say, go, context, errors, shot } = await start('tablet', { serviceWorkers: 'block' });
+  await say('har roz subah 8 baje pani peene ka yaad dilana');
+  const card = page.locator('.permission').last();
+  assert.equal(await card.getByLabel('Remind me to').inputValue(), 'pani peene');
+  assert.equal(await card.getByLabel('How often').inputValue(), 'daily');
+  await say('add task buy milk');
+  await page.getByText('Added to your tasks: buy milk').waitFor();
+  await say('buy milk ho gaya');
+  await page.getByText('Done: buy milk').waitFor();
+  await say('aaj ka schedule');
+  await page.getByRole('button', { name: 'Open Google Calendar' }).click();
+  await page.getByRole('heading', { name: 'Open Google Calendar' }).waitFor();
+  await shot('tablet-everyday');
+  await say('settings');
+  await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
+  await go('Tasks');
+  await page.getByRole('heading', { name: 'Done' }).waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });

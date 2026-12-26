@@ -276,3 +276,7 @@ input[type=range] { width: 100%; min-height: 44px; padding: 0 !important; border
 .offer.more .source { flex-basis: 100%; margin: 0; }
 .inline button { white-space: nowrap; }
 .permission.finished > button { min-height: 40px; }
+.row.title { margin-bottom: .75rem; }
+.row.title h1 { margin: 0; }
+.permission.past > button { width: auto; justify-self: start; align-self: flex-start; }
+input[type=file]::file-selector-button { min-height: 44px; margin-right: .75rem; padding: .5rem 1rem; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }

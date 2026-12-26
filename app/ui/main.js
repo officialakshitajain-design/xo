@@ -325,7 +325,7 @@ const viewOf = (result, text) => {
   if (AGAIN.includes(result.type) || result.offerLookup || result.offerBulletins || result.offerSite || result.offerConnect || result.items?.length) return { type: 'again', text };
   if (result.type === 'screen') return { type: 'screen', screen: result.screen, words: result.words };
   if (result.type === 'build') return { type: 'build', words: result.words };
-  if (result.offerSearch || result.offerApps || result.source) return { type: 'more', search: result.offerSearch, apps: result.offerApps, source: result.source, link: result.link };
+  if (result.offerSearch || result.offerApps || result.source || result.offerOpen) return { type: 'more', open: result.offerOpen, search: result.offerSearch, apps: result.offerApps, source: result.source, link: result.link };
   return null;
 };
 
@@ -352,6 +352,7 @@ function viewPart(view, row) {
   const part = el('div', { class: 'offer more' });
   const ask = (raw) => () => { try { part.after(showRequest(gate.suggest(raw))); } catch (error) { oops(error); } };
   if (view.source) part.append(el('p', { class: 'source' }, el('a', { href: /^https:\/\//.test(view.link) ? view.link : null, target: '_blank', rel: 'noopener' }, view.source)));
+  if (Object.hasOwn(APPS, view.open ?? '')) part.append(button(`Open ${APPS[view.open].name}`, ask({ kind: 'open_app', params: { app: view.open } }), false));
   if (view.search) part.append(button('Google it', ask({ kind: 'search', params: { query: view.search } }), false));
   if (view.apps) part.append(...['chatgpt', 'gemini', 'claude'].map((app) => button(`Ask ${APPS[app].name}`, ask({ kind: 'hand_off', params: { app, task: view.apps } }), false)));
   return part;
@@ -388,6 +389,9 @@ async function showResult(result, live, asked) {
   if (result.type === 'task') {
     await store.put('tasks', newRow({ title: result.title, done: false }));
     live.textContent = `Added to your tasks: ${result.title}`;
+  } else if (result.type === 'task_done') {
+    await store.put('tasks', { ...result.task, done: true, changed: new Date().toISOString() });
+    live.textContent = `Done: ${result.task.title}`;
   } else if (result.type === 'remember') {
     await store.put('memory', newRow({ type: 'fact', text: result.fact }));
     live.textContent = `I will remember: ${result.fact}`;
@@ -428,7 +432,7 @@ async function showResult(result, live, asked) {
   const row = newRow({ role: 'assistant', content: result.remember ?? live.textContent, ...(view && { view }) });
   if (view && view.type !== 'again') feed.append(viewPart(view, row) ?? '');
   // These are built above, with buttons of their own, so only the search is still missing.
-  if (view?.type === 'again' && result.offerSearch) feed.append(viewPart({ type: 'more', search: result.offerSearch }, row));
+  if (view?.type === 'again' && (result.offerSearch || result.offerOpen)) feed.append(viewPart({ type: 'more', search: result.offerSearch, open: result.offerOpen }, row));
   await store.put('messages', row);
   if (result.openScreen) await show(result.openScreen);
 }

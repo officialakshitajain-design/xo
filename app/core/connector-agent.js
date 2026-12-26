@@ -39,7 +39,7 @@ export function createConnectorAgent({ gate, isConnected, read, now = () => new 
         const { title, when } = wanted.action.params;
         return { type: 'request', requests: [gate.suggest({ kind: 'reminder', params: { title, when, via: 'google' } })], text: '', by: 'commands' };
       }
-      return answer(`${CONNECTORS[wanted.connector].name} is not connected yet.`, { offerConnect: true });
+      return answer(`${CONNECTORS[wanted.connector].name} is not connected to me yet. You can open it yourself, or connect it once so I can show it here.`, { offerConnect: true, offerOpen: wanted.connector === 'calendar' ? 'calendar' : 'gmail' });
     }
     try {
       if (wanted.type === 'action') {

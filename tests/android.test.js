@@ -84,12 +84,12 @@ test('phone app: a timed WhatsApp message keeps its words and its time', async (
 });
 
 test('phone app: opens other installed apps by name, and brains are not told which exist', async () => {
-  addInstalledApps([{ name: 'Swiggy: Food & Instamart', package: 'in.swiggy.android' }, { name: 'Instagram', package: 'com.instagram.android' }]);
-  assert.equal(findApp('swiggy'), 'phone:in.swiggy.android');
+  addInstalledApps([{ name: 'Rapido: Bike Taxi', package: 'com.rapido.passenger' }, { name: 'Instagram', package: 'com.instagram.android' }]);
+  assert.equal(findApp('rapido'), 'phone:com.rapido.passenger');
   assert.equal(findApp('instagram'), 'instagram');
   const { toolList } = await import('../app/core/actions.js');
-  assert.ok(!JSON.stringify(toolList()).includes('wiggy'));
-  delete APPS['phone:in.swiggy.android'];
+  assert.ok(!JSON.stringify(toolList()).includes('apido'));
+  delete APPS['phone:com.rapido.passenger'];
 });
 
 test('phone app: a large file arrives whole and in order', async () => {

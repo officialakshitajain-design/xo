@@ -162,7 +162,7 @@ export function readConnectorCommand(input, now = new Date()) {
 
   // With the calendar connected, a reminder is saved there, so it alerts on every device.
   const other = readCommand(input, now);
-  if (other.type === 'action' && other.action.kind === 'reminder' && other.action.params.via !== 'alarm') {
+  if (other.type === 'action' && other.action.kind === 'reminder' && other.action.params.via !== 'alarm' && !other.action.params.repeat) {
     return { type: 'action', connector: 'calendar', optional: true, action: { kind: 'calendar_add', params: { title: capital(other.action.params.title), when: other.action.params.when, minutes: 15, alert: '0' } } };
   }
   return null;

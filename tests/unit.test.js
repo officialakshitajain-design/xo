@@ -291,7 +291,7 @@ test('open an app: Apple apps on the iPad, and a plain answer for the rest', asy
   const ipad = make('ios');
   for (const text of ['Open Notes', 'open the notes app', 'notes kholo', 'open Files', 'open reminders']) assert.equal((await ipad.handle(text)).type, 'request', text);
   assert.equal((await ipad.handle('Open Notes')).requests[0].action.params.app, 'notes');
-  for (const text of ['open camera', 'open Settings', 'launch calculator', 'camera kholo']) assert.match((await ipad.handle(text)).text, /can't open .* on an iPad/, text);
+  for (const text of ['open camera', 'launch calculator', 'camera kholo']) assert.match((await ipad.handle(text)).text, /can't open .* on an iPad/, text);
   assert.match((await make('desktop').handle('open Notes')).text, /only open it on your iPad/);
   assert.match((await make('desktop').handle('open camera')).text, /from a browser/);
   assert.ok(!/can't open/.test((await ipad.handle('open a savings account')).text));

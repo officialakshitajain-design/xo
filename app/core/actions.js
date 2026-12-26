@@ -34,7 +34,8 @@ export const showTime = (iso) => new Date(iso).toLocaleString('en-IN', { weekday
 
 const fileKind = (name) => (/\.(?:mp4|webm|mov)$/i.test(name) ? 'video' : /\.(?:jpe?g|png)$/i.test(name) ? 'photo' : 'file');
 
-const SEARCH_PLACES = { google: 'Google', youtube: 'YouTube', maps: 'Google Maps' };
+const SEARCH_PLACES = { google: 'Google', youtube: 'YouTube', maps: 'Google Maps', spotify: 'Spotify', amazon: 'Amazon', flipkart: 'Flipkart' };
+const REPEATS = { '': 'Once', daily: 'Every day', weekdays: 'Monday to Friday', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' };
 
 const remindWith = (env) => (env.phoneApp
   ? { phone: 'Notification from XO', alarm: 'Alarm in the Clock app', google: 'Google Calendar' }
@@ -46,8 +47,8 @@ const remindWith = (env) => (env.phoneApp
 // every time. It returns nothing when this particular request must still be asked.
 export const ACTIONS = {
   search: {
-    about: 'Search Google, YouTube or Google Maps and open the results.',
-    args: { query: 'what to search for', place: 'google, youtube or maps' },
+    about: 'Search Google, YouTube, Google Maps, Spotify, Amazon or Flipkart and open the results.',
+    args: { query: 'what to search for', place: 'google, youtube, maps, spotify, amazon or flipkart' },
     required: ['query'],
     check: (p) => ({ query: need(clean(p.query, 400), 'What to search for'), place: Object.hasOwn(SEARCH_PLACES, p.place) ? p.place : 'google' }),
     title: (p) => `Search ${SEARCH_PLACES[p.place]}`,
@@ -103,16 +104,17 @@ export const ACTIONS = {
   },
   reminder: {
     about: 'Add a reminder to the calendar.',
-    args: { title: 'what to be reminded of', when: 'ISO date and time' },
+    args: { title: 'what to be reminded of', when: 'ISO date and time', repeat: 'only if it comes back: daily, weekdays, weekly, monthly or yearly' },
     required: ['title', 'when'],
     check: (p, env) => {
       const ways = Object.keys(remindWith(env));
-      return { title: need(clean(p.title, 200), 'The reminder'), when: toDate(p.when, true), via: ways.includes(p.via) ? p.via : ways[0] };
+      return { title: need(clean(p.title, 200), 'The reminder'), when: toDate(p.when, true), via: ways.includes(p.via) ? p.via : ways[0], ...(p.repeat && Object.hasOwn(REPEATS, p.repeat) && { repeat: p.repeat, via: p.via === 'file' && ways.includes('file') ? 'file' : 'google' }) }; // only a calendar can repeat
     },
     title: (p) => ({ phone: 'Set a reminder on this phone', alarm: 'Set an alarm in your Clock app' }[p.via] || 'Add a reminder to your calendar'),
     fields: (env) => [
       { key: 'title', label: 'Remind me to' },
       { key: 'when', label: 'At', type: 'datetime-local' },
+      { key: 'repeat', label: 'How often', options: REPEATS },
       { key: 'via', label: 'Add it with', options: remindWith(env) },
     ],
     always: (p, now, env) => new Date(p.when) > now && p.via === Object.keys(remindWith(env))[0] && { key: 'reminder', label: 'setting reminders' },

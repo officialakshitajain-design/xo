@@ -17,6 +17,7 @@ const DAY_AFTER = rx('(?:day after tomorrow|parso|parson|परसों)');
 const WEEKDAY = rx(`(?:on\\s+|next\\s+)?(${DAYS.join('|')})`);
 const DAY_MONTH = rx(`(?:on\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MONTHS.join('|')})[a-z]*`);
 const MONTH_DAY = rx(`(?:on\\s+)?(${MONTHS.join('|')})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?`);
+const DAY_ONLY = rx('(?:on\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)|(\\d{1,2})\\s+(?:tarikh|tareekh|तारीख)(?:\\s+(?:ko|को))?)');
 const PART = rx('(?:in the\\s+)?(morning|afternoon|evening|night|subah|savere|dopahar|shaam|sham|raat|सुबह|दोपहर|शाम|रात)(?:\\s+(?:ko|me|mein|को|में))?');
 const CLOCK = [
   rx('(?:(?:at|by|around|about|before)\\s+)?(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)'),
@@ -33,6 +34,21 @@ function partOfDay(word) {
   if (/afternoon|dopahar|दोपहर/.test(w)) return 'afternoon';
   if (/evening|sha+m|शाम/.test(w)) return 'evening';
   return 'night';
+}
+
+// "every day", "har roz" and the like, for reminders that come back. The rest still holds the time.
+const REPEATS = [
+  ['weekdays', rx('(?:(?:on\\s+)?(?:every\\s+)?(?:weekdays?|working days?)|monday to friday)')],
+  ['daily', rx('(?:every\\s*day|daily|each day|har\\s*(?:roz|din)|ro[zj]\\s*(?:ro[zj])?|हर रोज़?|हर दिन|रोज़?|every\\s+(?=morning|evening|night|afternoon))')],
+  ['monthly', rx('(?:every month|monthly|har mahine|हर महीने)')],
+  ['yearly', rx('(?:every year|yearly|har saal|हर साल)')],
+  ['weekly', rx('(?:every week|weekly|har hafte|हर हफ़्ते)')],
+];
+export function takeRepeat(text) {
+  const named = text.match(rx(`(?:every|each|har)\\s+(${DAYS.join('|')})`));
+  if (named) return { repeat: 'weekly', rest: text.replace(named[0], named[1]) };
+  for (const [repeat, re] of REPEATS) if (re.test(text)) return { repeat, rest: text.replace(re, ' ').replace(/\s+/g, ' ').trim() };
+  return { repeat: '', rest: text };
 }
 
 export function findWhen(text, now = new Date()) {
@@ -72,6 +88,11 @@ export function findWhen(text, now = new Date()) {
   } else if ((m = take(WEEKDAY))) {
     const ahead = (DAYS.indexOf(m[1].toLowerCase()) - now.getDay() + 7) % 7 || 7;
     base = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
+  } else if ((m = take(DAY_ONLY))) {
+    const d = Number(m[1] ?? m[2]);
+    base = new Date(now.getFullYear(), now.getMonth(), d);
+    if (d <= now.getDate()) base = new Date(now.getFullYear(), now.getMonth() + 1, d);
+    if (base.getDate() !== d) return { date: null, rest: text.trim() };
   }
 
   let part = null;
