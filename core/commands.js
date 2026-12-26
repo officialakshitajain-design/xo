@@ -5,7 +5,7 @@ import { findApp, AI_APPS } from './apps.js';
 import { findWhen, takeRepeat } from './when.js';
 
 const strip = (s) => s.trim().replace(/^["'“”]+|["'“”]+$/g, '').trim();
-export const POLITE = /^(?:(?:hey|ok|okay|hi|bhai|yaar)\b\s*[,:]?\s*)?(?:(?:xo|x o|jarvis|siri|google|assistant)\b\s*,\s*|(?:xo|x o|jarvis|siri)\b\s*:?\s*)?(?:(?:please|can you|could you|will you|i want you to|zara|kripya)\s+)*/iu;
+export const POLITE = /^(?:(?:hey|ok|okay|hi|bhai|yaar)\b\s*[,:]?\s*)?(?:(?:xo|x o|jarvis|siri|google|assistant)\b\s*,\s*|(?:xo|x o|jarvis|siri)\b\s*:?\s*)?(?:(?:please|pls|plz|can you|could you|will you|i want you to|zara|kripya)\s+)*/iu;
 export const TAIL = /(?:[\s,]+(?:please|na|yaar|plz|for me))*[\s.!?।]*$/iu;
 
 const PLACE = { google: 'google', गूगल: 'google', youtube: 'youtube', amazon: 'amazon', flipkart: 'flipkart', spotify: 'spotify', यूट्यूब: 'youtube', 'google maps': 'maps', maps: 'maps' };

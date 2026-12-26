@@ -6,7 +6,7 @@ import { findWhen } from './when.js';
 const number = (n) => (Number.isFinite(n) ? n.toLocaleString('en-IN', { maximumFractionDigits: 4 }) : '');
 const rupees = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const toNumber = (s) => Number(String(s).replace(/,/g, ''));
-const ASK = /^(?:(?:hey|ok|please|so)\s+)*(?:what(?:'s| is| are| does| will be)?|how much(?: is| are)?|calculate|compute|solve|find|tell me|convert)\s+/i;
+const ASK = /^(?:(?:hey|ok|please|so)\s+)*(?:what(?:'s| is| are| does| will be)?|how much(?: is| are)?|calculate|compute|solve|find|tell me|convert|kitna (?:hua|hoga|hota hai))\s+/i;
 const TAIL = /\s*(?:equals?|kitna (?:hota hai|hua|hai)|is what|=)?\s*[?.!]*$/i;
 
 // ---------- sums ----------

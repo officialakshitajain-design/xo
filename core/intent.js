@@ -4,6 +4,7 @@
 
 import { findApp, AI_APPS } from './apps.js';
 import { findWhen } from './when.js';
+import { plainGerman, plainTask } from './german.js';
 import { translateWhen } from './when-words.js';
 
 const KINDS = ['chat', 'search', 'open_app', 'whatsapp', 'reminder', 'task', 'remember', 'hand_off'];
@@ -58,6 +59,8 @@ export function intentMessages(text) {
 const words = (s) => String(s ?? '').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 const ABOUT_ME = /(?:^|\s)(?:my|i|i'm|mera|meri|mere|mujhe|main|मेरा|मेरी|मेरे|मुझे|मैं)(?=\s)/iu;
 const CHAT = { type: 'chat' };
+// Someone who asks to be woken at 6 means the morning.
+const WAKE = /(?<!\p{L})(?:wec?k(?:e|en)?|svegliami|acord[ae]|acorde-me|despiértame|despiertame|réveille|разбуди|bangunkan|bangunin|उठव|જગાડ|জাগিয়ে|எழுப்பு|లేపు|أيقظ)/iu;
 
 function placeFor(sentence) {
   if (/\byoutube\b|\bvideos?\b|यूट्यूब|યુટ્યુબ|ইউটিউব|யூடியூப்|యూట్యూబ్|يوتيوب/i.test(sentence)) return 'youtube';
@@ -86,11 +89,11 @@ export function readIntent(form, sentence, now = new Date()) {
       if (!from(name) || !text) return CHAT;
       const { date } = findWhen(translated ?? time, now);
       const message = text.replace(/\s+(?:on|via)\s+whatsapp\b.*$/i, '');
-      return action('whatsapp', { to: name, message, when: date || (message === text ? null : findWhen(text.slice(message.length), now).date) });
+      return action('whatsapp', { to: name, message: plainGerman(message, sentence), when: date || (message === text ? null : findWhen(text.slice(message.length), now).date) });
     }
     case 'reminder': {
-      const title = text || sentence.trim();
-      const date = translated === null ? findWhen(sentence, now).date || findWhen(time, now).date : findWhen(translated, now).date;
+      const title = plainTask(text || sentence.trim(), sentence);
+      const date = translated === null ? findWhen(sentence, now).date || findWhen(time, now).date : findWhen(WAKE.test(sentence) && !/morning|noon|evening|night/.test(translated) ? translated.replace(/(?=\b(?:[4-9]|1[01])(?::\d\d)? baje)/, 'morning ') : translated, now).date;
       if (!date) return { type: 'ask', text: `When should I remind you about "${title}"? Say it again with a time, like "tomorrow at 6 pm".` };
       return action('reminder', { title, when: date });
     }
