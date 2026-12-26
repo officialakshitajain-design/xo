@@ -2,10 +2,12 @@
 // It can only suggest actions through the gate. It has no way to run one.
 
 import { toolList } from './actions.js';
+import { APPS } from './apps.js';
 import { quickAnswer } from './answers.js';
 import { newsReport, readBulletin, readHistory } from './bulletins.js';
 import { readBrowse } from './browse.js';
 import { readCommand } from './commands.js';
+import { everydayReply, rephrase } from './everyday.js';
 import { readConnectorCommand } from './connector-commands.js';
 import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
@@ -46,7 +48,8 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (text, sort = null, now = new Date()) => !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+export const needsBrain = (said, sort = null, now = new Date()) => !smallTalk(said, now) && !everydayReply(said) && unknown(rephrase(said), sort, now);
+const unknown = (text, sort, now) => !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 // What the chat says above a piece of writing.
@@ -113,7 +116,8 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
   }
 
   return {
-    async handle(text, history = [], { onText, signal, lookups, wanted: chosen, step = false } = {}) {
+    async handle(sentence, history = [], { onText, signal, lookups, wanted: chosen, step = false } = {}) {
+      let text = sentence;
       if (chosen) { // the person just answered the look-up card
         const found = await look(text, chosen, { signal, lookups });
         if (found) return found;
@@ -132,6 +136,15 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (!step) askedTopic = null;
       const chat = smallTalk(text, now());
       if (chat) return { type: 'answer', text: chat, by: 'commands' };
+
+      // What was said stays in the chat. From here on XO works with the same request in words it knows.
+      const everyday = chosen ? null : everydayReply(text, { tasks: await getTasks(), facts: await getFacts() });
+      if (everyday) return { type: 'answer', by: 'commands', ...everyday, ...(everyday.search && { offerSearch: everyday.search }), ...(everyday.open && !(APPS[everyday.open].appleOnly && env.platform !== 'ios') && { offerOpen: everyday.open }) };
+      text = rephrase(text);
+      if (text !== sentence) {
+        const second = smallTalk(text, now());
+        if (second) return { type: 'answer', text: second, by: 'commands' };
+      }
 
       if (asksForPaper(text)) return { type: 'answer', text: 'Here is your newspaper.', by: 'commands', openScreen: 'paper' };
       // Calendar and email are handled before any brain, and what they hold never reaches one.
@@ -236,7 +249,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
 
       const recent = history.slice(-HISTORY);
       while (recent.length && recent[0].role !== 'user') recent.shift();
-      const messages = [{ role: 'system', content: rules(now(), (await getFacts()).slice(-40)) }, ...recent, { role: 'user', content: text }];
+      const messages = [{ role: 'system', content: rules(now(), (await getFacts()).slice(-40)) }, ...recent, { role: 'user', content: sentence }];
       let reply;
       try {
         reply = await brain.reply({ messages, tools: brain.canSuggest ? toolList() : [], onText, signal });

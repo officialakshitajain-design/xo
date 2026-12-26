@@ -2,13 +2,13 @@
 // Turns a sentence into a suggested action, a new task, or "not a command".
 
 import { findApp, AI_APPS } from './apps.js';
-import { findWhen } from './when.js';
+import { findWhen, takeRepeat } from './when.js';
 
 const strip = (s) => s.trim().replace(/^["'“”]+|["'“”]+$/g, '').trim();
 export const POLITE = /^(?:(?:hey|ok|okay|hi|bhai|yaar)\b\s*[,:]?\s*)?(?:(?:xo|x o|jarvis|siri|google|assistant)\b\s*,\s*|(?:xo|x o|jarvis|siri)\b\s*:?\s*)?(?:(?:please|can you|could you|will you|i want you to|zara|kripya)\s+)*/iu;
 export const TAIL = /(?:[\s,]+(?:please|na|yaar|plz|for me))*[\s.!?।]*$/iu;
 
-const PLACE = { google: 'google', गूगल: 'google', youtube: 'youtube', यूट्यूब: 'youtube', 'google maps': 'maps', maps: 'maps' };
+const PLACE = { google: 'google', गूगल: 'google', youtube: 'youtube', amazon: 'amazon', flipkart: 'flipkart', spotify: 'spotify', यूट्यूब: 'youtube', 'google maps': 'maps', maps: 'maps' };
 const PLACES = Object.keys(PLACE).sort((a, b) => b.length - a.length).join('|');
 
 const DO = '(?:karo|kar do|kardo|karna|kar dena|करो|कर दो|करना|कर देना)';
@@ -114,11 +114,13 @@ export function readCommand(input, now = new Date()) {
 
   for (const re of REMIND) {
     if (!(m = short.match(re))) continue;
-    const { date, rest } = findWhen(m.groups.body, now);
-    const title = strip(rest.replace(/^(?:to|that|about|for|ki|कि)\s+/iu, '').replace(/^to\s+/iu, '').replace(/\s+(?:to|ko|को)$/iu, ''));
-    if (!title) break;
+    const { repeat, rest: once } = takeRepeat(m.groups.body);
+    const { date, rest } = findWhen(once, now);
+    let title = strip(rest.replace(/^(?:to|that|about|for|ki|कि)\s+/iu, '').replace(/^to\s+/iu, '').replace(/\s+(?:to|ko|ka|ki|ke|को|का|की|के)$/iu, ''));
+    if (ALARM.test(short) && /^(?:for|me|up|an?|in|at)?$/i.test(title.replace(/^wake me up$/i, ''))) title = title.toLowerCase() === 'wake me up' ? 'Wake up' : /\btimer\b/i.test(short) ? 'Timer' : 'Alarm';
+    if (!title || /^(?:mujhe|मुझे|me)$/iu.test(title)) return { type: 'ask', text: 'What should I remind you about? Say it with a time, like "remind me to call Mom at 6 pm".' };
     if (!date) return { type: 'ask', text: `When should I remind you to ${title}? Say it with a time, like "remind me to ${title} tomorrow at 6 pm".` };
-    return action('reminder', { title, when: date, ...(ALARM.test(short) && { via: 'alarm' }) });
+    return action('reminder', { title, when: date, ...(repeat && { repeat }), ...(ALARM.test(short) && { via: 'alarm' }) });
   }
 
   for (const re of CALL) {

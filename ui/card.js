@@ -97,7 +97,7 @@ export function copyButton(getText, gate, { onError }) {
 
 // A request from earlier in the chat, after XO was closed and opened again.
 export function pastCard({ title, state }, detail, showAgain) {
-  const card = el('section', { class: 'permission finished', 'aria-label': 'Earlier request' },
+  const card = el('section', { class: 'permission finished past', 'aria-label': 'Earlier request' },
     el('p', { class: 'asks' }, { allowed: 'You allowed this', refused: 'You did not allow this' }[state] ?? 'Still waiting for you'), el('h3', {}, title), detail && el('p', { class: 'note' }, detail),
     el('button', { type: 'button', onclick: () => showAgain(card) }, state === 'waiting' ? 'Open this request' : 'Do it again'));
   return card;

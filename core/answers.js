@@ -52,7 +52,9 @@ function sum(text) {
   if (!/^[\d\s.+\-*/^%()]+$/.test(s) || !/\d\s*%?\s*[-+*/^]|%/.test(s)) return null;
   if (/^\s*\+?[\d\s-]{8,}$/.test(s) && !/\s[-+]\s/.test(s)) return null; // a phone number
   if (/^\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\s*$/.test(s)) return null; // a date
-  const result = calculate(s);
+  // "250 + 18%" means 18% of 250 more, as on any shop calculator.
+  const added = s.match(/^\s*(\d+(?:\.\d+)?)\s*([-+])\s*(\d+(?:\.\d+)?)\s*%\s*$/);
+  const result = added ? Number(added[1]) * (1 + ((added[2] === '+' ? 1 : -1) * Number(added[3])) / 100) : calculate(s);
   if (Number.isNaN(result)) return null;
   if (!Number.isFinite(result)) return 'That has no answer, because it divides by zero.';
   return `${s.trim().replace(/\s*([-+*/^])\s*/g, ' $1 ').replace(/\*/g, '×').replace(/ \/ /g, ' ÷ ')} = ${number(result)}`;

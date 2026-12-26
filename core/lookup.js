@@ -3,7 +3,7 @@
 
 const tidy = (s) => s.trim().replace(/^["'“”]+|["'“”?.!।\s]+$/g, '').trim();
 const TIME = '(?:today|tonight|tomorrow|now|right now|this week|aaj|kal|abhi)';
-const WEATHER = /\b(?:weather|mausam|temperature|forecast)\b|\b(?:rain|raining|baarish|barish)\b.*\b(?:today|tomorrow|aaj|kal|in)\b|मौसम|बारिश/iu;
+const WEATHER = /\b(?:weather|mausam|temperature|forecast)\b|\b(?:rain|raining|baarish|barish)\b.*\b(?:today|tomorrow|aaj|kal|in)\b|\b(?:aaj|kal)\b.*\b(?:baarish|barish)\b|मौसम|बारिश/iu;
 const FILLER = new RegExp(`\\b(?:${TIME.slice(3, -1)}|what's|whats|what|is|the|how|how's|hows|tell|me|show|check|will|it|be|going|to|like|current|weather|mausam|temperature|forecast|rain|raining|baarish|barish|hogi|hoga|kya|kaisa|kaisi|hai|rahega|ka|ki|ke|mein|me|in|at|for|of|please|does|do|outside|batao|bata|do)\\b|मौसम|बारिश`, 'giu');
 
 const FACT = [

@@ -8,6 +8,9 @@ import { phoneActions } from './runner-phone.js';
 const SEARCH_LINK = {
   google: (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`,
   youtube: (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+  spotify: (q) => `https://open.spotify.com/search/${encodeURIComponent(q)}`,
+  amazon: (q) => `https://www.amazon.in/s?k=${encodeURIComponent(q)}`,
+  flipkart: (q) => `https://www.flipkart.com/search?q=${encodeURIComponent(q)}`,
   maps: (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`,
 };
 
