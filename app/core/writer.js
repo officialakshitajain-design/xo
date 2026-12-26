@@ -46,6 +46,8 @@ const NAMES_OF = (f) => FESTIVALS[f.toLowerCase().replace(/\s/g, '')] ?? f.toLow
 export function readWriting(input) {
   const text = tidy(input).replace(POLITE, '').replace(TAIL, '').trim();
   if (!text || text.length > 400) return null;
+  // "Vivek ko bolo ki ..." already holds the words, so it is a message to send, not one to write.
+  if (/^\S+(?: \S+){0,3}? ko (?:\S+ )*?(?:bolo|bol do|kaho|keh do|batao|bata do|(?:message|msg|whatsapp) (?:karo|kar do|bhejo|bhej do)) (?:ki|कि) /iu.test(text)) return null;
   const hi = HINGLISH.test(text);
   const words = text.split(' ').length;
   const [kind, noun] = NOT.test(text) ? [] : WHAT.find(([, re]) => re.test(text)) ?? [];

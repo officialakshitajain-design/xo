@@ -9,6 +9,7 @@ const DO = '(?:karo|kar do|kardo|karna|kar dena|kar de|kijiye)';
 const PLAY = '(?:chalao|chala do|chala de|bajao|baja do|baja de|lagao|laga do|laga de|sunao|suna do)';
 const MAKE = '(?:banao|bana do|bana de|banana hai|chahiye)';
 const PHOTO = '(?:photos?|pictures?|pics?|images?|selfies?|tasveer)';
+const AI = 'chat ?gpt|(?:google )?gemini|claude|meta ai';
 const VIDEO = '(?:videos?|reels?|clips?)';
 
 // Each line: what was said, and the same thing in words XO knows.
@@ -16,11 +17,16 @@ const REPHRASE = [
   // tasks
   [/^(?:naya |new |ek )?tasks? (?:add|likh|daal|dal)(?: karo| kar do| kardo| lo| do)?\s*[:,-]?\s+(.+)$/i, 'add task $1'],
   [/^(.+?) (?:ko )?(?:(?:meri |mere |my )?(?:tasks?|list|to-?do)(?: list)? (?:mein|me|main) )(?:add|daal|dal|likh)(?: karo| kar do| kardo| do| lo)?$/i, 'add task $1'],
+  [/^(?:(?:मेरी|मेरे|मेरा) )?(?:टास्क |टू-?डू )?(?:लिस्ट|सूची|टास्क) (?:में|मे) (.+?) (?:जोड़|डाल|लिख|ऐड कर)(?: ?(?:दो|देना|लो))?$/iu, 'add task $1'],
+  // a named AI, or a message for a person, comes before XO's own writing
+  [new RegExp(`^((?:write|make|create|draft|generate|prepare|plan) .+) (?:with|using|via|through) (${AI})$`, 'i'), 'ask $2 to $1'],
+  [new RegExp(`^(${AI}) (?:se|ko) (?:kaho|keh do|bolo|bol do|bolna|pucho|poocho) (?:ki |ke )?(.+)$`, 'i'), 'ask $1 to $2'],
+  [/^(\S+(?: \S+){0,2}) ko (?:bolo|bol do|bolna|kaho|keh do|kehna) (?!ki\b)(.+)$/i, '$1 ko bolo ki $2'],
   // songs and videos
   [new RegExp(`^(?:play (?:some |a |any )?(?:music|songs?)|(?:music|(?:koi |ek |kuch )?(?:gaana|gaane|gana|gane|songs?)) ${PLAY})$`, 'i'), 'search youtube for songs'],
   [new RegExp(`^spotify (?:pe|par|per|mein|me) (.+?) ${PLAY}$`, 'i'), 'search spotify for $1'],
   [/^play (.+?) on spotify$/i, 'search spotify for $1'],
-  [new RegExp(`^(.+? (?:songs?|gaana|gaane|gana|gane|music|bhajans?|videos?)) (?:${PLAY}|dikhao|dikha do)$`, 'i'), 'search youtube for $1'],
+  [new RegExp(`^(?!\\S+ (?:pe|par|per|mein|me) )(.+? (?:songs?|gaana|gaane|gana|gane|music|bhajans?|videos?)) (?:${PLAY}|dikhao|dikha do)$`, 'i'), 'search youtube for $1'],
   [/^play (?!(?:a |the )?(?:game|quiz)\b)((?:(?! on ).)+)$/i, 'search youtube for $1'],
   // shops
   [/^search (?:on |in )?(amazon|flipkart|spotify) (?:for )?(.+)$/i, 'search $1 for $2'],

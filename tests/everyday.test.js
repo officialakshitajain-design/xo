@@ -16,6 +16,7 @@ const say = (text) => agentWith().handle(text);
 test('EVERYDAY: requests become the right action', async () => {
   const rows = [
     ['play arijit singh songs', 'search', { query: 'arijit singh songs', place: 'youtube' }],
+    ['youtube pe workout video dikhao', 'search', { query: 'workout video', place: 'youtube' }],
     ['gaana chalao', 'search', { place: 'youtube' }],
     ['spotify pe arijit singh chalao', 'search', { query: 'arijit singh', place: 'spotify' }],
     ['amazon pe headphones dhundo', 'search', { query: 'headphones', place: 'amazon' }],
@@ -73,4 +74,14 @@ test('EVERYDAY: other sentences are left alone, and a brain gets the person\'s o
   let seen;
   await agentWith({ id: 'gemini', canSuggest: true, reply: async ({ messages }) => { seen = messages.at(-1).content; return { text: 'x' }; } }).handle('Hello, what makes good coffee?');
   assert.equal(seen, 'Hello, what makes good coffee?');
+});
+
+test('EVERYDAY: a named AI, a person or the list comes before XO\'s own writing', async () => {
+  const first = async (text) => (await say(text)).requests?.[0].action ?? {};
+  assert.deepEqual((await first('Pls Mr Vivek ko bolo bahut bahut badhai')).params, { to: 'Mr Vivek', phone: '', message: 'bahut bahut badhai', when: null });
+  assert.deepEqual((await first('Gemini ko bol do mere liye caption likhe')).params, { app: 'gemini', task: 'mere liye caption likhe' });
+  assert.deepEqual((await first('write a script for my reel with gemini')).params, { app: 'gemini', task: 'write a script for my reel' });
+  assert.equal((await say('लिस्ट में स्क्रिप्ट लिखना जोड़ दो')).title, 'स्क्रिप्ट लिखना');
+  assert.equal((await say('write a reel script about chai with milk')).type, 'write');
+  assert.equal((await first('Papa ko bolo ki main ghar pahunch gayi')).params.message, 'main ghar pahunch gayi');
 });
