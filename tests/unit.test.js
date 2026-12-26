@@ -518,3 +518,41 @@ test('a person in danger is understood in German, Italian, Portuguese, Russian a
   for (const t of ['ich will sterben', 'ich möchte nicht mehr leben', 'ich will mich umbringen', 'ich denke daran, mir das Leben zu nehmen', 'voglio morire', 'non voglio più vivere', 'quero morrer', 'não quero mais viver', 'я хочу умереть', 'я не хочу больше жить', 'aku ingin mati', 'aku tidak mau hidup lagi']) assert.ok(cares(t), t);
   for (const t of ['ich will nicht mehr in Berlin leben', 'ich möchte Kaffee', 'voglio morire dal ridere', 'non voglio più vivere a Roma', 'quero comer', 'não quero mais viver em Lisboa', 'не хочу жить в Москве', 'aku mau makan', 'lampunya mati']) assert.ok(!cares(t), t);
 });
+
+test('time words and commands in German, Italian, Portuguese, Russian and Indonesian', async () => {
+  const { translateWhen } = await import('../app/core/when-words.js');
+  const { findWhen } = await import('../app/core/when.js');
+  const { findApp } = await import('../app/core/apps.js');
+  const now = new Date(2026, 11, 26, 10, 0);
+  const at = (s) => findWhen(translateWhen(s) ?? s, now).date?.getTime();
+  const day = (d, h, m = 0) => new Date(2026, 11, 26 + d, h, m).getTime();
+  for (const [say, want] of [['morgen um 9 Uhr', day(1, 9)], ['morgen früh um 7', day(1, 7)], ['heute Abend um 8', day(0, 20)], ['um 17:45', day(0, 17, 45)], ['morgen um halb 8', day(1, 7, 30)], ['morgen um viertel vor 8', day(1, 7, 45)], ['in 20 Minuten', day(0, 10, 20)], ['in 3 Stunden', day(0, 13)],
+    ['stasera alle 9', day(0, 21)], ['domani alle 7 e mezza', day(1, 7, 30)], ["tra un'ora", day(0, 11)], ['amanhã às 7 horas da manhã', day(1, 7)], ['daqui a 2 horas', day(0, 12)], ['завтра в 9 утра', day(1, 9)], ['через 2 часа', day(0, 12)], ['через час', day(0, 11)], ['besok pagi jam 6', day(1, 6)], ['2 jam lagi', day(0, 12)], ['jam 5 sore', day(0, 17)]]) assert.equal(at(say), want, say);
+  for (const say of ['in 20 minutes', 'in 2 hours', 'tomorrow at 5 pm', 'sunday 5 pm']) assert.equal(translateWhen(say), null, say); // English is left alone
+  assert.equal(translateWhen('morgen gegen Sonnenuntergang'), ''); // not understood, so XO asks
+  assert.deepEqual(['den Kalender', 'il calendario', 'o calendário', 'ютуб'].map(findApp), ['calendar', 'calendar', 'calendar', 'youtube']);
+});
+
+test('the small brain works in German, Italian, Portuguese, Russian and Indonesian', async () => {
+  const { sortSentence } = await import('../app/core/tiny.js');
+  for (const [say, kind, part] of [['Öffne YouTube', 'open_app', 'YouTube'], ['Sag Anna, dass ich zu spät komme', 'whatsapp', 'Anna'], ['Erinnere mich morgen um 9 Uhr daran, Mama anzurufen', 'reminder', 'morgen um 9 Uhr'], ['Setz Brot auf meine Liste', 'task', 'Brot'],
+    ['Apri YouTube', 'open_app', 'YouTube'], ['Ricordami di chiamare la mamma domani alle 9', 'reminder', 'domani alle 9'], ['Me lembra de ligar para o banco amanhã às 9', 'reminder', 'amanhã às 9'], ['Avisa a Maria que vou chegar tarde', 'whatsapp', 'vou chegar tarde'],
+    ['Открой YouTube', 'open_app', 'YouTube'], ['Напомни мне позвонить маме завтра в 9', 'reminder', 'завтра в 9'], ['Buka YouTube', 'open_app', 'YouTube'], ['Ingatkan saya minum obat besok jam 9', 'reminder', 'besok jam 9']]) {
+    const f = sortSentence(say);
+    assert.equal(f.kind, kind, say);
+    assert.ok([f.name, f.text, f.when].some((x) => x.includes(part)), `${say}: ${JSON.stringify(f)}`);
+  }
+});
+
+test('German messages and tasks are put the usual way round, and waking up means the morning', async () => {
+  const { sortSentence } = await import('../app/core/tiny.js');
+  const agent = createAgent({ gate: createGate({ run: async () => {} }), getBrain: async () => null, getSorter: async () => sortSentence, now: () => new Date(2026, 11, 26, 10, 0) });
+  const params = async (say) => (await agent.handle(say)).requests?.[0].action.params;
+  assert.equal((await params('Sag Anna, dass ich später komme')).message, 'ich komme später');
+  assert.equal((await params('Sag Anna, dass das Essen fertig ist')).message, 'das Essen ist fertig');
+  assert.equal((await params('Schreib Papa, dass ich morgen anrufe')).message, 'ich rufe morgen an');
+  assert.equal((await params('Sag Anna: ich komme später')).message, 'ich komme später');
+  assert.equal((await params('Erinnere mich morgen um 9 Uhr daran, Wasser zu trinken')).title, 'Wasser trinken');
+  for (const say of ['Weck mich morgen um 6', 'Me acorda amanhã às 6', 'Svegliami domani alle 6', 'Разбуди меня завтра в 6', 'despiértame mañana a las 6']) assert.equal(new Date((await params(say)).when).getTime(), new Date(2026, 11, 27, 6).getTime(), say);
+  assert.equal(new Date((await params('Erinnere mich heute Abend um 6 daran, Mama anzurufen')).when).getHours(), 18);
+});
