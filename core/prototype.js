@@ -2,7 +2,10 @@
 // asks a brain for code when nothing ready-made fits. It never runs anything.
 
 import { POLITE, TAIL } from './commands.js';
+import { inventGame, KNOWN } from './game-ideas.js';
 import { COLOURS, EXTRAS, KINDS, writePage } from './prototype-kinds.js';
+import { TOOLS } from './prototype-tools.js';
+import { findThings } from './things.js';
 import { findWhen } from './when.js';
 
 export const MOST_ITEMS = 60;
@@ -19,23 +22,26 @@ export function cleanSpec(raw) {
     colour: Object.hasOwn(COLOURS, raw.colour) ? raw.colour : KINDS[raw.kind].start.colour, look: ['light', 'dark', 'auto'].includes(raw.look) ? raw.look : 'auto', size: ['small', 'normal', 'large'].includes(raw.size) ? raw.size : 'normal',
     phone: clean(raw.phone, 20), place: clean(raw.place, 160), hours: clean(raw.hours, 80), date: Number.isNaN(new Date(raw.date || NaN).getTime()) ? '' : new Date(raw.date).toISOString(),
     minutes: between(raw.minutes, 1, 180, 25), rest: between(raw.rest, 1, 60, 5),
+    about: clean(raw.about, 300), seed: between(raw.seed, 0, 4294967295, 0), pace: between(raw.pace, 1, 5, 3),
   };
 }
 export const pageFor = (spec) => writePage(cleanSpec(spec));
 
 // ---------- spotting a request ----------
 
-const THING = '(?:web ?sites?|web ?pages?|web ?apps?|landing pages?|home ?pages?|(?:link|bio|menu|order|ordering|party|birthday|wedding|event|invitation|countdown|business|shop|product|portfolio|price list) pages?|mini apps?|apps?|application|software|games?|quiz(?:zes)?|calculators?|trackers?|prototypes?|dashboards?|flash ?cards?|(?:picker|spin(?:ner|ning)?|prize) wheels?|spin the wheel|bill splitters?|stopwatch|pomodoro(?: timer)?|focus timer|converter|generator|program|tool)';
-const THING_HINDI = '(?:ऐप|एप|वेबसाइट|वेब पेज|गेम|क्विज़?|कैलकुलेटर)';
-const VERB = '(?:make|build|create|code|develop|design|program|generate|prototype|write|draft|mock ?up)';
+const THING = '(?:web ?sites?|web ?pages?|web ?apps?|landing pages?|home ?pages?|(?:link|bio|menu|order|ordering|party|birthday|wedding|event|invitation|countdown|business|shop|product|portfolio|price list) pages?|mini apps?|apps?|application|software|games?|quiz(?:zes)?|calculators?|trackers?|prototypes?|dashboards?|tic ?tac ?toe|noughts and crosses|rock,? paper,? scissors?|stone paper scissors?|drawing (?:app|board|pad)|note ?pad|(?:password|unit) (?:maker|generator|converter)|online (?:shop|store)|flash ?cards?|(?:picker|spin(?:ner|ning)?|prize) wheels?|spin the wheel|bill splitters?|stopwatch|pomodoro(?: timer)?|focus timer|converter|generator|program|tool)';
+const THING_HINDI = '(?:ऐप|एप|ऐप्प|वेबसाइट|वेब पेज|गेम|खेल|क्विज़?|कैलकुलेटर|प्रोटोटाइप|khel)';
+const VERB = '(?:make|invent|think up|build|create|code|develop|design|program|generate|prototype|write|draft|mock ?up)';
 const LEAD = '(?:(?:i (?:want|need)(?: you)?(?: to)?|let\'?s|help me(?: to)?|xo)\\s+)?';
 const ASKS = [
   new RegExp(`^${LEAD}${VERB}\\s+(?:me\\s+|us\\s+)?(?:(?:an?|the|my|our|some|this)\\s+)?(?:[\\p{L}\\p{N}'&-]+[\\s,]+){0,6}?${THING}(?=$|[\\s,.:;!?])`, 'iu'),
   new RegExp(`^i (?:want|need)\\s+(?:an?|my own)\\s+(?:[\\p{L}\\p{N}'-]+\\s+){0,4}?${THING}(?=$|[\\s,.:;!?])`, 'iu'),
   new RegExp(`^${LEAD}(?:code|program)\\s+(?:me\\s+)?(?:an?\\s+)?\\S.{2,}`, 'iu'),
   new RegExp(`^${LEAD}(?:write|give me)\\s+(?:me\\s+)?(?:the\\s+|some\\s+)?code\\s+(?:for|to|of)\\s+\\S`, 'iu'),
-  new RegExp(`^(?:mujhe\\s+|मुझे\\s+)?(?:ek\\s+|एक\\s+)?(?:.{1,80}?\\s+)?(?:${THING}|${THING_HINDI})\\s+(?:(?:ka )?code\\s+)?(?:bana ?do|banao|bana de|bana dijiye|banana hai|banani hai|chahiye|बनाओ|बना दो|बनाना है|चाहिए)`, 'iu'),
+  new RegExp(`^(?:ek\\s+|एक\\s+)?(?:${THING}|${THING_HINDI})\\s+(?:banao|bana ?do|बनाओ|बना दो)\\s+(?:jisme|jahan|jo|जिसमें|जहाँ|जो|for)\\s`, 'iu'),
+  new RegExp(`^(?:mujhe\\s+|मुझे\\s+)?(?:ek\\s+|एक\\s+)?(?:.{1,80}?\\s+)?(?:${THING}|${THING_HINDI})\\s+(?:(?:ka )?code\\s+)?(?:(?:socho |sochke |soch kar )?(?:aur )?(?:bana ?do|banao)|bana ?ke ?do|bana de|bana dijiye|banana hai|banani hai|chahiye|code karo|code kar do|बनाओ|बना दो|बना दे|बना के दो|बनाना है|बनानी है|बनाइए|चाहिए|कोड करो)`, 'iu'),
 ];
+const NAMED = /^(?:an?\s+)?(?:(?:bmi|love|age)\s+calculator|tic ?tac ?toe|rock,? paper,? scissors|(?:snake|memory|unique|new)\s+game)(?:\s+(?:app|game))?$|^(?:make|create|build|code|show)\s+(?:me\s+)?(?:something|anything)(?:\s+(?:cool|fun|new|nice|unique|amazing|different|crazy|interesting))*$|^(?:make|create|build)\s+(?:me\s+)?(?:an?\s+)?countdown(?:\s+timer)?\s+(?:for|to)\s+(?!\d+\s*(?:min|sec|hour))/i;
 const OPEN = /^(?:open|show(?: me)?)\s+(?:my\s+)?(?:prototypes?|build screen|projects i built)$/i;
 // Other parts of XO, or things this cannot make.
 const NOT = /^(?:\S+\s+){0,6}?(?:whatsapp message|email|mail|reminder|alarm|caption|poster|flyer|banner|logo|video|reel|photo|ads?|script for|essay|letter|speech|story|presentation|slides|task|game plan|(?:web ?site|page|app) (?:rank|show up|faster)|list of (?:apps|games|websites|tools|ideas))(?=$|[\s,.:;!?])/iu;
@@ -48,6 +54,7 @@ export function readBuild(input) {
   const text = tidy(input);
   if (!text || text.length > 4000) return null;
   if (OPEN.test(text)) return { words: '' };
+  if (NAMED.test(text)) return { words: text };
   const plain = text.replace(/^(?:i (?:want|need)(?: you)? to|let's|help me(?: to)?)\s+/i, '');
   const head = plain.split(/\b(?:for|about|with|that|which|called|named|to)\b|[:,]/i)[0];
   if (NOT.test(head) || IDEAS.test(head)) return null;
@@ -58,19 +65,38 @@ export function readBuild(input) {
 // ---------- filling in a ready-made one ----------
 
 const FITS = [
-  ['snake', /\bsnake\b/i], ['pairs', /\b(?:memory|matching|pairs)\b.*\bgame\b|\bfind the pairs\b/i], ['split', /\bsplit(?:ter|ting)?\b|\bshare (?:a|the) bill\b/i],
+  ['tictactoe', /\btic ?tac ?toe\b|\bnoughts and crosses\b|\bzero ?(?:kata|kanta)\b|टिक टैक/i], ['rps', /\b(?:rock|stone)\b.{0,3}\bpaper\b/i],
+  ['snake', /\bsnake(?: game|$)|\bnokia game\b|सांप वाला/i], ['pairs', /\b(?:memory|matching|pairs)\b.*\bgame\b|\bfind the pairs\b/i], ['split', /\bsplit(?:ter|ting)?\b|\bshare (?:a|the) bill\b/i],
   ['picker', /\b(?:wheel|spinner|random (?:picker|choice|name)|picker|decision maker)\b/i], ['cards', /\bflash ?cards?\b/i], ['quiz', /\bquiz(?:zes)?\b|\btrivia\b|क्विज/i],
-  ['timer', /\b(?:pomodoro|focus timer|study timer|work timer|timer)\b/i], ['expenses', /\b(?:expenses?|spending|kharch\w*|money tracker|budget)\b/i], ['habits', /\bhabits?\b|\bstreaks?\b/i],
-  ['checklist', /\b(?:to[- ]?do|check ?list|task list|shopping list|packing list|grocery list|groceries)\b/i], ['menu', /\bmenu\b|\border(?:ing)? (?:page|app|form)\b|\bprice list\b/i],
+  ['stopwatch', /\bstop ?watch\b/i], ['timer', /\b(?:pomodoro|focus timer|study timer|work timer|timer)\b/i], ['expenses', /\b(?:expenses?|spending|kharch\w*|money tracker|budget)\b/i], ['habits', /\bhabits?\b|\bstreaks?\b/i],
+  ['water', /\bwater\b|\bpani\b|पानी/i], ['bmi', /\bbmi\b|\bbody mass\b/i], ['age', /\bage calc|\bhow old\b|\bumar\b|उम्र/i], ['love', /\blove calc|\blove meter\b|\bflames\b/i],
+  ['password', /\bpasswords?\b/i], ['converter', /\bconvert\w*\b/i], ['paint', /\b(?:drawing|paint\w*|sketch\w*|doodle|whiteboard|colou?ring)\b/i], ['notepad', /\bnote ?(?:pad|book|s)?(?: taking)?\b(?! card)|\bdiary\b|\bjournal\b/i],
+  ['calculator', /\bcalculat\w+\b|कैलकुलेटर|\bhisab\b/i],
+  ['checklist', /\b(?:to[- ]?do|check ?list|task list|shopping list|packing list|grocery list|groceries)\b/i], ['menu', /\bmenu\b|\bfood (?:delivery|order\w*)\b|\bswiggy\b|\bzomato\b|\btiffin\b|मेन्यू|\border(?:ing)? (?:page|app|form)\b|\bprice list\b/i],
   ['event', /\b(?:wedding|birthday|party|invitation|invite|event|engagement|anniversary|baby shower|countdown)\b/i], ['links', /\blinks? (?:page|in bio)\b|\blink ?tree\b|\bbio (?:page|link)\b|\ball my links\b/i],
-  ['business', /\b(?:business|shop|store|bakery|salon|parlou?r|cafe|café|restaurant|boutique|studio|clinic|gym|tuition|coaching|classes|company|startup|agency|freelanc\w+|services?|landing page|website for my|dukaan|dukan)\b/i],
+  ['business', /\b(?:business|shop|store|bakery|salon|parlou?r|cafe|café|restaurant|boutique|studio|clinic|gym|tuition|coaching|classes|company|startup|agency|freelanc\w+|services?|landing page|website for my|dukaan|dukan|portfolio|e-?commerce|online store|company)\b|दुकान|बिज़नेस|व्यापार/i],
 ];
+const ANY_GAME = /\b(?:some|any)thing\b(?!.*\bapp\b)|\bgames?\b|\bkhel\b|गेम|खेल/i;
+// Nothing was said about what it should do. XO starts with something small instead of asking.
+const VAGUE = /^(?:(?:i (?:want|need)(?: to)?|mere liye|मेरे लिए)\s+)?(?:make|build|create|code|develop|design|generate|prototype)?\s*(?:me\s+)?(?:an?|the|some|any|ek|एक|मुझे|mujhe)?\s*(?:(?:new|small|simple|cool|nice|good|useful|unique|random|mini|working|any)\s+)*(?:prototypes?|mini apps?|web ?apps?|apps?|web ?sites?|web ?pages?|software|program|tool|ऐप|एप|वेबसाइट|प्रोटोटाइप)(?:\s+(?:for me|bana ?do|banao|बना दो|बनाओ))?[.!?]*$/iu;
 // Words that ask for more than the ready-made one does. A brain is better for these, when there is one.
 export const kindFor = (words) => {
   const said = String(words);
   const fit = (part) => FITS.find(([, re]) => re.test(part))?.[0];
-  return fit(said.split(/\b(?:with|including|called|named)\b|:/i)[0]) ?? fit(said) ?? null;
+  if (ANY_GAME.test(said) || KNOWN.test(said)) return fit(said.split(/\b(?:with|including|called|named|where|in which|jisme|about)\b|जिसमें|:/i)[0].replace(/\bunique\b/i, '')) ?? 'invented';
+  return fit(said.split(/\b(?:with|including|called|named)\b|:/i)[0]) ?? fit(said) ?? (VAGUE.test(tidy(said)) ? (/site|page|वेबसाइट/i.test(said) ? 'business' : 'checklist') : null);
 };
+// One honest line to go with it, when what was asked and what was made are not the same.
+export function madeNote(spec, words) {
+  if (!words) return '';
+  if (spec.kind === 'invented') {
+    const known = String(words).match(KNOWN)?.[0];
+    return `${known ? `I can't make ${known.toLowerCase()}, so I made a new game instead. ` : ''}I put its rules together myself, from ones I know. Say "another one" for different rules, or "make it harder".`;
+  }
+  if (/\b(?:food|grocery|medicine)?\s*(?:delivery|e-?commerce|online (?:shop|store))\b|\b(?:swiggy|zomato|amazon|flipkart|uber|ola)\b/i.test(words)) return 'People can pick things here and send you the order on WhatsApp. Live tracking and payments need a server, so I left them out.';
+  if (VAGUE.test(tidy(words))) return `You did not say what it should do, so I started with a ${KINDS[spec.kind].name.toLowerCase()}. Go back to pick another, or tell me what you need.`;
+  return '';
+}
 export const isExample = (spec) => spec.items.length > 0 && JSON.stringify(spec.items) === JSON.stringify(KINDS[spec.kind].start.items);
 
 const split = (text) => {
@@ -84,9 +110,14 @@ const SAME = { violet: 'purple', magenta: 'pink', cyan: 'teal', turquoise: 'teal
 const colourIn = (text) => { const c = text.match(COLOUR)?.[1].toLowerCase(); return c && (SAME[c] ?? c); };
 const PHONE = /(?:\+|\b)\d[\d ]{8,14}\d\b/;
 
+const aboutGame = (words) => tidy(words).replace(/^(?:make|build|create|code|develop|design|generate|write|invent)\s+(?:me\s+)?/i, '').replace(KNOWN, (m) => (/flappy/i.test(m) ? ' flying ' : /surf|temple/i.test(m) ? ' running ' : ' ')).replace(/^(?:an?|the|some)\s+/i, '').replace(/\b(?:called|named)\s+["“]?\p{Lu}[\p{L}\p{N}' -]*["”]?/u, '').trim();
+// A game's name comes with its rules, unless the person chose one.
+const newGame = (s) => { const { name } = inventGame(s.about ?? '', s.seed); return cleanSpec({ ...KINDS.invented.start, ...s, title: s.title || name }); };
+
 // Turns "make a quiz called Space quiz with ..." into facts. Leaves the examples in place where nothing was said.
-export function fillIn(words, { key, now = new Date(), kind = kindFor(words) } = {}) {
+export function fillIn(words, { key, now = new Date(), kind = kindFor(words), seed = 1 } = {}) {
   if (!kind) return null;
+  if (kind === 'invented') return newGame({ kind, key, about: aboutGame(words), seed, title: tidy(words).match(/\b(?:called|named)\s+["“]?(.+?)["”]?(?=\s*(?:$|[,.:;\n]|\s(?:with|where|that|which|and)\s))/i)?.[1] });
   const { start, extras } = KINDS[kind];
   const spec = { ...start, kind, key };
   let text = tidy(words);
@@ -128,7 +159,7 @@ export function fillIn(words, { key, now = new Date(), kind = kindFor(words) } =
     const who = mine && own && kind === 'event' && !/^(?:event|invitation|countdown)$/i.test(own);
     if (who) spec.title = `${firstUp(mine)}'s ${own.toLowerCase()}`;
     else if (subject) spec.title = `${firstUp(subject)}${kind === 'quiz' ? ' quiz' : ''}`;
-    else if (mine && !/^(?:me|myself|us|you|free|iphone|ipad|android|phone|instagram)\b/i.test(mine)) spec.title = firstUp(mine);
+    else if (mine && !Object.hasOwn(TOOLS, kind) && !/^(?:me|myself|us|you|free|iphone|ipad|android|phone|instagram)\b/i.test(mine)) spec.title = firstUp(mine);
     else if (['event', 'business', 'checklist'].includes(kind) && own && !/^(?:simple|small|new|nice|basic|landing|business|event|to[- ]?do(?: list)?|checklist)$/i.test(own) && own.split(' ').length < 6) spec.title = firstUp(own);
   }
   if (kind === 'picker' && !named && !isExample(cleanSpec(spec))) spec.title = 'Spin the wheel';
@@ -144,6 +175,9 @@ export function fillIn(words, { key, now = new Date(), kind = kindFor(words) } =
 
 const SET = '(?:is|to|as|=|:|ko)';
 const RULES = [
+  [/^(?:make |give me |show (?:me )?|try |invent )?(?:(?:me )?(?:an?|the|with|some) )?(?:(?:another|different|new|other|next)(?: (?:one|game|rules?|twists?))?|change the rules|again|aur ek|ek aur|dusr[aei](?: game)?|kuch aur)$/i, (s) => s.kind === 'invented' && { title: '', seed: (s.seed + 7919) % 4294967296 }],
+  [/^(?:make|set)?\s*(?:it|this|the game)?\s*(?:a (?:bit|little|lot) |much )?(?:more )?(harder|hard|difficult|faster|fast|quicker|easier|easy|slower|slow|mushkil|aasan)(?:\s+(?:karo|kar do|banao))?$/i, (s, m) => s.kind === 'invented' && { pace: s.pace + (/^(?:eas|slow|aasan)/i.test(m[1]) ? -1 : 1) }],
+  [/^(?:change|replace|make|turn|swap)\s+(?:the\s+)?(.+?)\s+(?:to|with|into|for)\s+(?:an?\s+)?(.+)$/i, (s, m) => { if (s.kind !== 'invented') return null; const { cast } = inventGame(s.about, s.seed); const now = thingIn(m[1]); const next = thingIn(m[2]); if (!now || !next || ![cast.hero, ...cast.good, ...cast.bad].includes(now)) return null; return { title: '', about: `${s.about.replace(/\s*\[.*?\]/g, (x) => (x.startsWith(` [${now}=`) ? '' : x))} [${now}=${next}]` }; }],
   [/^(?:change|set|make|update|rename)?\s*(?:the\s+)?(?:title|name|heading|headline)\s*(?:to|as|is|:|=)\s*["“]?(.+?)["”]?$/i, (s, m) => ({ title: m[1] })],
   [/^(?:call|name|rename)\s+(?:it|this)(?:\s+to)?\s+["“]?(.+?)["”]?$/i, (s, m) => ({ title: m[1] })],
   [/^(?:change|set|make|update)?\s*(?:the\s+)?(?:tag ?line|sub ?title|sub ?heading|description|line under(?:neath)? the title|text (?:below|under) the title|intro)\s*(?:to|as|is|:|=)\s*["“]?(.+?)["”]?$/i, (s, m) => ({ note: m[1] })],
@@ -185,7 +219,7 @@ export function changeSpec(spec, words, now = new Date()) {
     for (const [re, change] of RULES) {
       const m = text.match(re);
       const set = m && change(s, m, (x) => KINDS[s.kind].extras.includes(x), now, text);
-      if (set) return cleanSpec({ ...s, ...set });
+      if (set) return s.kind === 'invented' ? newGame({ ...s, ...set, title: set.title === '' ? '' : set.title ?? s.title }) : cleanSpec({ ...s, ...set });
     }
     return null;
   };
@@ -197,6 +231,8 @@ export function changeSpec(spec, words, now = new Date()) {
   for (const part of parts) { out = one(out, part); if (!out) return null; }
   return JSON.stringify(out) === JSON.stringify(spec) ? null : out;
 }
+const thingIn = (words) => findThings(String(words).toLowerCase().match(/[\p{L}\p{M}\p{N}'-]+/gu) ?? []).found[0]?.art;
+export const GAME_HELP = 'I can make it harder or easier, change who is in it, rename it, or invent another one. Try "change the tiger to a lion".';
 export const CHANGE_HELP = 'I can change the title, the line under it, colours, dark or light, text size and the list. Try "make it blue", "call it Riya\'s bakery" or "add Brownies - 80".';
 
 // ---------- code from a brain ----------

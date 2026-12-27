@@ -1,5 +1,5 @@
 {
-  "name": "XO", "short_name": "XO", "description": "Your own assistant. It asks before it acts.",
+  "name": "XO", "short_name": "XO", "description": "Your own assistant. It does what you tell it, free and on your own device.",
   "id": "./", "start_url": "./", "scope": "./", "display": "standalone",
   "background_color": "#0f1418", "theme_color": "#0f1418",
   "icons": [

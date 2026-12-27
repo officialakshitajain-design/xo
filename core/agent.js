@@ -20,6 +20,8 @@ import { readSiteCheck } from './site.js';
 import { findSkill, readSkill } from './skills.js';
 import { acknowledges, asksWhatXoKnows, inDanger, smallTalk } from './smalltalk.js';
 import { readDesign, rulesText } from './design-words.js';
+import { readCreate } from './create-words.js';
+import { changeWords } from './scene.js';
 import { kindFor, readBuild } from './prototype.js';
 import { readStudio } from './studio.js';
 import { teaches } from './teach.js';
@@ -53,8 +55,18 @@ const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do
 
 // True when only a brain such as Gemini could handle this message.
 export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
-const unknown = (text, sort, now) => !teaches(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+const unknown = (text, sort, now) => !teaches(text) && !readCreate(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
+
+const CHANGES = /^(?:please |now |and |also )*(?:make|turn|change|add|put|remove|draw)\s|\s(?:kar do|karo|bana do|banao|hatao|hata do|jodo|jod do|कर दो|करो|बना दो|बनाओ|हटाओ|हटा दो|जोड़ो|जोड़ दो)$/iu;
+const NOT_CHANGES = /\b(?:tasks?|list|reminder|alarm|calendar|picture of|photo of|video|logo|notes|game|poster)\b|याद|अलार्म|टास्क|लिस्ट/iu;
+
+const CREATING = {
+  picture: ({ about }) => (about ? `Drawing it now: ${about}.` : 'Drawing something for you now.'),
+  video: ({ about, photos }) => (photos ? 'Choose your photos, and I will turn them into a video straight away.' : about ? `Making the video now: ${about}.` : 'Making a short video now. Tell me what it should show, and I will make another.'),
+  logo: () => 'Drawing a few logos now.',
+  notes: ({ about }) => (about ? `Writing the notes by hand now: ${about}.` : 'Yes. Which subject? Write it on the screen that just opened.'),
+};
 
 // What the chat says above a piece of writing.
 const wrote = (writing) => ({ type: 'write', writing, by: 'commands', text: needsTopic(writing) ? 'Yes. What is it about? Pick one, or type it.' : 'Here you go. You can change any word.' });
@@ -81,6 +93,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
     return gate.suggest(raw);
   };
 
+  let drawn = ''; // what the last picture showed, so "make it night" can change it
   let askedTopic = null; // set after "What is it about?", so the next message can be just "coffee"
   let askedCity = null; // set after "Which city?", so the next message can be just "Delhi"
 
@@ -144,6 +157,8 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         if (skill) return { type: 'skill', skill };
       }
 
+      const before = step ? '' : drawn;
+      if (!step) drawn = '';
       const waitingTopic = step ? null : askedTopic;
       if (!step) askedTopic = null;
       const chat = smallTalk(text, now());
@@ -156,6 +171,13 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (chat) return { type: 'answer', text: chat, by: 'commands' };
       text = heard.text;
       const asked = /[\u0900-\u097f]/.test(sentence) ? sentence : text;
+
+      // "Make it night" right after a picture is about that picture.
+      const changed = before && CHANGES.test(sentence) && !NOT_CHANGES.test(sentence) && (changeWords(before, sentence) ?? changeWords(before, text));
+      if (changed) {
+        drawn = changed;
+        return { type: 'create', wish: { make: 'picture', about: changed }, by: 'commands', text: CREATING.picture({ about: changed }) };
+      }
 
       // A vague request is worked out from what came before, then handled as the full one. See docs/insight.md.
       const meant = step ? null : await deduce?.(sentence) ?? (text === sentence ? null : await deduce?.(text, sentence));
@@ -189,6 +211,11 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (profile) return { type: 'answer', by: 'commands', text: profile.username ? `Let us look at @${profile.username}.` : profile.mine ? 'Let us look at your profile.' : 'Yes. I can check any profile you can open.', offerProfile: profile };
       const post = readPostCommand(text, now());
       if (post) return { by: 'commands', ...post };
+
+      // Pictures, videos and handwritten notes are made on their own screen, which starts at once.
+      const create = readCreate(sentence) ?? readCreate(text);
+      if (create?.make === 'picture' && !step) drawn = create.about;
+      if (create) return { type: 'create', wish: create, by: 'commands', text: CREATING[create.make](create) };
 
       // XO writes everyday things itself. A strong brain, if the person added one, writes them better.
       const writing = readWriting(text);

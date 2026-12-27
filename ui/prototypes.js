@@ -1,7 +1,7 @@
 // The Build screen: describe a page or small app, see it working, change it, save it.
 import { createPreview } from '../adapters/preview.js';
 import { pageToSave } from '../adapters/prototype-code.js';
-import { buildRequest, CHANGE_HELP, changeRequest, changeSpec, cleanSpec, codeFrom, COLOURS, EXTRAS, fileName, fillIn, isExample, kindFor, KINDS, pageFor, repairRequest, titleOf } from '../core/prototype.js';
+import { buildRequest, CHANGE_HELP, changeRequest, changeSpec, cleanSpec, codeFrom, COLOURS, EXTRAS, fileName, fillIn, GAME_HELP, isExample, kindFor, KINDS, madeNote, pageFor, repairRequest, titleOf } from '../core/prototype.js';
 import { el } from './dom.js';
 
 const UNDO = 5;
@@ -58,7 +58,7 @@ export function createPrototypes({ store, newRow, getBrain, share, platform, onE
       const go = el('button', { class: 'primary' }, 'Build it');
 
       const keep = async (row) => { await store.put('memory', row); if (!gone) await open(row, { start: true }); };
-      const ready = (kind, said = '') => { const spec = fillIn(said, { key: crypto.randomUUID(), kind }); return keep(newRow({ type: 'prototype', text: spec.title, spec, html: null, before: [], data: '{}' })); };
+      const ready = (kind, said = '') => { const spec = fillIn(said, { key: crypto.randomUUID(), kind, seed: crypto.getRandomValues(new Uint32Array(1))[0] }); return keep(newRow({ type: 'prototype', text: spec.title, spec, html: null, before: [], data: '{}', asked: said })); };
       const build = async () => {
         const said = text.value.trim();
         if (!said) { say(status, 'Write what you want first.'); return; }
@@ -166,7 +166,7 @@ export function createPrototypes({ store, newRow, getBrain, share, platform, onE
         if (fixed && !gone) { await set({ html: fixed, spec: null }); if (!errors.length) say(status, 'Fixed. Please check that it does what you want.'); }
       }
 
-      const ask = el('input', { type: 'text', placeholder: row.spec ? 'Make it blue, add an item, call it…' : 'Make the buttons bigger…', 'aria-label': 'What to change' });
+      const ask = el('input', { type: 'text', placeholder: row.spec?.kind === 'invented' ? 'Make it harder, another one…' : row.spec ? 'Make it blue, add an item, call it…' : 'Make the buttons bigger…', 'aria-label': 'What to change' });
       const send = el('button', { class: 'primary' }, 'Change');
       const change = async () => {
         const said = ask.value.trim();
@@ -174,7 +174,7 @@ export function createPrototypes({ store, newRow, getBrain, share, platform, onE
         const spec = row.spec && changeSpec(row.spec, said);
         if (spec) { ask.value = ''; await set({ spec, text: spec.title }); say(status, 'Done.'); return; }
         const writer = await coder();
-        if (!writer) { say(status, row.spec ? `I can't make that change by myself. ${CHANGE_HELP}` : `I can't change this code by words. You can edit it below. ${OTHER_AI}`); return; }
+        if (!writer) { say(status, row.spec ? `I can't make that change by myself. ${row.spec.kind === 'invented' ? GAME_HELP : CHANGE_HELP}` : `I can't change this code by words. You can edit it below. ${OTHER_AI}`); return; }
         send.disabled = true;
         try {
           const code = await write(writer, changeRequest(html(), said), status);
@@ -226,7 +226,9 @@ export function createPrototypes({ store, newRow, getBrain, share, platform, onE
       document.getElementById('main').scrollTop = 0;
       if (start) {
         await run();
-        if (row.spec && isExample(row.spec) && !errors.length) say(status, `The words in it are examples.${row.spec.kind === 'quiz' ? ' I cannot write questions by myself, so type yours below.' : ' Put yours in below, or tell me what to change.'}`);
+        const note = row.spec && madeNote(row.spec, row.asked);
+        if (note && !errors.length) say(status, note);
+        else if (row.spec && isExample(row.spec) && !errors.length) say(status, `The words in it are examples.${row.spec.kind === 'quiz' ? ' I cannot write questions by myself, so type yours below.' : ' Put yours in below, or tell me what to change.'}`);
       } else idle();
     }
 
@@ -243,9 +245,11 @@ function specForm(spec, onChange) {
   const inputs = { title: el('input', { type: 'text', value: spec.title }), note: el('input', { type: 'text', value: spec.note }) };
   if (kind.items) inputs.items = el('textarea', { rows: Math.min(12, spec.items.length + 2), value: spec.items.join('\n') });
   for (const id of kind.extras) { const { label, ...props } = EXTRAS[id]; inputs[id] = el('input', { type: 'text', ...props, value: id === 'date' ? local(spec.date) : spec[id] }); }
-  inputs.colour = pick(Object.fromEntries(Object.keys(COLOURS).map((c) => [c, c[0].toUpperCase() + c.slice(1)])), spec.colour);
-  inputs.look = pick(LOOKS, spec.look);
-  inputs.size = pick(SIZES, spec.size);
+  if (!kind.ownLook) {
+    inputs.colour = pick(Object.fromEntries(Object.keys(COLOURS).map((c) => [c, c[0].toUpperCase() + c.slice(1)])), spec.colour);
+    inputs.look = pick(LOOKS, spec.look);
+    inputs.size = pick(SIZES, spec.size);
+  } else delete inputs.note;
   const labels = { title: 'Title', note: 'Line under the title', items: kind.items, colour: 'Colour', look: 'Light or dark', size: 'Text size', ...Object.fromEntries(kind.extras.map((id) => [id, EXTRAS[id].label])) };
   return el('form', { class: 'stack words', onsubmit: (e) => { e.preventDefault(); onChange(cleanSpec({ ...spec, ...Object.fromEntries(Object.entries(inputs).map(([id, input]) => [id, input.value])) })); } },
     Object.entries(inputs).map(([id, input]) => field(labels[id], input)), el('button', {}, 'Show my changes'));

@@ -10,7 +10,7 @@ import { el } from './dom.js';
 
 const TABS = { photo: 'Photo', video: 'Video', design: 'Design', check: 'Check', lessons: 'Lessons' };
 
-export function createStudio({ share, looks, brand, openBuild, opinion }) {
+export function createStudio({ share, looks, brand, openBuild, openCreate, opinion }) {
   let openPart = () => {}; // set when the screen opens
   const problem = (text) => el('p', { class: 'problem', role: 'alert' }, text);
   const matchPhoto = async (file) => (await previewPhoto(file)).pixels;
@@ -218,7 +218,7 @@ export function createStudio({ share, looks, brand, openBuild, opinion }) {
       return button;
     }));
     open(TABS[tab] ? tab : last, words);
-    const page = el('div', { class: 'page' }, el('div', { class: 'row title' }, el('h1', { class: 'grow' }, 'Edit'), el('button', { type: 'button', onclick: openBuild }, 'Build a page or app')), bar, area);
+    const page = el('div', { class: 'page' }, el('div', { class: 'row title' }, el('h1', { class: 'grow' }, 'Edit'), el('button', { type: 'button', onclick: openCreate }, 'Create something new'), el('button', { type: 'button', onclick: openBuild }, 'Build a page or app')), bar, area);
     page.leave = () => part.leave();
     return page;
   };
