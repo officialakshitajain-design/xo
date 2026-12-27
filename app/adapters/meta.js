@@ -110,9 +110,25 @@ export function createMeta({ settings, fetch = (...a) => globalThis.fetch(...a),
     } catch (error) { throw problem(error.lost ? 'I can\'t tell if the budget changed, because the connection dropped. Check it before you try again.' : `${error.message} The budget is unchanged.`); }
   }
 
+  // The words and counts of one public Creator or Business profile, which Meta offers for this purpose (Business Discovery).
+  async function profile({ username }, signal) {
+    if (!/^[a-z0-9._]{1,30}$/.test(username)) throw problem('That does not look like an Instagram username.');
+    const { instagram } = await status();
+    if (!instagram) throw problem('No Instagram account is connected.');
+    const posts = 'media.limit(24){caption,like_count,comments_count,timestamp,media_type}';
+    const { business_discovery: p } = await request(instagram.id, { signal, details: { fields: `business_discovery.username(${username}){username,biography,website,followers_count,media_count,${posts}}` } });
+    if (!p) throw problem('Meta did not show that profile.');
+    const number = (v) => (Number.isFinite(v) ? v : null);
+    return {
+      username, bio: String(p.biography ?? ''), link: String(p.website ?? ''), posts: number(p.media_count), followers: number(p.followers_count),
+      media: (p.media?.data ?? []).map((m) => ({ caption: String(m.caption ?? ''), at: m.timestamp, likes: number(m.like_count), comments: number(m.comments_count), kind: { VIDEO: 'video', CAROUSEL_ALBUM: 'carousel' }[m.media_type] ?? 'photo' })),
+    };
+  }
+
   return {
     account: { connect, choose, status, disconnect },
     read: {
+      profile,
       async posts(_, signal) {
         const { instagram } = await status();
         const found = await request(`${instagram.id}/media`, { signal, details: { fields: 'id,caption,media_type,timestamp,permalink,boost_eligibility_info', limit: 12 } });

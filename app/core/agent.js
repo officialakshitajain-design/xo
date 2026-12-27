@@ -15,6 +15,7 @@ import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
 import { asksForPaper } from './paper.js';
 import { readPostCommand } from './posts.js';
+import { readProfileCheck } from './profile.js';
 import { readSiteCheck } from './site.js';
 import { findSkill, readSkill } from './skills.js';
 import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
@@ -51,7 +52,7 @@ const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do
 
 // True when only a brain such as Gemini could handle this message.
 export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
-const unknown = (text, sort, now) => !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+const unknown = (text, sort, now) => !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 // What the chat says above a piece of writing.
@@ -177,6 +178,8 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       // Calendar and email are handled before any brain, and what they hold never reaches one.
       const connected = await connectors?.(text, signal);
       if (connected) return connected;
+      const profile = readProfileCheck(sentence) ?? readProfileCheck(text);
+      if (profile) return { type: 'answer', by: 'commands', text: profile.username ? `Let us look at @${profile.username}.` : profile.mine ? 'Let us look at your profile.' : 'Yes. I can check any profile you can open.', offerProfile: profile };
       const post = readPostCommand(text, now());
       if (post) return { by: 'commands', ...post };
 

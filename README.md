@@ -70,6 +70,11 @@ The Edit screen also makes graphics from words and a photo, and checks finished 
 The Check tab also takes a finished video, says what to fix first, and can open XO's editor with the fixes filled in. See `docs/video-check.md`.
 `tests/video-check.e2e.test.js` makes its own reels; its Gemini is a stand-in.
 
+## Instagram profile check
+
+XO reads a screenshot of any Instagram profile on the device and says what to fix first. See `docs/profile-check.md`. The profiles in
+`tests/fixtures/profile-*.jpg` are made up.
+
 ## Pages and small apps
 
 XO builds small web pages and apps on its Build screen, reached from the chat or from Edit. Fourteen ready-made ones work with no key and

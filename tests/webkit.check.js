@@ -71,6 +71,8 @@ try {
     const raw = await g.readPicture(new File([await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))], 'p.jpg', { type: 'image/jpeg' })); const photo = { ...raw, ...studyPhoto(raw) };
     const [d] = makeDesigns({ content: cleanContent({ headline: 'Slow mornings', details: 'From 2 January' }), measure: g.measure, photo, only: 'calm' }); const f = await g.saveGraphic(d, photo, 'x');
     const { pixels, full } = await g.readGraphic(f, R.REVIEW_WIDTH); const t = performance.now(); const r = R.reviewGraphic(pixels, full); if (r.lines.length !== 2) throw new Error(r.lines.length + ' lines found'); return { type: f.type, ms: Math.round(performance.now() - t), fix: r.fix.map((v) => v.title) };`));
+  await step('profile check: reads a screenshot', () => run(`const { readWords } = await import('./adapters/read-words.js'); const { readScreen } = await import('./core/profile.js');
+    const t = performance.now(); const f = readScreen(await readWords(await (await fetch(args[0])).blob())); if (f.username !== 'meethi.bakes' || f.followers !== 12400 || !f.link) throw new Error(JSON.stringify(f)); return { ms: Math.round(performance.now() - t), name: f.name };`, `data:image/jpeg;base64,${fs.readFileSync(path.join(import.meta.dirname, 'fixtures/profile-newphone.jpg')).toString('base64')}`));
   await step('photo: opens, colours and saves', () => run(`const { previewPhoto, savePhoto } = await import('./adapters/photo.js'); const { buildTable, cleanRecipe, LOOKS } = await import('./core/look.js');
     const c = new OffscreenCanvas(4032, 3024); const x = c.getContext('2d'); x.fillStyle = '#a06030'; x.fillRect(0, 0, 4032, 3024);
     const f = new File([await c.convertToBlob({ type: 'image/jpeg' })], 'p.jpg', { type: 'image/jpeg' });

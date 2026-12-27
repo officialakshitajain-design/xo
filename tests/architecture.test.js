@@ -172,9 +172,18 @@ test('PRIVACY: a video stays on the device, except small samples after a yes eac
   assert.equal(screen.match(/brain\.reply\(/g).length, 1);
   assert.ok(screen.indexOf('brain.reply(') > screen.indexOf('async function allow()'));
   assert.deepEqual(screen.match(/.*allow\(\).*/g).map((l) => l.trim().slice(0, 40)), ["el('div', { class: 'buttons' }, el('butt", 'async function allow() {']);
-  assert.deepEqual(filesWith(/\.media\b/), ['adapters/brain-gemini.js', 'core/ads.js', 'core/meta-actions.js', 'ui/video-check.js']); // the ad files use the word for Instagram posts
+  assert.deepEqual(filesWith(/\.media\b/), ['adapters/brain-gemini.js', 'adapters/meta.js', 'core/ads.js', 'core/meta-actions.js', 'ui/video-check.js']); // the Meta files use the word for Instagram posts
   assert.match(screen, /tools: \[\]/);
   assert.ok(!/file\.name/.test(screen.slice(screen.indexOf('async function allow()'))));
+});
+
+test('PRIVACY: a profile\'s picture and words stay on the device, and out of the chat and the brains', () => {
+  assert.deepEqual(usedBy('adapters/read-words.js'), ['ui/profile.js']);
+  assert.match(code('adapters/read-words.js'), /langPath: at\(''\), gzip: false, workerPath: at\([^)]+\), corePath: at\([^)]+\), workerBlobURL: false/); // else it would load from another site
+  assert.deepEqual(usedBy('core/profile.js'), ['core/agent.js', 'ui/profile.js']);
+  assert.deepEqual(imports('core/profile.js'), []);
+  assert.ok(!imports('ui/profile.js').some((i) => /brain|agent|gate|runner|store|meta/.test(i)));
+  assert.deepEqual(code('ui/profile.js').match(/said\(.*\)/g), ["said(`I checked ${who(facts.username)}. ${summary(result.findings)}`)"]);
 });
 
 test('PRIVACY: phone numbers are not part of what brains are told', () => {
@@ -225,7 +234,7 @@ test('ISOLATION: the Build screen cannot reach keys or the runner, and saving go
 });
 
 test('FREE: there is no server part and nothing to pay for', () => {
-  for (const f of all) assert.match(f, /\.(html|css|js|svg|png|webmanifest|wasm|txt|woff2)$/, f);
+  for (const f of all) assert.match(f, /\.(html|css|js|svg|png|webmanifest|wasm|txt|woff2|traineddata)$/, f);
   assert.deepEqual(filesWith(/require\(|from ['"]node:|process\.env/), []);
 });
 

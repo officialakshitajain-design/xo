@@ -12,6 +12,7 @@ const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg
   './adapters/phone.js', './adapters/platform.js', './adapters/runner-phone.js', './adapters/runner.js', './adapters/store.js', './adapters/video.js', './adapters/photo.js', './adapters/grade.js', './adapters/scratch.js',
   './core/design.js', './core/design-layouts.js', './core/design-review.js', './core/design-shapes.js', './core/design-styles.js', './core/design-type.js', './core/design-words.js', './core/picture.js', './core/loudness.js', './core/video-look.js', './core/video-findings.js', './core/video-opinion.js', './adapters/video-read.js', './ui/video-check.js', './adapters/graphic.js', './ui/design.js',
   './fonts/poster.woff2', './fonts/wide.woff2', './fonts/text.woff2', './fonts/strong.woff2', './fonts/serif.woff2', './fonts/serif-hindi.woff2', './fonts/festive.woff2',
+  './core/profile.js', './ui/profile.js', './adapters/read-words.js',
   './vendor/mediabunny.js', './vendor/wllama.js'];
 
 self.addEventListener('install', (event) => {

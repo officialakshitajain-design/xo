@@ -34,6 +34,7 @@ import { createNotes } from './notes.js';
 import { posterSettings } from './poster.js';
 import { createPosts } from './posts.js';
 import { createPrototypes } from './prototypes.js';
+import { createProfileCheck } from './profile.js';
 import { createSiteCheck } from './site.js';
 import { deleteSkillCard, skillCard } from './skills.js';
 import { createStudio } from './studio.js';
@@ -343,6 +344,9 @@ const siteCheck = createSiteCheck({
   search: (query, after) => after.after(act({ kind: 'search', params: { query } })),
 });
 
+// The Instagram profile check. The picture and what it says stay on the screen, and only the number of findings is saved.
+const profileCheck = createProfileCheck({ meta: connectors.meta, onError: oops, said: (text) => remember('assistant', text), log: (entry) => store.put('log', newRow(entry)) });
+
 // Asks the same question again, without showing it twice.
 async function again(question, options) {
   while (stopReply) await new Promise((next) => { setTimeout(next, 200); }); // a skill may still be running
@@ -361,7 +365,7 @@ const AGAIN = ['skill_draft', 'skill_delete', 'post_draft', 'post_list', 'ads', 
 const viewOf = (result, text) => {
   if (result.type === 'skill_draft' && result.name) return null; // already saved
   if (result.type === 'write') return { type: 'write', writing: result.writing };
-  if (AGAIN.includes(result.type) || result.offerBulletins || result.offerSite || result.offerConnect || result.tries?.length || result.items?.length) return { type: 'again', text };
+  if (AGAIN.includes(result.type) || result.offerBulletins || result.offerSite || result.offerProfile || result.offerConnect || result.tries?.length || result.items?.length) return { type: 'again', text };
   if (result.type === 'screen') return { type: 'screen', screen: result.screen, words: result.words };
   if (result.type === 'build') return { type: 'build', words: result.words };
   if (result.offerSearch || result.offerApps || result.source || result.offerOpen) return { type: 'more', open: result.offerOpen, search: result.offerSearch, apps: result.offerApps, source: result.source, link: result.link };
@@ -470,6 +474,7 @@ async function showResult(result, live, asked, step = false) {
     if (result.items?.length && result.type !== 'linked') feed.append(itemList(result.items));
     if (result.offerBulletins) feed.append(alerts.turnOn(() => again(result.offerBulletins, { step: true })));
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
+    if (result.offerProfile) feed.append(await profileCheck.card(result.offerProfile));
     if (result.type === 'noticing') await store.set('noticing', result.on);
     if (result.tries?.length) feed.append(notes.tries(result.tries));
   }
