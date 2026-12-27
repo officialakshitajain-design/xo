@@ -15,6 +15,7 @@ const HELP = `You can say things like:
 • News, or cricket news, or what happened on this day
 • My newspaper, for your plans, news and weather on one page
 • Any warnings for me?
+• What have you noticed about me?
 • Write a reel script about coffee, or a birthday message for my sister
 • Give me hooks, reel ideas or hashtags for travel
 • When I say good morning, show my tasks and tell me the weather

@@ -57,7 +57,7 @@ const unknown = (text, sort, now) => !readSiteCheck(text) && !readWriting(text) 
 // What the chat says above a piece of writing.
 const wrote = (writing) => ({ type: 'write', writing, by: 'commands', text: needsTopic(writing) ? 'Yes. What is it about? Pick one, or type it.' : 'Here you go. You can change any word.' });
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, deduce = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Puts back the person's own words where another person or app will read them.
   const inOwnWords = ({ kind, params }, heard) => {
     const next = { ...params };
@@ -148,6 +148,21 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (chat) return { type: 'answer', text: chat, by: 'commands' };
       text = heard.text;
       const asked = /[\u0900-\u097f]/.test(sentence) ? sentence : text;
+
+      // A vague request is worked out from what came before, then handled as the full one. See docs/insight.md.
+      const meant = step ? null : await deduce?.(sentence) ?? (text === sentence ? null : await deduce?.(text, sentence));
+      if (meant?.result) return meant.result;
+      if (meant?.action) {
+        try {
+          return { type: 'request', requests: [await suggest(meant.action, heard)], text: meant.took, by: 'noticed' };
+        } catch (error) {
+          return { type: 'answer', text: error.message, by: 'noticed' };
+        }
+      }
+      if (meant) {
+        const full = await this.handle(meant.text, history, { onText, signal, step: true });
+        return { ...full, text: [meant.took, full.text].filter(Boolean).join('\n') };
+      }
 
       // What was said stays in the chat. From here on XO works with the same request in words it knows.
       const everyday = everydayReply(text, { tasks: await getTasks(), facts: await getFacts() });
