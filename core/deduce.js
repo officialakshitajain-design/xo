@@ -11,6 +11,7 @@ import { readBulletin } from './bulletins.js';
 import { rephrase } from './everyday.js';
 import { hear, spell } from './hindi.js';
 import { readLookup } from './lookup.js';
+import { personKey } from './names.js';
 import { dueNow, habits, isPrivate, moments, report } from './observe.js';
 
 const DAY = 864e5;
@@ -68,7 +69,7 @@ export function createDeducer({ getTrail, enabled = async () => true, now = () =
     const people = new Map();
     for (const r of log.toReversed()) {
       const age = at - new Date(r.at);
-      if (['whatsapp', 'call'].includes(r.kind) && r.worked && r.decision !== 'refused' && r.params?.to && age < DAY && !people.has(r.params.to.toLowerCase())) people.set(r.params.to.toLowerCase(), r);
+      if (['whatsapp', 'call'].includes(r.kind) && r.worked && r.decision !== 'refused' && r.params?.to && age < DAY && !people.has(personKey(r.params.to))) people.set(personKey(r.params.to), r);
     }
     const [last, ...others] = people.values();
     return last ? [last, ...others.filter((r) => new Date(last.at) - new Date(r.at) < 36e5)].slice(0, 3) : [];
@@ -83,7 +84,7 @@ export function createDeducer({ getTrail, enabled = async () => true, now = () =
     const joined = String(input).trim().replace(/[\s?.!।]+$/u, '');
     if (!text || text.length > 400) return null;
 
-    const picked = open?.people.find((p) => p.to.toLowerCase() === spell(text).toLowerCase());
+    const picked = open?.people.find((p) => personKey(p.to) === personKey(spell(text)));
     if (picked) return { action: open.request(picked), took: '' };
 
     if (STOP.test(text)) { basis = ''; return { result: { type: 'noticing', on: false, text: 'Fair. I will keep my eyes to myself. Say "start noticing" if you change your mind.', by: 'noticed' } }; }
@@ -167,6 +168,8 @@ export function createDeducer({ getTrail, enabled = async () => true, now = () =
       if (!said || at - new Date(said.at) > DAY) return null;
       const known = readCommand(plain(said.content), at).type;
       if (known === 'task' || known === 'remember') return null; // adding the same thing twice helps nobody
+      const need = hint(tidy(said.content), { log, messages, tasks: [], facts: [] }, at);
+      if (need) return need;
       return { text: said.content, took: '' };
     }
 

@@ -47,6 +47,9 @@ const WHATSAPP = [
   /^(?:tell|text|ping|let|wish|drop|send)\s+(?<to>\S+(?:\s+\S+)?)\s+(?:know\s+)?(?:on|via|over)\s+whatsapp\s*(?:saying\s+|that\s+|:\s*)?(?<message>.+)$/isu,
   // drop Sameer a message saying the files are ready
   /^(?:drop|send|shoot)\s+(?<to>\S+(?:\s+\S+)?)\s+a\s+(?:whatsapp|message|msg|text)(?:\s+(?:message|on whatsapp))?\s*(?<extra>.*?)\s*(?:\s(?:saying|that says|that)[\s:]+|:\s*)(?<message>.+)$/isu,
+  // send hi to Riya, Riya ko hi bolo
+  /^(?:send|say)\s+(?:a\s+)?(?<message>hi|hello|hey|namaste|good (?:morning|night|evening)|thank you|thanks|sorry|congratulations|happy birthday)\s+(?:message\s+)?to\s+(?<to>.+)$/isu,
+  /^(?<to>.+?)\s+ko\s+(?<message>hi|hello|hey|namaste|good (?:morning|night|evening)|thank you|thanks|sorry|congratulations|happy birthday)\s+(?:bolo|bol do|bhejo|bhej do|kaho|keh do|likho)$/isu,
   // message Rohan that the meeting is cancelled
   /^(?:message|text|msg)\s+(?<to>\S+(?:\s+(?!that\b|saying\b)\S+)?)\s+(?:that|saying)\s+(?<message>.+)$/isu,
   /^text\s+(?!(?:me|us|the|a|an|to|message|editor)\b)(?<to>\S+)\s+(?<message>.+)$/isu,
@@ -115,7 +118,8 @@ export function readCommand(input, now = new Date()) {
   for (const re of REMIND) {
     if (!(m = short.match(re))) continue;
     const { repeat, rest: once } = takeRepeat(m.groups.body);
-    const { date, rest } = findWhen(once, now);
+    // Nobody asks to be woken in the evening without saying so.
+    const { date, rest } = findWhen(once.replace(/^(wake me up .*?\b(?:[3-9]|1[01])(?:[:.]\d\d)?)(?=$| (?:today|tomorrow)$)/i, '$1 am'), now);
     let title = strip(rest.replace(/^(?:to|that|about|for|ki|कि)\s+/iu, '').replace(/^to\s+/iu, '').replace(/\s+(?:to|ko|ka|ki|ke|को|का|की|के)$/iu, ''));
     if (ALARM.test(short) && /^(?:for|me|up|an?|in|at)?$/i.test(title.replace(/^wake me up$/i, ''))) title = title.toLowerCase() === 'wake me up' ? 'Wake up' : /\btimer\b/i.test(short) ? 'Timer' : 'Alarm';
     if (!title || /^(?:mujhe|मुझे|me)$/iu.test(title)) return { type: 'ask', text: 'What should I remind you about? Say it with a time, like "remind me to call Mom at 6 pm".' };

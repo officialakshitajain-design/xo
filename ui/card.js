@@ -11,7 +11,7 @@ const localTime = (iso) => {
 };
 const shown = (field, value) => (field.type === 'datetime-local' ? localTime(value) : value ?? '');
 
-export function permissionCard(request, gate, { asks = 'One thing to check', onDone, onError, onDecided = () => {} }) {
+export function permissionCard(request, gate, { asks = 'One thing to check', pick = null, onDone, onError, onDecided = () => {} }) {
   let current = request;
   let valid = true;
   const title = el('h3', {}, current.title);
@@ -40,7 +40,7 @@ export function permissionCard(request, gate, { asks = 'One thing to check', onD
     allow.disabled = !valid;
   };
 
-  const inputs = current.fields.map((field) => {
+  const inputs = current.fields.flatMap((field) => {
     const value = shown(field, current.action.params[field.key]);
     let input;
     if (field.options) {
@@ -52,26 +52,38 @@ export function permissionCard(request, gate, { asks = 'One thing to check', onD
       input = el('input', { type: field.type || 'text', inputMode: field.inputMode, value });
     }
     input.addEventListener('input', () => edit(field, input));
-    return el('label', {}, el('span', {}, field.label), input);
+    const label = el('label', {}, el('span', {}, field.label), input);
+    if (!pick || field.key !== 'phone') return label;
+    // Choosing the person is the answer, so a call starts without another tap.
+    const choose = async () => {
+      const number = await pick();
+      if (!number) return;
+      input.value = number;
+      edit(field, input);
+      if (valid && request.asks) decide();
+    };
+    return [label, el('button', { type: 'button', onclick: () => choose().catch((error) => { problem.textContent = error.message; }) }, 'Choose from my contacts')];
   });
 
   const card = el('section', { class: 'permission', 'aria-label': 'Question' },
     el('p', { class: 'asks' }, asks), title, inputs, note, problem, el('div', { class: 'buttons' }, allow, refuse));
 
   const finish = (word) => {
+    card.querySelectorAll('.permission > button').forEach((b) => b.remove());
     card.classList.add('finished');
     card.querySelector('.asks').textContent = word;
     card.querySelectorAll('input, textarea, select').forEach((i) => { i.disabled = true; });
     card.querySelector('.buttons').remove();
   };
-  allow.addEventListener('click', () => {
+  function decide() {
     const { action } = current;
     let running;
     try { running = gate.allow(current.id, current.print); } catch (error) { problem.textContent = error.message; return; }
     onDecided('allowed', action);
     finish('Doing it…');
     running.then(() => { card.querySelector('.asks').textContent = ACTIONS[action.kind].done ?? 'Done'; onDone?.(action); }, (error) => { card.querySelector('.asks').textContent = 'That did not work'; onError?.(error); });
-  });
+  }
+  allow.addEventListener('click', decide);
   refuse.addEventListener('click', () => { gate.refuse(current.id); onDecided('refused', current.action); finish('Not done'); });
   refresh();
   return card;

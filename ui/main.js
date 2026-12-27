@@ -4,6 +4,7 @@ import { createConnectorAgent } from '../core/connector-agent.js';
 import { CONNECTORS } from '../core/connectors.js';
 import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { ACTIONS, showTime } from '../core/actions.js';
+import { findContact } from '../core/names.js';
 import { createDeducer } from '../core/deduce.js';
 import { createGate } from '../core/gate.js';
 import { checkSkill } from '../core/skills.js';
@@ -24,6 +25,7 @@ import { openStore } from '../adapters/store.js';
 import { createAlerts, itemList } from './alerts.js';
 import { createPaper } from './paper.js';
 import { createBrowse } from './browse.js';
+import { canPick, pickNumber } from '../adapters/contacts.js';
 import { copyButton, doneCard, pastCard, permissionCard } from './card.js';
 import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
@@ -104,7 +106,7 @@ const agent = createAgent({
   connectors: createConnectorAgent({ gate, isConnected: connectors.isConnected, read: connectors.read }),
   lookup: { ...lookup, allowed: () => store.get('lookups', true) },
   getFacts: async () => (await memory('fact')).map((m) => m.text),
-  findPhone: async (name) => (await memory('contact')).find((m) => m.text.toLowerCase() === name.toLowerCase())?.phone || '',
+  findPhone: async (name) => findContact(await memory('contact'), name)?.phone || '',
 });
 
 const main = document.getElementById('main');
@@ -133,7 +135,7 @@ const finished = (after) => (action) => {
   Promise.resolve(after?.(action)).catch(oops);
 };
 // Asks first. Only for a guess, a missing detail, something that would be gone for good, or a form to fill in.
-const showRequest = (request, { asks, after, onDecided } = {}) => permissionCard(request, gate, { asks, onDecided, onError: (error) => { if (!error.shown) oops(error); }, onDone: finished(after) });
+const showRequest = (request, { asks, after, onDecided } = {}) => permissionCard(request, gate, { pick: canPick() ? pickNumber : null, asks, onDecided, onError: (error) => { if (!error.shown) oops(error); }, onDone: finished(after) });
 
 // The person's own words or tap are the go-ahead, so XO does it now, with no second button.
 function act(raw, { file = null, unsure = false, ...more } = {}) {

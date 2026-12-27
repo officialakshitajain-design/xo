@@ -20,7 +20,8 @@ const WORDS = {
   monday: 'सोमवार|मंडे', tuesday: 'मंगलवार|ट्यूजडे', wednesday: 'बुधवार|वेडनेसडे|वेन्सडे', thursday: 'गुरुवार|बृहस्पतिवार|वीरवार|थर्सडे', friday: 'शुक्रवार|फ्राइडे', saturday: 'शनिवार|सैटरडे', sunday: 'रविवार|इतवार|संडे', tomorrow: 'टुमारो|टुमॉरो|टूमारो', today: 'टुडे', tonight: 'टुनाइट', morning: 'मॉर्निंग', evening: 'ईवनिंग', am: 'एएम|ए.एम.', pm: 'पीएम|पी.एम.', at: 'एट',
   // English commands in Hindi script
   open: 'ओपन', search: 'सर्च', play: 'प्ले', call: 'कॉल', phone: 'फोन|फ़ोन', message: 'मैसेज|मेसेज|संदेश', send: 'सेंड', add: 'ऐड|एड|एड्ड', show: 'शो', set: 'सेट', check: 'चेक', edit: 'एडिट', start: 'स्टार्ट', schedule: 'शेड्यूल|स्केड्यूल', plan: 'प्लान', post: 'पोस्ट', posts: 'पोस्ट्स', write: 'राइट', make: 'मेक', build: 'बिल्ड', remember: 'रिमेंबर', remind: 'रिमाइंड', reminder: 'रिमाइंडर|रिमाइन्डर', alarm: 'अलार्म', timer: 'टाइमर', what: 'व्हाट', for: 'फॉर', my: 'माय|माई', in: 'इन', on: 'ऑन', near: 'नियर', saying: 'सेइंग', translate: 'ट्रांसलेट', calculate: 'कैलकुलेट',
-  task: 'टास्क', tasks: 'टास्क्स', list: 'लिस्ट|सूची', calendar: 'कैलेंडर|कैलेन्डर', email: 'ईमेल|ई-मेल|इमेल', emails: 'ईमेल्स', mail: 'मेल', unread: 'अनरेड', settings: 'सेटिंग्स|सेटिंग', app: 'ऐप|एप|ऍप|एप्प', maps: 'मैप्स|मैप', website: 'वेबसाइट', video: 'वीडियो|विडियो', videos: 'वीडियोज', photo: 'फोटो|फ़ोटो|तस्वीर', photos: 'फोटोज', reel: 'रील', reels: 'रील्स', script: 'स्क्रिप्ट', caption: 'कैप्शन', hashtags: 'हैशटैग्स|हैशटैग|हैश टैग', hooks: 'हुक्स|हुक', ideas: 'आइडियाज|आइडिया|आईडिया|आईडियाज', bio: 'बायो', poster: 'पोस्टर', flyer: 'फ्लायर', banner: 'बैनर', invitation: 'इनविटेशन', logo: 'लोगो', quiz: 'क्विज', game: 'गेम', calculator: 'कैलकुलेटर',
+  torch: 'टॉर्च|टोर्च', jala: 'जला', jalao: 'जलाओ', bluetooth: 'ब्लूटूथ', volume: 'वॉल्यूम|वॉल्युम', battery: 'बैटरी', band: 'बंद', bas: 'बस', ruko: 'रुको', rehne: 'रहने', chhodo: 'छोड़ो|छोड़ो', netflix: 'नेटफ्लिक्स', hotstar: 'हॉटस्टार', matlab: 'मतलब', shayari: 'शायरी', bhag: 'भाग', iska: 'इसका', train: 'ट्रेन',
+  naya: 'नया|नई', silent: 'साइलेंट', notes: 'नोट्स', utha: 'उठा', jaga: 'जगा', amazon: 'अमेजन|अमेज़न|एमेजॉन|अमेजॉन', andar: 'अंदर', camera: 'कैमरा', task: 'टास्क', tasks: 'टास्क्स', list: 'लिस्ट|सूची', calendar: 'कैलेंडर|कैलेन्डर', email: 'ईमेल|ई-मेल|इमेल', emails: 'ईमेल्स', mail: 'मेल', unread: 'अनरेड', settings: 'सेटिंग्स|सेटिंग', app: 'ऐप|एप|ऍप|एप्प', maps: 'मैप्स|मैप', website: 'वेबसाइट', video: 'वीडियो|विडियो', videos: 'वीडियोज', photo: 'फोटो|फ़ोटो|तस्वीर', photos: 'फोटोज', reel: 'रील', reels: 'रील्स', script: 'स्क्रिप्ट', caption: 'कैप्शन', hashtags: 'हैशटैग्स|हैशटैग|हैश टैग', hooks: 'हुक्स|हुक', ideas: 'आइडियाज|आइडिया|आईडिया|आईडियाज', bio: 'बायो', poster: 'पोस्टर', flyer: 'फ्लायर', banner: 'बैनर', invitation: 'इनविटेशन', logo: 'लोगो', quiz: 'क्विज', game: 'गेम', calculator: 'कैलकुलेटर',
   news: 'न्यूज|न्यूज़|खबर|खबरें|खबरे|समाचार', newspaper: 'न्यूजपेपर|न्यूज़पेपर|अखबार', taza: 'ताजा', cricket: 'क्रिकेट', weather: 'वेदर|मौसम', temperature: 'टेंपरेचर|टेम्परेचर|तापमान', baarish: 'बारिश', joke: 'जोक|चुटकुला', time: 'टाइम|समय', date: 'डेट', movie: 'मूवी|मूव्ही', movies: 'मूवीज', song: 'सॉन्ग', songs: 'सॉन्ग्स|गाने|गानें', gaana: 'गाना', music: 'म्यूजिक', recipe: 'रेसिपी', rasta: 'रास्ता', nazdeeki: 'नजदीकी', atm: 'एटीएम', percent: 'परसेंट|प्रतिशत|पर्सेंट', gst: 'जीएसटी', guna: 'गुना|इंटू', plus: 'प्लस', minus: 'माइनस', dollar: 'डॉलर|डॉलर्स', rupaye: 'रुपए|रुपये|रुपया|रूपये|रुपीज', feet: 'फीट|फुट', centimeter: 'सेंटीमीटर', meter: 'मीटर', kilometer: 'किलोमीटर', kilo: 'किलो', gram: 'ग्राम',
   // things people say in English
   meeting: 'मीटिंग', birthday: 'बर्थडे|जन्मदिन', happy: 'हैप्पी', anniversary: 'एनिवर्सरी', good: 'गुड', night: 'नाइट', rent: 'रेंट', pay: 'पेमेंट', late: 'लेट', gym: 'जिम', doctor: 'डॉक्टर', dentist: 'डेंटिस्ट', best: 'बेस्ट', cafe: 'कैफे', cafes: 'कैफेज', restaurant: 'रेस्टोरेंट', petrol: 'पेट्रोल', pump: 'पंप', hotel: 'होटल', flight: 'फ्लाइट', flights: 'फ्लाइट्स', ticket: 'टिकट', shoes: 'शूज', black: 'ब्लैक', white: 'व्हाइट', dress: 'ड्रेस', makeup: 'मेकअप', tutorial: 'ट्यूटोरियल', lofi: 'लोफी|लो-फाई|लोफाई', meditation: 'मेडिटेशन', workout: 'वर्कआउट', yoga: 'योगा', travel: 'ट्रैवल|ट्रेवल', coffee: 'कॉफी', pottery: 'पॉटरी', food: 'फूड', fashion: 'फैशन', skincare: 'स्किनकेयर', business: 'बिजनेस', instagram: 'इंस्टा', diet: 'डाइट', sale: 'सेल', short: 'शॉर्ट', long: 'लॉन्ग', video_call: 'वीडियो कॉल', diwali: 'दिवाली|दीवाली', holi: 'होली', eid: 'ईद', christmas: 'क्रिसमस', year: 'ईयर', new: 'न्यू',
@@ -29,7 +30,7 @@ const WORDS = {
   mummy: 'मम्मी|मम्मा', papa: 'पापा', maa: 'मां|माँ', didi: 'दीदी', bhaiya: 'भैया|भईया', behen: 'बहन|बहिन', dost: 'दोस्त', pati: 'पति', patni: 'पत्नी', nani: 'नानी', dadi: 'दादी',
   dhyan: 'ध्यान', bhav: 'भाव', daam: 'दाम', keemat: 'कीमत|क़ीमत', sir: 'सर', madam: 'मैडम|मैम',
   // feelings and small talk
-  sadhe: 'साढ़े', sava: 'सवा', paune: 'पौने', dedh: 'डेढ़', dhai: 'ढाई', aas: 'आस', rahega: 'रहेगा|रहेगी', raha: 'रहा', rahi: 'रही', rahe: 'रहे', gaya: 'गया', gayi: 'गई|गयी', bahut: 'बहुत', thak: 'थक', neend: 'नींद', aa: 'आ', mood: 'मूड', kharab: 'खराब', udaas: 'उदास', bore: 'बोर', tumhe: 'तुम्हें|तुम्हे', kisne: 'किसने', banaya: 'बनाया', samajhte: 'समझते|समझती', hindi: 'हिंदी|हिन्दी', english: 'इंग्लिश|अंग्रेजी', baat: 'बात', tumhara: 'तुम्हारा', aapka: 'आपका', naam: 'नाम', motivational: 'मोटिवेशनल', quote: 'कोट', followers: 'फॉलोअर्स|फॉलोवर्स', views: 'व्यूज', likes: 'लाइक्स', badhaye: 'बढ़ाएं|बढ़ाये|बढ़ाऊं', rajdhani: 'राजधानी', india: 'भारत|इंडिया', kholkar: 'खोलकर|खोलके', link: 'लिंक', design: 'डिजाइन', 'to do': 'टू डू|टूडू|टू-डू', flipkart: 'फ्लिपकार्ट', amazon: 'अमेजन|एमेजॉन|अमेजॉन', gate: 'गेट', airport: 'एयरपोर्ट', station: 'स्टेशन', mall: 'मॉल', hospital: 'हॉस्पिटल', shopping: 'शॉपिंग', grocery: 'ग्रोसरी', client: 'क्लाइंट', brand: 'ब्रांड', red: 'रेड', blue: 'ब्लू', green: 'ग्रीन', cooking: 'कुकिंग', hair: 'हेयर', price: 'प्राइस', rate: 'रेट',
+  sadhe: 'साढ़े', sava: 'सवा', paune: 'पौने', dedh: 'डेढ़', dhai: 'ढाई', aas: 'आस', rahega: 'रहेगा|रहेगी', raha: 'रहा', rahi: 'रही', rahe: 'रहे', gaya: 'गया', gayi: 'गई|गयी', bahut: 'बहुत', thak: 'थक', neend: 'नींद', aa: 'आ', mood: 'मूड', kharab: 'खराब', udaas: 'उदास', bore: 'बोर', tumhe: 'तुम्हें|तुम्हे', kisne: 'किसने', banaya: 'बनाया', banwaya: 'बनवाया', likha: 'लिखा', likhi: 'लिखी', samajhte: 'समझते|समझती', hindi: 'हिंदी|हिन्दी', english: 'इंग्लिश|अंग्रेजी', baat: 'बात', tumhara: 'तुम्हारा', aapka: 'आपका', naam: 'नाम', motivational: 'मोटिवेशनल', quote: 'कोट', followers: 'फॉलोअर्स|फॉलोवर्स', views: 'व्यूज', likes: 'लाइक्स', badhaye: 'बढ़ाएं|बढ़ाये|बढ़ाऊं', rajdhani: 'राजधानी', india: 'भारत|इंडिया', kholkar: 'खोलकर|खोलके', link: 'लिंक', design: 'डिजाइन', 'to do': 'टू डू|टूडू|टू-डू', flipkart: 'फ्लिपकार्ट', amazon: 'अमेजन|एमेजॉन|अमेजॉन', gate: 'गेट', airport: 'एयरपोर्ट', station: 'स्टेशन', mall: 'मॉल', hospital: 'हॉस्पिटल', shopping: 'शॉपिंग', grocery: 'ग्रोसरी', client: 'क्लाइंट', brand: 'ब्रांड', red: 'रेड', blue: 'ब्लू', green: 'ग्रीन', cooking: 'कुकिंग', hair: 'हेयर', price: 'प्राइस', rate: 'रेट',
   // cities
   delhi: 'दिल्ली', mumbai: 'मुंबई|मुम्बई', jaipur: 'जयपुर', pune: 'पुणे', bangalore: 'बैंगलोर|बेंगलुरु|बेंगलोर', kolkata: 'कोलकाता', chennai: 'चेन्नई', hyderabad: 'हैदराबाद', ahmedabad: 'अहमदाबाद', lucknow: 'लखनऊ', kanpur: 'कानपुर', indore: 'इंदौर', bhopal: 'भोपाल', surat: 'सूरत', nagpur: 'नागपुर', noida: 'नोएडा', gurgaon: 'गुड़गांव|गुरुग्राम', chandigarh: 'चंडीगढ़', goa: 'गोवा', udaipur: 'उदयपुर', jodhpur: 'जोधपुर', kota: 'कोटा', ajmer: 'अजमेर', agra: 'आगरा', varanasi: 'वाराणसी|बनारस', patna: 'पटना', ranchi: 'रांची', shimla: 'शिमला', manali: 'मनाली', dehradun: 'देहरादून', amritsar: 'अमृतसर', dubai: 'दुबई', london: 'लंदन',
 };
@@ -107,7 +108,7 @@ const amounts = (t) => t
 // ---------- the small words around a command ----------
 
 const FRONT = new RegExp(`^(?:${[
-  '(?:hey|arre|ok|okay|accha|acha|(?:bhai|dost)(?! (?:ko|se|ke|ka|ki)\\b)|yaar|yar|please|pls|plz|zara|jara|thoda|kripya|jaldi(?: se)?|abhi)', '(?:suno|sunna|sun)(?: (?:na|zara|yaar|xo))?', 'dekho', 'xo', 'na', '(?:hello|hi|namaste) (?:xo|yaar|bhai)(?= \\S+ \\S+ \\S+)',
+  '(?:hey|arre|ok|okay|accha|acha|(?:bhai|dost)(?! (?:ko|se|ke|ka|ki)\\b)|yaar|yar|please|pls|plz|zara|jara|thoda|kripya|jaldi(?: se)?|abhi)', '(?:suno|sunna|sun)(?: (?:na|zara|yaar|xo))?', 'dekho', 'xo', 'na', '\\S+ si baat hai(?: ki)?', 'baat (?:yeh|ye) hai(?: ki)?', '(?:hello|hi|namaste) (?:xo|yaar|bhai)(?= \\S+ \\S+ \\S+)',
   '(?:mere liye )?ek (?:chhota sa |chota sa )?kaam (?:karo|kar do)(?: (?:mere liye|ki))?', 'main (?:yeh )?(?:chahti|chahta) (?:hu|hoon|hun|hai) ki(?: (?:tum|aap))?', 'mai (?:chahti|chahta) (?:hu|hoon|hun) ki(?: (?:tum|aap))?', 'mujhe (?:yeh )?chahiye ki(?: (?:tum|aap))?',
   'kya (?:tum|aap)(?= .*(?:sakte|sakti|doge|dogi|denge|do)\\b)', '(?:tum|aap)(?= .*(?:karo|do|batao|dikhao|kholo|chalao|sunao|likho|banao|dhundo|sakte ho|sakti ho)$)', 'mere liye', 'meri (?:help|madad) karo(?: aur)?',
   "i (?:want|need|would like) you to", "i(?:'d| would) like to(?= (?:open|search|play|call|send))", '(?:can|could|will|would) you(?: (?:please|just|quickly))*', 'just', 'quickly', 'go ahead and',
@@ -135,7 +136,7 @@ function tidyCommand(input) {
 // ---------- whole sentences ----------
 
 const SEEK = '(?:dekho|dekh ke batao|dekh kar batao|check karo|check karke batao|search (?:karo|kar do|karna hai|karke batao|karke dikhao|kar)|search|dhundo|dhund ke batao|dhund kar batao)';
-const PLAYS = '(?:chalao|chala do|chala|laga do|lagao|play karo|play kar do|sunao|sunna hai|sunne hain?|dikhao|dekhna hai|dekhni hai)';
+const PLAYS = '(?:chalao|chala do|chala|laga do|lagao|play karo|play kar do|sunao|sunna hai|sun(?:na|ne|ni) hain? (?:chala do|chalao|laga do)|sunne hain?|dikhao|dekhna hai|dekhni hai)';
 const SITE = '(?:google maps|google|youtube|spotify|amazon|flipkart)';
 const SAY = '(?:bol do|bolo|batao|message (?:karo|kar do|bhejo|bhej do|karna hai|bhejna hai)|whatsapp (?:karo|kar do|bhejo|bhej do|karna hai)|bhejo|bhej do|message|likh do|likho)';
 const MADE = '(?:design karo|design kar do|banana hai|banani hai|do|batao|chahiye|chahiye hai|likho|likh do|bana do|banao|sunao|dikhao|suggest karo)';
@@ -161,6 +162,8 @@ const made = (kind, topic) => {
 const RULES = [
   [/^jab (?:bhi )?(?:main|me) (?:bolu|bolun|kahu|kahun) (.+?) (?:to|toh|tab) (.+)$/i, (m) => `when I say ${m[1]}, ${m[2]}`],
   [/^(?:mujhe )?(?:mere|meri|mera|apne) (?:pending |open |saare |sab |aaj ke )*(?:tasks?|list|to ?do)(?: list)? (?:dikhao|batao|sunao|kya hai|kya hain)$|^(?:saare |sab )tasks? (?:dikhao|batao)$/i, () => 'show my tasks'],
+  [/^(?:mujhe )?(?:mere )?aaj (?:ke )?(?:saare |sab )?(?:tasks?|kaam) (?:dikhao|batao|sunao|kya hain|kya hai)(?: \S+ hain?)?$/i, () => 'show my tasks'],
+  [/^(?:mujhe )?(?:mera |mere |ek |naya |new )*(?:task|kaam) (?:add|daal|likh|jod)(?: do| karo| kar do)? (?:ki )?(.+)$/i, (m) => `add task ${m[1]}`],
   [/^(?:mere |meri |ek )?(?:tasks?|list|to ?do)(?: list)? me (.+?)(?: ko)? (?:add|daal|likh|jodo?)(?: do| karo| kar do| kar)?$/i, (m) => `add task ${m[1]}`],
   [/^(?:mere |meri )?(?:tasks?|list)(?: list)? me (?:add|daal|likh|jodo?)(?: do| karo| kar do) (?:ki )?(.+)$/i, (m) => `add task ${m[1]}`],
   [/^(.+?)(?: ko)? (?:mere |meri )?(?:tasks?|list|to ?do)(?: list)? me (?:add|daal|likh|jodo?)(?: do| karo| kar do)?$/i, (m) => `add task ${m[1]}`],
@@ -181,10 +184,19 @@ const RULES = [
   [/^(?:mujhe )?(?:ek |koi )*(?:accha sa )?(?:motivational )?quote (?:sunao|batao|do|bhejo)$/i, () => 'motivational quote'],
   [/^(.+?) ki rajdhani (?:kya hai|batao|kaunsi hai)$/i, (m) => `capital of ${m[1]}`],
   // calls
-  [/^(.+?) (?:ko|se) (?:call|phone|baat) (?:laga do|lagao|karo|kar do|karna hai|karni hai|karwa do|milao|kar)$/i, (m) => (/\d|\b(?:kal|aaj|parso|baje|subah|shaam|raat)\b/.test(m[1]) ? null : `${m[1]} ko call karo`)],
+  [/^(?:mujhe )?(.+?) (?:ko|se) (?:call|phone|baat) (?:laga do|lagao|karo|kar do|karna hai|karni hai|karwa do|milao|kar)$/i, (m) => (/\d|\b(?:kal|aaj|parso|baje|subah|shaam|raat)\b/.test(m[1]) ? null : `${m[1]} ko call karo`)],
   // other AIs
   [/^(chat ?gpt|claude|gemini|meta ai) (?:se|ko) (?:pucho|puch lo|bolo|bol do|kaho|puchna hai) (?:ki )?(.+)$/i, (m) => `ask ${m[1]} to ${m[2]}`],
   // looking for something in one place
+  [/^(?:mujhe )?(netflix|hotstar|prime video) (?:pe|me) .*(?:chalao|chala do|laga do|lagao|dikhao|dekhna hai|dekhni hai|dekhne hain?)$/i, (m) => `open ${m[1]}`],
+  [/^(?:mujhe )?instagram (?:pe|me) (.+?) (?:dikhao|dhundo|search (?:karo|kar do)|dekhna hai|dekhni hai)$/i, (m) => (/\b(?:reels?|story|stories|post|posts)$/i.test(m[1]) ? null : `search google for ${m[1]} instagram`)],
+  [/^(?:mujhe )?(.+? se .+? (?:ki|ka|ke liye) (?:train|trains|bus|flights?|ticket|tickets))(?: ka time)? (?:dekhna hai|dekhni hai|dekhne hain?|batao|dikhao|dhundo|chahiye|book karo|book kar do)$/i, (m) => `search google for ${m[1]}`],
+  [/^(?:mujhe )?(.*?(?:diet plan|workout plan|recipe|exercise|gharelu nuskhe)) (?:chahiye|batao|bata do|do|de do|dikhao)$/i, (m) => `search google for ${m[1]}`],
+  [/^(?:mujhe )?(?:iska|is shabd ka) matlab (?:batao|kya hai|kya hota hai) (.+)$|^(?:mujhe )?(.+?) ka matlab (?:batao|kya hai|kya hota hai)$/i, (m) => `search google for ${m[1] ?? m[2]} meaning`],
+  [/^(?:mujhe )?(?:(?:ek|koi|accha|acchi|si|sa) )*(shayari|poem|kahani) (?:sunao|batao|suna do|likho)$/i, (m) => `search google for ${m[1]}`],
+  [new RegExp(`^(?:mujhe )?(${SITE}) (?:pe|me|se) (.+?) (?:${SEEK}) (.+? (?:ke andar|ke niche|tak|wala|wali|wale))$`, 'i'), (m) => `search ${site(m[1])} for ${m[2]} ${m[3]}`],
+  [/^(?:google )?maps? (?:pe|me) (?:mujhe )?(.+?) (?:ka|ki|tak ka|jane ka) rasta (?:batao|dikhao)$/i, (m) => `directions to ${m[1]}`],
+  [/^(?:mujhe )?(.+?) (?:jaana|jana) hai (?:to )?(?:mujhe )?(?:ka )?rasta (?:batao|dikhao)$/i, (m) => `directions to ${m[1]}`],
   [new RegExp(`^(?:mujhe )?(${SITE}) (?:kholo|khol do|open karo|open kar do|kholkar|khol kar|khol ke) (?:(?:aur|or|and|phir) )?(?:(?:us|usme|isme|waha|wahan|us pe) )?(?:(?:pe|me) )?(.+?) (?:${SEEK}|${PLAYS})$`, 'i'), (m) => `search ${site(m[1])} for ${m[2]}`],
   [new RegExp(`^(?:mujhe )?(${SITE}) (?:pe|me|se) (?:${SEEK}) (?:ki )?(.+)$`, 'i'), (m) => `search ${site(m[1])} for ${m[2]}`],
   [new RegExp(`^(?:mujhe )?(${SITE}) (?:pe|me|se) (.+?) (?:${SEEK}|${PLAYS})$`, 'i'), (m) => `search ${site(m[1])} for ${m[2]}`],
@@ -192,25 +204,29 @@ const RULES = [
   [/^search karo (.+)$/i, (m) => `search google for ${m[1]}`],
   [new RegExp(`^(?:mujhe )?(?:koi |kuch |ek )*(?:accha sa |acche )?(?:songs|gaana|music) ${PLAYS}$`, 'i'), () => 'search youtube for songs'],
   [new RegExp(`^(?:mujhe )?(.+? (?:songs|gaana|music|videos?|bhajan)) ${PLAYS}$`, 'i'), (m) => (/\b(?:edit|mera|meri|mere)\b/.test(m[1]) ? null : `search youtube for ${m[1]}`)],
-  [/^(?:mere |mujhe )?(?:(?:aas ?)?paas|nazdeeki|najdiki|sabse paas) (?:ke |ka |ki |wala |wale |me )?(.+?) (?:dikhao|batao|dhundo|kahan hai|kahan hain|kaha hai)$/i, (m) => `search maps for ${m[1]} near me`],
+  [/^(?:mere |mujhe )?(?:(?:aas ?)?paas|nazdeeki|najdiki|sabse paas) (?:ke |ka |ki |wala |wale |me )?(.+?) (?:dikhao|batao|dhundo|kahan hai|kahan hain|kaha hai)$/i, (m) => `search maps for ${m[1].replace(/^(?:(?:koi|ek|kuch) )+/i, '')} near me`],
   [/^(?:mujhe )?(.+?) (?:ka|ki|tak ka|jane ka) rasta (?:batao|dikhao)$/i, (m) => `directions to ${m[1]}`],
   // weather and news
   [/^(?:(?:mujhe|aaj|abhi|kal) )*(?:(.+?) (?:ka|me|ki) )?(?:(aaj|kal|abhi) )?(?:ka )?(?:weather|temperature|baarish)(?: (?:aaj|kal|abhi))?(?: (?:kaisa|kaisi|kitna|hogi|hoga|rahega|kya))*(?: (?:hai|hoga|hogi|rahega|kya|batao))*$/i, (m, all) => `weather${/\bkal\b/.test(all) ? ' tomorrow' : ''}${m[1] && !/^(?:aaj|kal|abhi|mujhe|yahan)$/.test(m[1]) ? ` in ${m[1].replace(/\b(?:aaj|kal|abhi|mujhe) /g, '')}` : ''}`],
   [/^(?:mujhe )?(?:aaj ki |aaj ka |abhi ki |taza |latest )*news (?:batao|sunao|dikhao|do|kya hai|chahiye|sunna hai)$/i, () => 'news'],
   [/^(?:mujhe )?(?:aaj ki )?(.+?) (?:ki|ke baare me|se judi) (?:taza |latest )?news (?:batao|sunao|dikhao|do|chahiye)$/i, (m) => `${m[1]} news`],
+  [/^(?:aaj )?(?:mera )?(?:aaj ka )?din kaisa (?:rahega|hai|hoga)(?: batao)?$/i, () => 'my newspaper'],
   [/^(?:mera |aaj ka |mujhe )*newspaper (?:dikhao|kholo|khol do|sunao|do)$/i, () => 'my newspaper'],
   [/^(?:(?:koi|ek|accha sa|mast) )*joke (?:sunao|batao|bolo|do)$/i, () => 'tell me a joke'],
   [/^(?:abhi )?(?:time )?(?:kya|kitne|kitna) (?:time |baje )?(?:hua|hue|ho raha|baje|bje)(?: hai| hain| rahe hain)?$|^(?:abhi )?time (?:batao|kya hai)$/i, () => 'what time is it'],
   [/^aaj (?:kaun ?si|kaun ?sa|kya|kitni) (?:tarikh|date|din|day)(?: hai)?$|^aaj ki (?:date|tarikh) (?:batao|kya hai)$/i, () => 'what day is it'],
   [/^(?:tum |aap )?(?:kya kya|kya) (?:kar )?(?:sakte|sakti) (?:ho|hain?)$|^(?:tum |aap )?(?:kya kya) (?:kar do|karte ho)$/i, () => 'what can you do'],
   // sums and units
+  [/^([\d,.]+) (?:ko|me) ([\d,.]+) (?:se )?(?:bhag|divide) (?:do|karo|kar do)$/i, (m) => `${m[1]} / ${m[2]}`],
   [/^([\d,.]+) (?:ka|me se|ke) ([\d.]+) ?(?:percent|%)(?: (?:kitna|kya|nikalo|batao))?(?: (?:hota hai|hoga|hua|hai))?$/i, (m) => `${m[2]}% of ${m[1]}`],
+  [/^([\d,.]+) (?:rupaye?|rupees?|rs\.?) (?:ka|pe|me) ([\d.]+) ?(?:percent|%)(?: gst)?(?: (?:kitna|kya|batao))?(?: (?:hota hai|hoga|hua|hai))?$/i, (m) => `${m[2]}% of ${m[1]}`],
   [/^([\d,.]+) (?:me|pe) ([\d.]+) ?(?:percent|%)(?: gst)? (?:jodo|add karo|add kar do|laga do|lagao)$/i, (m) => `${m[1]} + ${m[2]}%`],
   [/^([\d,.]+) (guna|plus|minus) ([\d,.]+)(?: (?:kitna|kya))?(?: (?:hota hai|hoga|hua|hai|batao))?$/i, (m) => `${m[1]} ${{ guna: '*', plus: '+', minus: '-' }[m[2].toLowerCase()]} ${m[3]}`],
   [/^([\d,.]+) dollar (?:kitne|kitna|me kitne) rupaye?(?: (?:hote hain|hota hai|hai|hain|hue|ka hai))?$/i, (m) => `search google for ${m[1]} dollars in rupees`],
   [/^([\d,.]+) (feet|foot|inch|kilometer|meter|centimeter|kilo|gram|mile|miles) (?:me )?(?:kitne|kitna|matlab kitne) (feet|foot|inch|kilometer|meter|centimeter|kilo|gram|mile|miles|pound|pounds)(?: (?:hote hain|hota hai|hai|hain))?$/i, (m) => `${m[1]} ${m[2]} in ${m[3]}`],
   [/^(?:mujhe )?.+ (?:ka|ki|ke) (?:rate|bhav|price|daam|keemat)(?: (?:aaj|abhi))?(?: (?:kya|kitna|kitni|kitne))?(?: (?:hai|hain|batao|chal raha hai))*(?: (?:aaj|abhi))?$/i, (m) => `search google for ${m[0].replace(/^mujhe /i, '')}`],
   // who, what, where
+  [/^(.+?) (?:kisne|kis ne) (?:banaya|banwaya|likha|likhi|khoja|gaya|jeeta|jita)(?: (?:tha|thi|hai))?$/i, (m) => (/\b(?:tum|tumhe|tumhen|aap|aapko|xo)\b/i.test(m[1]) ? null : `search google for ${m[0]}`)],
   [/^(.+?) (?:kaun|kon) (?:hai|hain|tha|the|thi)$/i, (m) => (/^(?:yeh|woh|tum|aap|main)$/.test(m[1]) ? null : `who is ${m[1]}`)],
   [/^(?:is saal )?(.+?) kab (?:hai|hoga|hogi|aayega|aayegi|padega)$/i, (m) => (/\b(?:mera|meri|mere)\b/.test(m[1]) ? null : `search google for ${m[1]} date this year`)],
   [/^(.+?) (?:kahan|kaha) (?:hai|hain|pe hai)$/i, (m) => (/\b(?:mera|meri|mere|tum|aap)\b/.test(m[1]) ? null : `search maps for ${m[1]}`)],
@@ -226,6 +242,10 @@ const RULES = [
   [new RegExp(`^(?:mujhe )?(?:.*?ke liye )?(?:ek )?(?:accha sa |acchi si |kuch )?(${KINDS}) ${MADE} (?!ki\\b)(.+?)(?: (?:ke liye|ke baare me|pe|ke upar))$`, 'i'), (m) => made(m[1], m[2])],
   [/^(?:mujhe )?(?:ek )?(happy birthday|birthday|anniversary|good morning|diwali|holi|eid|new year|christmas)(?: ka| ki| wala)? (?:message|wish|msg) (?:likho|likh do|bana do|do|chahiye)(?: (?:meri |mere |apni |apne )?(.+?) ke liye)?$/i, (m) => `write a ${m[1].replace('happy ', '')} message${m[2] ? ` for my ${{ behen: 'sister', bhai: 'brother', bhaiya: 'brother', dost: 'friend', pati: 'husband', patni: 'wife' }[m[2].toLowerCase()] ?? m[2]}` : ''} in hinglish`],
   // reminders, alarms and the calendar
+  [/^(.+? )reminder (?:lagao|laga do|set karo|set kar do) (.+?)(?: (?:ka|ke|ki|ke liye))?$/i, (m) => (findWhen(m[1], new Date()).date ? `yaad dilana ki ${m[2]} ${strip(m[1])}` : null)],
+  [/^(?:mujhe )?((?:kal |parso )?(?:subah )?)(\d{1,2}(?::\d\d)?) baje (?:utha|jaga)(?:na| dena| do| dijiye)?$/i, (m) => `wake me up at ${m[2]} am${/kal/i.test(m[1]) ? ' tomorrow' : ''}`],
+  [/^(.+?) (?:yaad|dhyan) (?:rakhna|rakho|rakh lo)$/i, (m) => (/^(?:mujhe|yeh|ye|is baat ka|baat)$/i.test(m[1]) || findWhen(m[1], new Date()).date && !/\b(?:birthday|anniversary)\b/i.test(m[1]) ? null : `remember that ${m[1]}`)],
+  [/^(?:mujhe )?(?:mere |apne )?notes? me (?:likhna hai|likho|likh do|likh lo|daal do|add karo|add kar do) (?:ki )?(.+)$/i, (m) => `remember that ${m[1]}`],
   [/^(.*?) ?(?:mujhe )?(?:yaad (?:dila\w*|karwa\w*)|remind (?:kar\w*|karwa\w*))(?: (?:do|dena|dijiye))? (?:ki|ke) (.+)$/i, (m) => { const when = strip(m[1].replace(/\bmujhe\b/gi, ' ')); return when && findWhen(when, new Date()).date ? `yaad dilana ki ${m[2]} ${when}` : null; }],
   [/^(?:mujhe )?(.+?) (?:yaad dila\w*|remind kar\w*)(?: (?:do|dena|dijiye))? (?!ki\b|ke\b)(.+)$/i, (m) => (!strip(findWhen(m[2], new Date()).rest ?? m[2]) ? `yaad dilana ki ${m[1]} ${m[2]}` : null)],
   [/^(?:(?:is baat ka|yeh|ye|mera|iska) )*(?:dhyan|yaad) (?:rakhna|rakho|rakh lo) (?:ki )?(.+)$/i, (m) => `remember that ${m[1]}`],

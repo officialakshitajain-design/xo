@@ -28,12 +28,20 @@ export const APPS = {
   x: { name: 'X', web: 'https://x.com/', package: 'com.twitter.android', aliases: ['twitter'] },
   facebook: { name: 'Facebook', web: 'https://www.facebook.com/', android: 'com.facebook.katana', aliases: ['fb', 'फेसबुक', 'ફેસબુક', 'ফেসবুক', 'ஃபேஸ்புக்', 'ఫేస్బుక్', 'فيسبوك', 'фейсбук'] },
   canva: { package: 'com.canva.editor', name: 'Canva', web: 'https://www.canva.com/', aliases: ['कैनवा', 'कॅनव्हा', 'કેનવા', 'ক্যানভা', 'கேன்வா', 'కాన్వా', 'كانفا'] },
+  keep: { package: 'com.google.android.keep', name: 'Google Keep', web: 'https://keep.google.com/', aliases: ['google keep', 'keep notes'] },
   notion: { package: 'notion.id', name: 'Notion', web: 'https://www.notion.so/', aliases: [] },
+  // A web page cannot start these on Android, so XO opens their Play Store page, which has an Open button.
+  phonepe: { package: 'com.phonepe.app', name: 'PhonePe', web: 'https://www.phonepe.com/', aliases: ['phone pe', 'फोनपे', 'फोन पे', 'फ़ोनपे'], store: true, money: true },
+  google_pay: { package: 'com.google.android.apps.nbu.paisa.user', name: 'Google Pay', web: 'https://pay.google.com/', aliases: ['gpay', 'g pay', 'गूगल पे', 'जीपे', 'जी पे'], store: true, money: true },
+  paytm: { package: 'net.one97.paytm', name: 'Paytm', web: 'https://paytm.com/', aliases: ['pay tm', 'पेटीएम'], store: true, money: true },
+  contacts: { package: 'com.google.android.contacts', name: 'Google Contacts', web: 'https://contacts.google.com/', aliases: ['contact', 'contact list', 'my contacts', 'कॉन्टैक्ट्स', 'कॉन्टैक्ट'] },
+  play_store: { package: 'com.android.vending', name: 'Play Store', web: 'https://play.google.com/store', aliases: ['google play', 'playstore', 'app store', 'प्ले स्टोर', 'प्लेस्टोर'] },
   // Apple's own apps. They have no website, so these links work only on an iPad or iPhone.
-  notes: { name: 'Notes', ios: 'mobilenotes://', appleOnly: true, aliases: ['apple notes', 'note', 'नोट्स'] },
-  reminders: { name: 'Reminders', ios: 'x-apple-reminderkit://', appleOnly: true, aliases: ['apple reminders'] },
-  apple_calendar: { name: 'Apple Calendar', ios: 'calshow://', appleOnly: true, aliases: ['ipad calendar'] },
-  apple_photos: { name: 'Apple Photos', ios: 'photos-redirect://', appleOnly: true, aliases: ['ipad photos', 'gallery'] },
+  // `elsewhere` is the app that does the same job on other devices.
+  notes: { name: 'Notes', ios: 'mobilenotes://', appleOnly: true, elsewhere: 'keep', aliases: ['apple notes', 'note', 'नोट्स'] },
+  reminders: { name: 'Reminders', ios: 'x-apple-reminderkit://', appleOnly: true, elsewhere: 'calendar', aliases: ['apple reminders'] },
+  apple_calendar: { name: 'Apple Calendar', ios: 'calshow://', appleOnly: true, elsewhere: 'calendar', aliases: ['ipad calendar'] },
+  apple_photos: { name: 'Apple Photos', ios: 'photos-redirect://', appleOnly: true, elsewhere: 'photos', aliases: ['ipad photos', 'gallery'] },
   files: { name: 'Files', ios: 'shareddocuments://', appleOnly: true, aliases: ['file'] },
   music: { name: 'Apple Music', ios: 'music://', appleOnly: true, aliases: ['apple music'] },
   shortcuts: { name: 'Shortcuts', ios: 'shortcuts://', appleOnly: true, aliases: ['shortcut'] },
@@ -72,6 +80,7 @@ export function findApp(text) {
 export function appLink(id, platform) {
   const app = APPS[id];
   if (platform === 'ios') return app.ios || app.iosWeb || app.web;
+  if (platform === 'android' && app.store) return `https://play.google.com/store/apps/details?id=${app.package}`;
   if (platform === 'android' && app.android) {
     const target = app.androidHost || app.web.replace(/^https:\/\//, '');
     return `intent://${target}#Intent;scheme=https;package=${app.android};S.browser_fallback_url=${encodeURIComponent(app.web)};end`;

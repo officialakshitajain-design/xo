@@ -252,7 +252,12 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
           if (command.type !== 'chat') {
             by = 'tiny';
             // A guess about another person is always checked first, however sure it is.
-            unsure = form.sure < SURE || ['whatsapp', 'call'].includes(command.action?.kind);
+            const person = ['whatsapp', 'call'].includes(command.action?.kind);
+            // In Hindi a message or a call always says "ko" or "se". Without it the guess is wrong.
+            if (person && text !== sentence && !/(?:^|\s)(?:ko|se|को|से)(?=\s)/i.test(sentence)) command = { type: 'chat' };
+            // Not sure it is a search: the answer below has a button for that, and asks nothing.
+            else if (form.sure < SURE && command.action?.kind === 'search') command = { type: 'chat' };
+            else unsure = person || form.sure < SURE;
           }
         }
         if (!brain && command.type === 'chat') return { type: 'answer', text: NO_BRAIN, by, offerApps: asked, offerSearch: asked };
