@@ -64,7 +64,7 @@ add to it. Most of that is the search for words. If a real iPad closes the page,
 
 ## Gemini, only when asked
 The measurements need no brain. For the hook and the story, the person may ask Gemini.
-1. XO asks every time. The card shows the exact pictures that would be sent. There is no "always allow".
+1. This is offered only when a key was already saved in Settings. The card shows the exact pictures before they are sent, every time.
 2. As little as works: 8 pictures, at most 384 pixels long, and the length of the video. The first 30 seconds of sound go only if the
    person ticks a box. Never the video, its name, the measurements or the chat.
 3. The card says that on the free tier Google may use what it gets, and people may read it, so not for private videos.

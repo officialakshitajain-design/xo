@@ -18,7 +18,7 @@ const HELP = `You can say things like:
 • Write a reel script about coffee, or a birthday message for my sister
 • Give me hooks, reel ideas or hashtags for travel
 • When I say good morning, show my tasks and tell me the weather
-I ask before I open or send anything, except what you choose to always allow.`;
+I do it as soon as you say it. I ask only before deleting something for good, or when I am not sure what you meant.`;
 
 const XO = '(?:\\s+(?:xo|there|dear|friend|buddy|bro|yaar))?';
 const whole = (body) => new RegExp(`^(?:${body})${XO}$`, 'iu');
@@ -29,8 +29,8 @@ const REPLIES = [
   [whole('hi+|hie|hy|hai|hello+|hey+|helo|hlo+|hlw|yo|namaste|namaskar|नमस्ते|हाय|हाई|हैलो|हेलो|xo|hi hi|hello hello|hi hello|hello hi|hey hi'), () => 'Hi! What should I do for you? Say "help" to see what I can do.'],
   [whole('how are you(?: doing)?(?: today)?|how are things|what\'?s up|sup|kaise ho|kaisi ho|kaise hain(?: aap)?|aap kaise (?:ho|hain)|kya haal hai|कैसे हो'), () => 'I\'m ready to work. What should I do for you?'],
   [whole('thanks?(?: a lot| so much)?|thank you(?: so much| very much)?|thx|ty|shukriya|dhanyavaad|dhanyawad|धन्यवाद|शुक्रिया'), () => 'You\'re welcome!'],
-  [whole('who are you|what are you|what(?:\'s| is) your name|introduce yourself|tum kaun ho|aap kaun (?:ho|hain)|tumhara naam kya hai'), () => 'I\'m XO, your personal assistant. I run on your own device and ask before I do anything. Say "help" to see what I can do.'],
-  [whole('stop|cancel|ruko|ruk jao|bas'), () => 'Okay. Nothing is running now. To cancel a request, tap Don\'t allow on its card.'],
+  [whole('who are you|what are you|what(?:\'s| is) your name|introduce yourself|tum kaun ho|aap kaun (?:ho|hain)|tumhara naam kya hai'), () => 'I\'m XO, your personal assistant. I run on your own device and do what you tell me straight away. Say "help" to see what I can do.'],
+  [whole('stop|cancel|ruko|ruk jao|bas'), () => 'Okay. Nothing is running now.'],
   [whole('help(?: me)?|what can you do(?: for me)?|what do you do|commands|tum kya kar sakte ho|kya kar sakte ho|aap kya kar sakte (?:ho|hain)'), () => HELP],
 ];
 

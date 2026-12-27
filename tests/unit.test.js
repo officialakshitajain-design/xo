@@ -228,7 +228,11 @@ test('runner: builds the right links and keeps message text intact', () => {
   assert.equal(url.searchParams.get('text'), message);
   createRunner({ platform: 'ios', win })({ kind: 'whatsapp', params: { phone: '', message } });
   assert.equal(new URL(opened[1]).searchParams.get('text'), message);
-  assert.throws(() => createRunner({ platform: 'desktop', win: { open: () => null } })({ kind: 'search', params: { query: 'x', place: 'google' } }), /pop-ups/);
+  assert.throws(() => createRunner({ platform: 'desktop', win: { open: () => null } })({ kind: 'search', params: { query: 'x', place: 'google' } }), /one tap/);
+  // After speaking there was no tap, so the page opens in place of XO, unless more steps are still to come.
+  const blocked = { open: () => null, location: {}, setTimeout: (f) => f() };
+  createRunner({ platform: 'ios', win: blocked, mayLeave: () => true })({ kind: 'search', params: { query: 'x', place: 'google' } });
+  assert.match(blocked.location.href, /google\.com\/search\?q=x/);
 });
 
 test('calendar: correct times, and text cannot add extra calendar lines', () => {
@@ -325,18 +329,14 @@ test('spots what can be looked up, and keeps personal questions out', () => {
   for (const t of ['what is my name', 'who is your boss', 'what should I eat', 'write a poem', 'what is the best phone']) assert.equal(readLookup(t), null, t);
 });
 
-test('looks nothing up until it is allowed, then sends only the topic', async () => {
+test('looks things up at once, sends only the topic, and nothing when that is switched off', async () => {
   const asked = [];
-  let allowed;
+  let allowed = false;
   const lookup = { allowed: async () => allowed, fact: async (w) => { asked.push(w.topic); return { text: 'An astronaut.', source: 'Wikipedia', link: 'x' }; }, weather: async (w) => { asked.push(w.topic); return { text: 'Sunny.' }; } };
   const agent = createAgent({ gate: createGate({ run: async () => {}, record: async () => {} }), getBrain: async () => null, now: () => NOW, lookup });
-  assert.equal((await agent.handle('who is Kalpana Chawla')).offerLookup.question, 'who is Kalpana Chawla');
-  const wanted = { kind: 'fact', topic: 'Kalpana Chawla' };
-  assert.equal((await agent.handle('who is Kalpana Chawla', [], { wanted, lookups: 'no' })).offerApps, 'who is Kalpana Chawla');
+  assert.equal((await agent.handle('who is Kalpana Chawla')).offerApps, 'who is Kalpana Chawla');
+  assert.match((await agent.handle('weather in Delhi')).text, /switched off in Settings/);
   assert.deepEqual(asked, []);
-  assert.equal((await agent.handle('who is Kalpana Chawla', [], { wanted, lookups: 'once' })).text, 'An astronaut.');
-  assert.ok((await agent.handle('who is Kalpana Chawla')).offerLookup, 'once means once');
-  asked.length = 0;
   allowed = true;
   assert.equal((await agent.handle('who is Kalpana Chawla')).text, 'An astronaut.');
   assert.match((await agent.handle('weather today')).text, /which city/);
@@ -367,41 +367,35 @@ test('greets back however hi is written', async () => {
   for (const t of ['hi', 'Hi 👋🏽', 'hiiii', 'hie', 'hy', 'hlo', 'Hello!!', 'हाय', 'हेलो', 'hey xo']) { const r = await agent.handle(t); assert.ok(!r.offerSearch, `${t}: ${r.text}`); }
 });
 
-test('always allow: only what was chosen, only from a tap, and it can be taken back', async () => {
+test('commands: run once, at once, and are written down', async () => {
   const ran = [];
   const log = [];
-  let saved = [];
-  const make = () => createGate({ run: (a) => { ran.push(a); }, record: (l) => log.push(l), standing: saved, saveStanding: (s) => { saved = s; }, now: () => NOW });
-  let gate = make();
-  const open = (app) => gate.suggest({ kind: 'open_app', params: { app } });
-  assert.equal(gate.allowIfAlways(open('youtube').id), null);
-  assert.equal(ran.length, 0);
-  const r = open('youtube');
-  await gate.allow(r.id, r.print, { fromNowOn: true });
-  gate = make(); // as after closing and opening XO
-  await gate.allowIfAlways(open('youtube').id);
-  assert.equal(ran.length, 2);
-  assert.equal(log.at(-1).decision, 'always');
-  assert.equal(gate.allowIfAlways(open('gmail').id), null, 'another app still asks');
-  gate.askAgain('open_app:youtube');
-  assert.equal(gate.allowIfAlways(open('youtube').id), null);
-  assert.deepEqual(saved, []);
+  const gate = createGate({ run: (a) => { ran.push(a); }, record: (l) => log.push(l), now: () => NOW });
+  for (const raw of [
+    { kind: 'open_app', params: { app: 'amazon' } }, { kind: 'search', params: { query: 'x' } }, { kind: 'whatsapp', params: { to: 'Riya', message: 'hi' } }, { kind: 'call', params: { to: 'Mum', phone: '+919876543210' } },
+    { kind: 'hand_off', params: { app: 'claude', task: 'x' } }, { kind: 'share_file', params: { name: 'a.mp4' } }, { kind: 'reminder', params: { title: 'x', when: new Date(NOW.getTime() + 60000) } }, { kind: 'mail_send', params: { to: 'a@example.com', subject: 'x', body: 'y' } },
+  ]) {
+    const r = gate.suggest(raw);
+    assert.equal(r.asks, false, raw.kind);
+    await gate.runCommand(r.id);
+    assert.equal(gate.runCommand(r.id), null, 'only once');
+  }
+  assert.equal(ran.length, 8);
+  assert.ok(log.every((l) => l.decision === 'commanded' && l.worked));
 });
 
-test('always allow: never for messages, calls, hand-offs, sharing, shops or a time that has passed', () => {
-  const list = [
-    { kind: 'whatsapp', params: { message: 'hi' } }, { kind: 'call', params: { to: 'Mum' } }, { kind: 'share_file', params: { name: 'a.mp4' } }, { kind: 'hand_off', params: { app: 'claude', task: 'x' } }, { kind: 'search', params: { query: 'x' } },
-    { kind: 'open_app', params: { app: 'amazon' } }, { kind: 'reminder', params: { title: 'x', when: new Date(NOW - 60000) } },
-  ];
-  // Even a tampered saved list cannot skip the card.
-  const standing = ['whatsapp', 'call', 'share_file', 'hand_off', 'search', 'reminder', 'open_app', 'open_app:amazon'].map((key) => ({ key, label: key }));
-  const gate = createGate({ run: () => assert.fail('ran'), standing, now: () => NOW });
-  for (const raw of list) {
+test('commands: XO still asks before deleting, when a detail is missing, and for a time that has passed', () => {
+  const past = new Date(NOW.getTime() - 60000);
+  const gate = createGate({ run: () => assert.fail('ran'), now: () => NOW });
+  for (const raw of [
+    { kind: 'calendar_delete', params: { id: 'e1', title: 'Dentist', when: NOW } }, { kind: 'call', params: { to: 'Mum' } },
+    { kind: 'whatsapp', params: { to: 'Riya', message: 'hi', when: past } }, { kind: 'reminder', params: { title: 'x', when: past } },
+  ]) {
     const r = gate.suggest(raw);
-    assert.equal(r.always, null, raw.kind);
-    assert.equal(gate.allowIfAlways(r.id), null, raw.kind);
-    assert.throws(() => gate.allow(r.id, r.print, { fromNowOn: true }), /every time/);
+    assert.equal(r.asks, true, raw.kind);
+    assert.equal(gate.runCommand(r.id), null, raw.kind);
   }
+  for (const kind of ['ad_draft', 'ad_start', 'ad_budget']) assert.throws(() => gate.suggest({ kind, params: {} }), /switched off/, kind);
 });
 
 test('skills: reads teaching in plain words', () => {
@@ -440,11 +434,12 @@ test('the small brain sorts loose sentences, says when it is guessing, and leave
   const out = await make().handle('राहुल को मैसेज करो कि किताब ले आना');
   assert.equal(out.type, 'request');
   assert.equal(out.requests[0].action.kind, 'whatsapp');
-  assert.equal(out.requests[0].action.params.to, 'राहुल');
+  assert.equal(out.requests[0].action.params.to, 'Rahul');
 
   const guess = (form) => () => ({ name: '', text: '', when: '', sure: 0.4, ...form });
   const card = await make(null, guess({ kind: 'search', text: 'blue lamps' })).handle('blue lamps hmm');
-  assert.match(card.text, /not sure/);
+  assert.equal(card.unsure, true);
+  assert.equal((await make(null, guess({ kind: 'whatsapp', name: 'Riya', text: 'lamps', sure: 1 })).handle('riya lamps hmm')).unsure ?? true, true, 'a guess about a person is always checked');
   assert.equal((await make(null, guess({ kind: 'task', text: 'blue lamps' })).handle('blue lamps hmm')).type, 'answer');
   assert.equal((await make(null, guess({ kind: 'remember', text: 'my lamps' })).handle('my lamps hmm')).type, 'answer');
   assert.ok((await make(null, guess({ kind: 'chat' })).handle('blue lamps hmm')).offerApps);

@@ -5,6 +5,7 @@ import { CONNECTORS } from '../core/connectors.js';
 import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { ACTIONS, showTime } from '../core/actions.js';
 import { createGate } from '../core/gate.js';
+import { checkSkill } from '../core/skills.js';
 import { cleanWriting } from '../core/writer.js';
 import { VERSION } from '../core/version.js';
 import { createDeviceBrain, DEVICE_MODELS, removeDeviceModel, testDeviceModel } from '../adapters/brain-device.js';
@@ -22,7 +23,7 @@ import { openStore } from '../adapters/store.js';
 import { createAlerts, itemList } from './alerts.js';
 import { createPaper } from './paper.js';
 import { createBrowse } from './browse.js';
-import { alwaysCard, copyButton, pastCard, permissionCard } from './card.js';
+import { copyButton, doneCard, pastCard, permissionCard } from './card.js';
 import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
 import { metaSettings } from './meta.js';
@@ -44,15 +45,14 @@ const newRow = (row) => ({ id: crypto.randomUUID(), at: new Date().toISOString()
 // Google does not allow its sign-in inside the Android app, so connected apps need a browser.
 const connectors = createConnectors({ settings: store, address: new URL('./', location.href).href, available: !phone });
 
+let doingSteps = false; // true while a skill runs, so XO stays open for its next step
 const link = createBrowserLink();
 const browse = createBrowse({ link, getBrain, platform });
 const gate = createGate({
-  run: createRunner({ platform, phone, connectors, browse: browse.run }),
+  run: createRunner({ platform, phone, connectors, browse: browse.run, mayLeave: () => !doingSteps }),
   env,
-  standing: await store.get('always', []),
-  saveStanding: (list) => store.set('always', list).catch(() => notice('XO could not save that choice.')),
-  // The log keeps what was allowed, but not the text of emails or other details from connected apps.
-  record: ({ params, ...entry }) => { store.put('log', newRow(ACTIONS[entry.kind].connector ? entry : { ...entry, params })).catch(() => notice('XO could not save the permission log.')); },
+  // The log keeps what was done, but not the text of emails or other details from connected apps.
+  record: ({ params, ...entry }) => { store.put('log', newRow(ACTIONS[entry.kind].connector ? entry : { ...entry, params })).catch(() => notice('XO could not save the list of what it did.')); },
 });
 
 async function getBrain() {
@@ -91,7 +91,7 @@ const agent = createAgent({
   getSkills: () => memory('skill'),
   getCity: async () => (await memory('city'))[0]?.text || '',
   connectors: createConnectorAgent({ gate, isConnected: connectors.isConnected, read: connectors.read }),
-  lookup: { ...lookup, allowed: () => store.get('lookups') },
+  lookup: { ...lookup, allowed: () => store.get('lookups', true) },
   getFacts: async () => (await memory('fact')).map((m) => m.text),
   findPhone: async (name) => (await memory('contact')).find((m) => m.text.toLowerCase() === name.toLowerCase())?.phone || '',
 });
@@ -107,7 +107,7 @@ function notice(text) {
 }
 const oops = (error) => notice(error?.message || 'Something went wrong. Please try again.');
 
-// ---------- permission cards ----------
+// ---------- doing what the person says ----------
 
 async function learnContact(action) {
   const { to, phone } = action.params;
@@ -117,32 +117,27 @@ async function learnContact(action) {
   await store.put('memory', { ...(known || newRow({ type: 'contact', text: to })), phone, changed: new Date().toISOString() });
   notice(`XO will remember this number for ${to}. You can remove it in Memory.`);
 }
-function showRequest(request, after, onDecided) {
-  const card = permissionCard(request, gate, { onDecided, onError: (error) => { if (!error.shown) oops(error); }, onDone: (a) => {
-    const { done } = ACTIONS[a.kind];
-    if (done) card.querySelector('.asks').textContent = done; // only once the other service confirmed it
-    learnContact(a).catch(oops);
-    Promise.resolve(after?.(a)).catch(oops);
-  } });
-  return card;
-}
+const finished = (after) => (action) => {
+  learnContact(action).catch(oops);
+  Promise.resolve(after?.(action)).catch(oops);
+};
+// Asks first. Only for a guess, a missing detail, something that would be gone for good, or a form to fill in.
+const showRequest = (request, { asks, after, onDecided } = {}) => permissionCard(request, gate, { asks, onDecided, onError: (error) => { if (!error.shown) oops(error); }, onDone: finished(after) });
 
-// Shows the card, unless the person always allows this. A browser may refuse to
-// open something without a tap, and then the card is shown after all.
-async function askOrRun(request, onDecided) {
-  const running = gate.allowIfAlways(request.id);
-  if (!running) return showRequest(request, null, onDecided);
-  const ask = () => showRequest(gate.suggest(request.action), null, onDecided);
-  try { await running; } catch { return ask(); }
-  onDecided?.('allowed', request.action);
-  return alwaysCard(request, ask);
+// The person's own words or tap are the go-ahead, so XO does it now, with no second button.
+function act(raw, { file = null, unsure = false, ...more } = {}) {
+  const request = raw.id ? raw : gate.suggest(raw, file); // the chat's requests were already checked
+  if (unsure) return showRequest(request, { ...more, asks: 'Did you mean this?' });
+  if (request.asks) return showRequest(request, more);
+  return doneCard(request, gate, { onDecided: more.onDecided, onError: () => {}, onDone: finished(more.after), redo: () => act(request.action, { file, ...more }) });
 }
+const fill = (raw, asks) => showRequest(gate.suggest(raw), { asks });
 
 // ---------- posts and ads ----------
 
 const posts = createPosts({
   store, newRow, notice, meta: connectors.meta, poster: connectors.poster, getBrain, onError: oops,
-  ask: (raw, file, after) => showRequest(gate.suggest(raw, file), after),
+  act: (raw, file, after) => act(raw, { file, after }),
   remindMe: async (title, when) => ({ kind: await connectors.isConnected('calendar') ? 'calendar_add' : 'reminder', params: { title, when } }),
   show: (id) => show(id),
 });
@@ -154,6 +149,11 @@ const saveSkill = async (skill, id) => {
   await store.put('memory', { ...(old || newRow({})), ...skill, changed: new Date().toISOString() });
 };
 const editSkill = (draft, onClose) => skillCard(draft, { getSkills: () => memory('skill'), needsBrain: async (step) => needsBrain(step, await getSorter()), save: saveSkill, onClose });
+const learnSkill = async ({ id, name, steps }) => {
+  const skill = checkSkill({ id, name, steps }, await memory('skill'));
+  await saveSkill(skill, id);
+  return `${id ? 'Changed' : 'Learned'}. Say "${skill.text}" and I will do this:\n${skill.steps.map((step) => `• ${step}`).join('\n')}`;
+};
 const removeSkill = (skill, onClose) => deleteSkillCard(skill, { remove: (id) => store.remove('memory', id), onClose });
 
 // ---------- chat ----------
@@ -170,16 +170,19 @@ function welcome() {
   const examples = ['WhatsApp Riya at 6 pm saying I will be late', 'Remind me to pay rent tomorrow at 10 am', 'YouTube pe lofi music search karo', 'Remember that I prefer short answers'];
   return el('div', { class: 'welcome' },
     el('h1', {}, 'What should XO do?'),
-    el('p', {}, 'Type it, or use the microphone on your keyboard. XO asks before it opens or sends anything.'),
+    el('p', {}, 'Type it or say it, and XO does it straight away.'),
     el('div', { class: 'examples' }, examples.map((t) => el('button', { type: 'button', onclick: () => { ask.value = t; ask.focus(); } }, t))));
 }
 
+// What the person can choose to speak, and how long a pause ends the listening.
+const SPEECH = { 'hi-IN': ['हि', 'Hindi and Hinglish'], 'en-IN': ['EN', 'English'] };
+const PAUSE = 2200; // long sentences have pauses in them
 const ask = el('textarea', { rows: 1, placeholder: 'Ask XO, or give it a task', 'aria-label': 'Message to XO', enterKeyHint: 'send' });
 const send = el('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, icon('send'));
 const grow = () => { ask.style.height = 'auto'; ask.style.height = `${Math.min(ask.scrollHeight, 160)}px`; };
 ask.addEventListener('input', grow);
 ask.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); composer.requestSubmit(); } });
-const composer = el('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); if (stopReply) stopReply(); else submit(); } }, ask, talkButton(), send);
+const composer = el('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); if (!stopReply) submit(); else if (ask.value.trim()) sendNext(); else stopReply(); } }, ask, ...await talkButtons(), send);
 
 // Ends listening at once. Words can still arrive after the microphone stops, and
 // they must not land in the box after the message was sent or edited by hand.
@@ -187,19 +190,32 @@ let stopTalking = () => {};
 ask.addEventListener('input', () => stopTalking());
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopTalking(); });
 
-// Talk to XO, where the browser offers speech input. Only listens after a tap.
-function talkButton() {
-  if (phone) return el('button', { class: 'talk', type: 'button', 'aria-label': 'Talk', onclick: () => { try { phone.listen(); } catch (error) { oops(error); } } }, icon('mic'));
+// Talk to XO, where the browser offers speech input. It listens only after a tap, and does what it
+// heard as soon as the person stops speaking. The small button chooses the language to listen for.
+async function talkButtons() {
+  if (phone) return [el('button', { class: 'talk', type: 'button', 'aria-label': 'Talk', onclick: () => { try { phone.listen(); } catch (error) { oops(error); } } }, icon('mic'))];
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   // Safari's speech input is unreliable once XO is on the iPad's Home Screen. The keyboard's microphone works there.
-  if (!Speech || (platform === 'ios' && navigator.standalone)) return null;
+  if (!Speech || (platform === 'ios' && navigator.standalone)) return [];
+  let lang = await store.get('speech', 'hi-IN');
   let listening = null;
+  let quiet = null;
+  const choose = el('button', { class: 'lang', type: 'button', onclick: () => { stopTalking(); lang = lang === 'hi-IN' ? 'en-IN' : 'hi-IN'; name(); notice(`XO now listens for ${SPEECH[lang][1]}.`); store.set('speech', lang).catch(oops); } });
+  const name = () => { choose.textContent = SPEECH[lang][0]; choose.setAttribute('aria-label', `Listening for ${SPEECH[lang][1]}. Tap to change.`); };
+  name();
   const button = el('button', { class: 'talk', type: 'button', 'aria-label': 'Talk', 'aria-pressed': 'false' }, icon('mic'));
   const mark = (on) => { button.setAttribute('aria-pressed', String(on)); ask.placeholder = on ? 'Listening…' : 'Ask XO, or give it a task'; };
+  // Some browsers never say that they stopped. Then XO goes on by itself.
+  const end = () => {
+    listening?.stop();
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { if (listening) { stopTalking(); if (ask.value.trim()) submit(); } }, 1200);
+  };
   button.addEventListener('click', () => {
-    if (listening) { stopTalking(); ask.focus(); return; }
+    if (listening) { end(); return; } // the last words still arrive, and then it is sent
+    if (stopReply) return;
     listening = new Speech();
-    const finish = () => { listening = null; stopTalking = () => {}; mark(false); };
+    const finish = () => { clearTimeout(quiet); listening = null; stopTalking = () => {}; mark(false); };
     stopTalking = () => {
       listening.onresult = null;
       listening.onerror = null;
@@ -207,21 +223,38 @@ function talkButton() {
       listening.abort();
       finish();
     };
-    listening.lang = 'en-IN';
+    const waitForPause = (time) => { clearTimeout(quiet); quiet = setTimeout(end, time); };
+    listening.lang = lang;
     listening.interimResults = true;
-    listening.onresult = (e) => { ask.value = [...e.results].map((r) => r[0].transcript).join(''); grow(); };
+    listening.continuous = platform !== 'android'; // Chrome on Android repeats words when this is on
+    listening.onresult = (e) => { ask.value = [...e.results].map((r) => r[0].transcript).join(''); grow(); if (listening.continuous) waitForPause(PAUSE); };
     listening.onerror = (e) => { if (!['aborted', 'no-speech'].includes(e.error)) notice(e.error === 'not-allowed' ? 'XO is not allowed to use the microphone. Change that in your browser settings.' : 'Speech did not work. You can use the microphone on your keyboard.'); };
-    listening.onend = () => { finish(); ask.focus(); };
+    listening.onend = () => { finish(); if (ask.value.trim()) submit(); };
     listening.start();
+    if (listening.continuous) waitForPause(10000);
     mark(true);
   });
-  return button;
+  return [choose, button];
 }
 
 function busy(controller) {
   stopReply = controller ? () => controller.abort() : null;
   send.replaceChildren(icon(controller ? 'stop' : 'send'));
   send.setAttribute('aria-label', controller ? 'Stop' : 'Send');
+}
+
+// A new message while XO is still busy: short work may finish, a long answer is stopped. Nothing typed is lost.
+let nextWaits = false;
+async function sendNext() {
+  if (nextWaits) return;
+  nextWaits = true;
+  const until = Date.now() + 800;
+  while (stopReply) {
+    if (Date.now() > until) stopReply();
+    await new Promise((next) => { setTimeout(next, 30); });
+  }
+  nextWaits = false;
+  submit();
 }
 
 async function submit() {
@@ -242,7 +275,7 @@ async function reply(text, live, isNew, options = {}) {
     const history = (await store.all('messages')).slice(-12).map(({ role, content }) => ({ role, content }));
     if (isNew) {
       feed.append(bubble('user', text), live);
-      await remember('user', text);
+      remember('user', text).catch(oops); // not awaited: a browser lets XO open an app only right after the tap
     }
     toEnd();
     const result = await agent.handle(text, history, {
@@ -265,36 +298,17 @@ async function reply(text, live, isNew, options = {}) {
 async function runSkill(skill, signal) {
   for (const step of skill.steps) {
     if (signal.aborted) return;
+    doingSteps = true;
     const live = bubble('assistant thinking', 'Thinking…');
     feed.append(el('p', { class: 'step' }, step), live);
     toEnd();
     try {
-      await showResult(await agent.handle(step, [], { signal, step: true, onText: (t) => { live.className = 'message assistant'; live.textContent = t; toEnd(); } }), live, step);
+      await showResult(await agent.handle(step, [], { signal, step: true, onText: (t) => { live.className = 'message assistant'; live.textContent = t; toEnd(); } }), live, step, true);
     } catch (error) {
       live.className = 'message assistant';
       live.textContent = error.name === 'AbortError' ? '(stopped)' : error.message;
-    }
+    } finally { doingSteps = false; }
   }
-}
-
-// Asks whether XO may look things up. "Always" can be taken back in Settings.
-function lookupCard({ question, wanted }) {
-  const decide = async (choice) => {
-    if (choice === 'always') await store.set('lookups', true);
-    await store.put('log', newRow({ decision: choice === 'no' ? 'refused' : 'allowed', title: `Look up "${question}"${choice === 'always' ? ', and always from now on' : ''}`, worked: true }));
-    card.querySelector('.asks').textContent = { once: 'You allowed this', always: 'You always allow look-ups. Undo it in Settings.', no: 'You did not allow this' }[choice];
-    card.classList.add('finished');
-    card.querySelector('.buttons').remove();
-    allowAlways.remove();
-    await again(question, { lookups: choice, wanted, step: true });
-  };
-  const allowAlways = el('button', { type: 'button', class: 'quiet', onclick: () => decide('always').catch(oops) }, 'Always allow look-ups and weather');
-  const card = el('section', { class: 'permission', 'aria-label': 'Permission needed' },
-    el('p', { class: 'asks' }, 'XO needs your permission'), el('h3', {}, 'Look this up online?'),
-    el('p', { class: 'note' }, 'Facts come from Wikipedia and weather from Open-Meteo. Both are free. XO sends them only the topic or the city, never your chat.'),
-    el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => decide('once').catch(oops) }, 'Allow'),
-      el('button', { type: 'button', onclick: () => decide('no').catch(oops) }, "Don't allow")), allowAlways);
-  return card;
 }
 
 // The website check. The report stays on the screen only. The chat keeps just how many things were found.
@@ -302,7 +316,7 @@ const siteCheck = createSiteCheck({
   store, reader: createSiteReader(), onError: oops,
   log: (entry) => store.put('log', newRow(entry)),
   said: (text) => remember('assistant', text),
-  search: (query, after) => after.after(showRequest(gate.suggest({ kind: 'search', params: { query } }))),
+  search: (query, after) => after.after(act({ kind: 'search', params: { query } })),
 });
 
 // Asks the same question again, without showing it twice.
@@ -317,12 +331,13 @@ async function again(question, options) {
 //
 // A reply is more than its words: it can hold a request, a script or a button. Those are saved as plain facts
 // next to the words, so the chat still works after XO is closed and opened again. Nothing here runs by itself:
-// a saved request always comes back as a card, even for something the person always allows.
+// a saved request comes back as a card that says what was done, with a button to do it again.
 
 const AGAIN = ['skill_draft', 'skill_delete', 'post_draft', 'post_list', 'ads', 'linked'];
 const viewOf = (result, text) => {
+  if (result.type === 'skill_draft' && result.name) return null; // already saved
   if (result.type === 'write') return { type: 'write', writing: result.writing };
-  if (AGAIN.includes(result.type) || result.offerLookup || result.offerBulletins || result.offerSite || result.offerConnect || result.items?.length) return { type: 'again', text };
+  if (AGAIN.includes(result.type) || result.offerBulletins || result.offerSite || result.offerConnect || result.items?.length) return { type: 'again', text };
   if (result.type === 'screen') return { type: 'screen', screen: result.screen, words: result.words };
   if (result.type === 'build') return { type: 'build', words: result.words };
   if (result.offerSearch || result.offerApps || result.source || result.offerOpen) return { type: 'more', open: result.offerOpen, search: result.offerSearch, apps: result.offerApps, source: result.source, link: result.link };
@@ -336,7 +351,7 @@ function viewPart(view, row) {
     const writing = cleanWriting(view.writing);
     return writing && writingCard(writing, {
       copy: (getText) => copyButton(getText, gate, { onError: oops }),
-      ask: (raw) => showRequest(gate.suggest(raw)),
+      act: (raw) => act(raw),
       onChange: (w) => { row.view = { type: 'write', writing: w }; store.put('messages', row).catch(oops); },
     });
   }
@@ -350,11 +365,11 @@ function viewPart(view, row) {
     return part;
   }
   const part = el('div', { class: 'offer more' });
-  const ask = (raw) => () => { try { part.after(showRequest(gate.suggest(raw))); } catch (error) { oops(error); } };
+  const now = (raw) => () => { try { part.after(act(raw)); } catch (error) { oops(error); } };
   if (view.source) part.append(el('p', { class: 'source' }, el('a', { href: /^https:\/\//.test(view.link) ? view.link : null, target: '_blank', rel: 'noopener' }, view.source)));
-  if (Object.hasOwn(APPS, view.open ?? '')) part.append(button(`Open ${APPS[view.open].name}`, ask({ kind: 'open_app', params: { app: view.open } }), false));
-  if (view.search) part.append(button('Google it', ask({ kind: 'search', params: { query: view.search } }), false));
-  if (view.apps) part.append(...['chatgpt', 'gemini', 'claude'].map((app) => button(`Ask ${APPS[app].name}`, ask({ kind: 'hand_off', params: { app, task: view.apps } }), false)));
+  if (Object.hasOwn(APPS, view.open ?? '')) part.append(button(`Open ${APPS[view.open].name}`, now({ kind: 'open_app', params: { app: view.open } }), false));
+  if (view.search) part.append(button('Google it', now({ kind: 'search', params: { query: view.search } }), false));
+  if (view.apps) part.append(...['chatgpt', 'gemini', 'claude'].map((app) => button(`Ask ${APPS[app].name}`, now({ kind: 'hand_off', params: { app, task: view.apps } }), false)));
   return part;
 }
 
@@ -375,16 +390,16 @@ function bringBack(row, before, newest) {
   if (!row.cards) return [bubble('assistant', row.content), row.view && viewPart(row.view, row)];
   return [row.said && bubble('assistant', row.said), ...row.cards.map((saved, i) => {
     if (!saved.params) return pastCard(saved, '', (card) => { card.remove(); again(row.asked, {}).catch(oops); });
-    const fresh = () => showRequest(gate.suggest({ kind: saved.kind, params: saved.params }), null, decided(row, i));
+    const raw = { kind: saved.kind, params: saved.params };
     try {
-      if (newest && saved.state === 'waiting') { const card = fresh(); card.classList.add('restored'); return card; }
+      if (newest && saved.state === 'waiting') { const card = showRequest(gate.suggest(raw), { onDecided: decided(row, i) }); card.classList.add('restored'); return card; }
     } catch { /* it can no longer be done, such as an app that was removed */ }
     const detail = Object.entries(saved.params).filter(([k, v]) => ['query', 'message', 'title', 'task'].includes(k) && v).map(([, v]) => v)[0];
-    return pastCard(saved, detail, (card) => { try { card.replaceWith(fresh()); } catch (error) { oops(error); } });
+    return pastCard(saved, detail, (card) => { try { card.replaceWith(act(raw, { onDecided: decided(row, i) })); } catch (error) { oops(error); } });
   })];
 }
 
-async function showResult(result, live, asked) {
+async function showResult(result, live, asked, step = false) {
   live.className = 'message assistant';
   if (result.type === 'task') {
     await store.put('tasks', newRow({ title: result.title, done: false }));
@@ -399,16 +414,21 @@ async function showResult(result, live, asked) {
     if (result.text) { live.className = 'message assistant'; live.textContent = result.text; } else live.remove();
     const content = result.remember ?? [result.text, ...result.requests.map((r) => `(I prepared: ${r.title})`)].filter(Boolean).join('\n');
     const row = newRow({ role: 'assistant', content, said: result.text, asked, cards: result.requests.map(cardFacts) });
-    for (const [i, request] of result.requests.entries()) feed.append(result.unsure ? showRequest(request, null, decided(row, i)) : await askOrRun(request, decided(row, i))); // a guess is always asked
+    for (const [i, request] of result.requests.entries()) feed.append(act(request, { unsure: result.unsure, onDecided: decided(row, i) }));
     await store.put('messages', row);
     return;
   } else if (result.type === 'skill') {
     live.textContent = `Starting "${result.skill.text}".`;
   } else if (result.type === 'skill_draft') {
-    live.textContent = result.name ? 'Check the steps, then save.' : 'Yes. Give it a name and write the steps, then save.';
-    feed.append(editSkill(result));
+    // A sentence that says it all is saved at once. Anything missing or not allowed opens the form.
+    const learned = result.name && result.steps.length ? await learnSkill(result).catch((error) => { live.textContent = error.message; return ''; }) : '';
+    if (learned) live.textContent = learned;
+    else {
+      if (!result.name || !result.steps.length) live.textContent = 'Yes. Give it a name and write the steps, then save.';
+      feed.append(editSkill(result));
+    }
   } else if (result.type === 'skill_delete') {
-    live.textContent = 'Please confirm.';
+    live.textContent = 'This one would be gone for good, so I ask once.';
     feed.append(removeSkill(result.skill));
   } else if (['post_draft', 'post_list', 'ads'].includes(result.type)) {
     const { text, part } = await posts.inChat(result);
@@ -416,7 +436,7 @@ async function showResult(result, live, asked) {
     feed.append(el('div', { class: 'offer' }, part));
   } else {
     live.textContent = result.text;
-    if (result.type === 'linked') feed.append(connectorResult(result, { ask: (raw) => showRequest(gate.suggest(raw)), openMail: (id) => connectors.read('mail', 'message', { id }) }));
+    if (result.type === 'linked') feed.append(connectorResult(result, { act: (raw) => act(raw), fill, openMail: (id) => connectors.read('mail', 'message', { id }) }));
     if (result.offerConnect) feed.append(el('div', { class: 'offer' }, el('button', { type: 'button', class: 'primary', onclick: () => show('settings').then(() => document.getElementById('connected-apps')?.scrollIntoView()) }, 'Open Connected apps')));
     if (result.rememberCity) {
       for (const old of await memory('city')) await store.remove('memory', old.id);
@@ -424,9 +444,8 @@ async function showResult(result, live, asked) {
       notice(`XO will use ${result.rememberCity} for weather. You can change that in Memory.`);
     }
     if (result.items?.length && result.type !== 'linked') feed.append(itemList(result.items));
-    if (result.offerBulletins) feed.append(alerts.permission(async (yes) => { if (yes) await again(result.offerBulletins, { step: true }); }));
+    if (result.offerBulletins) feed.append(alerts.turnOn(() => again(result.offerBulletins, { step: true })));
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
-    if (result.offerLookup) feed.append(lookupCard(result.offerLookup));
   }
   const view = viewOf(result, asked);
   const row = newRow({ role: 'assistant', content: result.remember ?? live.textContent, ...(view && { view }) });
@@ -435,6 +454,9 @@ async function showResult(result, live, asked) {
   if (view?.type === 'again' && (result.offerSearch || result.offerOpen)) feed.append(viewPart({ type: 'more', search: result.offerSearch, open: result.offerOpen }, row));
   await store.put('messages', row);
   if (result.openScreen) await show(result.openScreen);
+  // The person asked for it, so the screen opens by itself. The button stays in the chat for coming back.
+  if (!step && result.type === 'screen') await show('edit', { tab: result.screen, words: result.words });
+  if (!step && result.type === 'build') await show('build', { words: result.words });
 }
 
 async function chatScreen() {
@@ -468,7 +490,7 @@ async function tasksScreen() {
   const row = (task) => {
     const area = el('div');
     const pick = el('select', { 'aria-label': 'Give this task to', onchange: () => {
-      area.replaceChildren(showRequest(gate.suggest({ kind: 'hand_off', params: { app: pick.value, task: task.title } })));
+      area.replaceChildren(act({ kind: 'hand_off', params: { app: pick.value, task: task.title } }));
       pick.value = '';
     } }, el('option', { value: '' }, 'Give to…'), AI_APPS.map((id) => el('option', { value: id }, APPS[id].name)));
     return el('li', { class: task.done ? 'done' : '' },
@@ -496,12 +518,11 @@ const editScreen = createStudio({
   opinion: {
     // Only Gemini can look at pictures here, whichever brain answers in the chat.
     brain: async () => { const key = await store.get('geminiKey', ''); return key ? createGeminiBrain({ key, model: await store.get('geminiModel', GEMINI_MODEL) }) : null; },
-    setup: (done) => geminiSetup(done),
     log: (entry) => store.put('log', newRow({ at: new Date().toISOString(), kind: 'video_opinion', ...entry })),
   },
   openBuild: () => show('build'),
   brand: { get: () => store.get('designName', ''), set: (name) => store.set('designName', name) },
-  share: (file) => showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)),
+  share: (file) => act({ kind: 'share_file', params: { name: file.name } }, { file }),
   looks: {
     all: async () => (await memory('look')).map(({ id, text, recipe }) => ({ id, text, recipe })),
     save: (text, recipe) => store.put('memory', newRow({ type: 'look', text, recipe })),
@@ -512,7 +533,7 @@ const editScreen = createStudio({
 
 const prototypes = createPrototypes({
   store, newRow, getBrain, platform, onError: oops,
-  share: (file) => showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)),
+  share: (file) => act({ kind: 'share_file', params: { name: file.name } }, { file }),
 });
 
 // ---------- memory and log ----------
@@ -542,10 +563,10 @@ async function memoryScreen() {
       el('button', { type: 'button', class: 'quiet', 'aria-label': `Delete ${s.text}`, onclick: () => { skillArea.replaceChildren(removeSkill(s, () => show('memory'))); skillArea.scrollIntoView({ block: 'nearest' }); } }, 'Delete')))))
       : el('p', { class: 'empty' }, 'Teach XO in the chat: "When I say morning routine, show my tasks, tell me the weather and open WhatsApp".'),
     el('button', { type: 'button', onclick: () => openSkill({ id: null, name: '', steps: [] }) }, 'New skill'), skillArea,
-    el('h2', {}, 'Permission log'),
+    el('h2', {}, 'What XO did'),
     log.length ? el('ul', { class: 'list log' }, log.map((l) => el('li', {}, el('div', { class: 'row' },
-      el('span', { class: 'grow' }, l.title), el('span', { class: l.decision }, l.decision === 'refused' ? 'Not allowed' : l.decision === 'always' ? (l.worked ? 'Always allowed' : 'Always allowed, failed') : l.worked ? 'Allowed' : 'Allowed, failed'), el('time', { dateTime: l.at }, showTime(l.at))))))
-      : el('p', { class: 'empty' }, 'Every Allow and Don\'t allow is listed here.'));
+      el('span', { class: 'grow' }, l.title), el('span', { class: l.decision }, l.decision === 'refused' ? 'Not done' : l.worked ? 'Done' : 'Did not work'), el('time', { dateTime: l.at }, showTime(l.at))))))
+      : el('p', { class: 'empty' }, 'Everything XO does for you is listed here.'));
 }
 
 // ---------- settings ----------
@@ -582,14 +603,6 @@ async function geminiSetup(onReady) {
     el('details', {}, el('summary', {}, 'Model'), el('label', {}, el('span', {}, 'Model name'), model)),
     save, status,
     el('p', { class: 'note' }, 'What you ask goes to Google. On the free tier, Google may use it to improve its products.')];
-}
-
-// What the person always allows, each with a way to take it back.
-function alwaysList() {
-  const list = gate.alwaysAllowed();
-  if (!list.length) return el('p', { class: 'empty' }, 'To add an app or reminders, tap Always allow on its card in the chat.');
-  return el('ul', { class: 'list' }, list.map(({ key, label }) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, label[0].toUpperCase() + label.slice(1)),
-    el('button', { type: 'button', class: 'quiet', 'aria-label': `Ask again before ${label}`, onclick: async () => { await gate.askAgain(key); show('settings'); } }, 'Ask me again')))));
 }
 
 async function settingsScreen() {
@@ -641,7 +654,7 @@ async function settingsScreen() {
         } }, 'Find my models')];
     },
   };
-  const names = { commands: ['Built-in commands only', 'Free, private, works offline'], device: ['Small model on this device', 'Free, private, works offline after one download'], gemini: ['Gemini with a free key', 'Free within daily limits, needs internet'], ollama: ['Ollama on this laptop', 'Free and private, laptop only'] };
+  const names = { commands: ['XO by itself', 'Free, private, works offline'], device: ['Small model on this device', 'Free, private, works offline after one download'], gemini: ['Gemini with a free key', 'Free within daily limits, needs internet'], ollama: ['Ollama on this laptop', 'Free and private, laptop only'] };
   const openPanel = async (id) => { status.textContent = ''; extra.replaceChildren(...await panels[id]()); };
   await openPanel(choice);
 
@@ -653,22 +666,23 @@ async function settingsScreen() {
     } catch (error) { oops(error); }
   } });
   const backupArea = el('div');
-  return el('div', { class: 'page' }, el('h1', {}, 'Settings'), el('h2', {}, 'Brain for open questions'),
-    el('fieldset', { class: 'choices' }, el('legend', { class: 'hidden' }, 'Brain'), Object.entries(names).map(([id, [name, about]]) => el('label', {},
-      el('input', { type: 'radio', name: 'brain', value: id, checked: id === choice, onchange: async () => { await store.set('brain', id); await openPanel(id); } }),
-      el('span', {}, el('strong', {}, name), el('small', {}, about))))),
-    extra, bar, status,
+  return el('div', { class: 'page' }, el('h1', {}, 'Settings'),
     phone && el('h2', {}, 'Reminders on this phone'), phone && el('p', {}, 'Xiaomi phones stop apps in the background. So that reminders arrive on time, turn on Autostart for XO and set Battery saver to No restrictions.'),
     phone && el('button', { type: 'button', onclick: () => phone.openAppSettings() }, 'Open XO\'s phone settings'),
     el('h2', { id: 'connected-apps' }, 'Connected apps'), await connectorSettings(connectors, { refresh: () => show('settings'), notice }), await metaSettings(connectors.meta, { refresh: () => show('settings'), notice }), await posterSettings(connectors.poster, { refresh: () => show('settings'), notice }),
-    el('h2', {}, 'Always allowed'), el('p', {}, 'XO does these without asking. For everything else it asks every time.'), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(await store.get('lookups')), onchange: (e) => store.set('lookups', e.target.checked).catch(oops) }),
+    el('h2', {}, 'What XO does by itself'), el('p', {}, 'XO does what you tell it straight away. It asks only before deleting something for good, or when it is not sure what you meant. It never spends money.'), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: await store.get('lookups', true), onchange: (e) => store.set('lookups', e.target.checked).catch(oops) }),
       el('span', {}, 'Look up facts on Wikipedia and weather on Open-Meteo')),
-    alwaysList(),
     el('h2', {}, 'Your browser'), ...await browse.settings(),
-    el('h2', {}, 'Your data'), el('p', {}, 'Everything is stored on this device. To move it to another device, save a backup here and restore it there. Your Gemini key is not included.'),
+    el('h2', {}, 'Optional extras'), el('p', {}, 'XO works without any of these.'),
+    el('details', { class: 'brains', open: choice !== 'commands' }, el('summary', {}, 'Another brain for open questions'), el('div', { class: 'stack' },
+      el('fieldset', { class: 'choices' }, el('legend', { class: 'hidden' }, 'Brain'), Object.entries(names).map(([id, [name, about]]) => el('label', {},
+      el('input', { type: 'radio', name: 'brain', value: id, checked: id === choice, onchange: async () => { await store.set('brain', id); await openPanel(id); } }),
+      el('span', {}, el('strong', {}, name), el('small', {}, about))))), extra, bar, status)),
+    await siteCheck.settings(),
+    el('h2', {}, 'Your data'), el('p', {}, 'Everything is stored on this device. To move it to another device, save a backup here and restore it there. Keys are not included.'),
     el('button', { type: 'button', onclick: async () => {
       const file = new File([await store.backup()], `xo-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
-      backupArea.replaceChildren(showRequest(gate.suggest({ kind: 'share_file', params: { name: file.name } }, file)));
+      backupArea.replaceChildren(act({ kind: 'share_file', params: { name: file.name } }, { file }));
     } }, 'Save a backup'), backupArea,
     el('label', { class: 'file' }, el('span', {}, 'Restore a backup'), restore),
     el('button', { type: 'button', class: 'danger', onclick: async (e) => {
@@ -716,6 +730,7 @@ await show(signIn.id || signIn.error ? 'settings' : 'chat');
 if (signIn.id) notice(`${CONNECTORS[signIn.id].name} is connected.`);
 if (signIn.error) oops(signIn.error);
 document.documentElement.dataset.ready = 'yes';
+setTimeout(() => getSorter().catch(() => {}), 1500); // ready before the first command, so acting on it needs no wait
 alerts.autoCheck();
 paper.morning();
 
@@ -735,14 +750,22 @@ if (phone) {
   phone.on(fromPhone);
   fromPhone(phone.ready());
 } else if ('serviceWorker' in navigator) {
-  // Loads a new version by itself, but never while the person is in the middle of something.
+  // Loads a new version by itself, but never while the person is in the middle of something. The chat comes back as it was.
   let updated = false;
-  const idle = () => !ask.value && !stopReply && currentScreenId === 'chat' && !connectors.poster.busy() && !feed.contains(document.activeElement) && !feed.querySelector('.permission:not(.finished, .restored), .mail textarea, .post-editor, .site-report');
+  let touched = 0;
+  for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { touched = Date.now(); }, true);
+  const idle = () => !ask.value && !stopReply && !connectors.poster.busy()
+    && (document.hidden ? ['chat', 'tasks', 'paper', 'memory'].includes(currentScreenId) : currentScreenId === 'chat' && Date.now() - touched > 4000 && !feed.contains(document.activeElement?.closest('input, textarea, select')))
+    && !main.querySelector('.permission:not(.finished, .restored), button.wait, .mail textarea, .post-editor, .site-report') && ![...main.querySelectorAll('.page input[type="text"], .page textarea')].some((i) => i.value);
   const refresh = () => { if (updated && idle()) location.reload(); };
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updated = true; refresh(); });
   setInterval(refresh, 5000);
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((registration) => {
     // An app left open for days still has to notice a new version.
-    document.addEventListener('visibilitychange', () => { if (document.hidden) refresh(); else registration.update().catch(() => {}); });
+    const look = () => { if (!document.hidden) registration.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) refresh(); else look(); });
+    window.addEventListener('pageshow', look);
+    window.addEventListener('online', look);
+    setInterval(look, 20 * 60000);
   }, () => notice('XO works, but could not be saved for offline use.'));
 }

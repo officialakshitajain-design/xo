@@ -11,7 +11,7 @@ disabilities, most important first, with fixes ready to paste. XO never changes 
 | `core/audit.js` | Turns facts about a page into findings and fixes | no |
 | `adapters/site.js` | Gets the page and the speed test, turns HTML into plain facts | yes, two places only |
 | `adapters/speed.js` | Puts Google's test result into plain words | no |
-| `ui/site.js` | The permission card, the report and the key setup | no |
+| `ui/site.js` | The question for a missing address, the report and the optional key in Settings | no |
 
 ## Sources
 A web app cannot read other websites itself: browsers block it. So XO uses:
@@ -19,7 +19,7 @@ A web app cannot read other websites itself: browsers block it. So XO uses:
 | What | Source | Limits (checked 24 December 2026) | What leaves the device |
 |---|---|---|---|
 | The page, robots.txt, sitemap | Jina Reader | Free, no key, 20 requests a minute; a check uses 2 or 3 | the address |
-| Speed, colours, tap targets | Google PageSpeed Insights (Lighthouse) | Needs the person's own free key: Google's shared no-key allowance is 0 | the address and the key |
+| Speed, colours, tap targets | Google PageSpeed Insights (Lighthouse) | XO links to Google's own free test. Measuring inside XO needs a key, which it never asks for | the address and the key |
 | The page's code, pasted by hand | nobody | Works offline and for private pages | nothing |
 
 Jina's README calls the free service fit for production, but its legal page only describes use with a key and says older terms may be out of
@@ -32,7 +32,7 @@ Tried live on 24 December 2026 through XO in Chrome: XO's own page (drawn by scr
 Google's test with a real key has not been tried. Its result format was checked with a real Lighthouse 13.9 result.
 
 ## Rules
-1. Ask every time before sending an address. There is no "always allow".
+1. Only the address the person named is sent. XO asks only when it is missing.
 2. Only public addresses. Local names, bare IP addresses and links with a password in them are refused.
 3. A page's words are untrusted. They are read with `DOMParser`, which runs nothing, and shown only as text. They are never saved in the chat,
    never given to a brain, and cannot start an action. Text put into a fix is escaped.

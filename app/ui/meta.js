@@ -1,4 +1,5 @@
 // Setting up Meta ads, in Settings under Connected apps.
+import { ADS_ON } from '../core/ads.js';
 import { el } from './dom.js';
 
 const away = (href, text) => el('a', { href, target: '_blank', rel: 'noopener' }, text);
@@ -30,6 +31,7 @@ function setup(meta, refresh) {
 
 export async function metaSettings(meta, { refresh, notice }) {
   const now = await meta.status();
+  if (!ADS_ON && !now.on) return ''; // ads cost money, so nothing about them is offered
   const box = el('div', { class: 'connectors' }, el('h3', {}, 'Meta ads'));
   if (!now.on) { box.append(...setup(meta, refresh)); return box; }
   const row = (what, name, chosen, label) => {
@@ -38,7 +40,7 @@ export async function metaSettings(meta, { refresh, notice }) {
       list.length > 1 && el('select', { 'aria-label': `Account for ${name}`, onchange: async (e) => { await meta.choose(what, e.target.value); refresh(); } }, list.map((a) => el('option', { value: a.id, selected: a.id === chosen?.id }, label(a))))));
   };
   box.append(el('ul', { class: 'list' }, row('instagram', 'Instagram', now.instagram, (a) => `@${a.username}`), row('ads', 'Meta ads', now.ads, (a) => `${a.name || a.id} (${a.currency})`)),
-    el('p', { class: 'note' }, 'XO asks every time before it makes, starts, pauses or changes an ad.'),
+    el('p', { class: 'note' }, ADS_ON ? 'XO asks every time before it makes, starts, pauses or changes an ad.' : 'Ads are switched off in XO, because they cost money. You can disconnect this.'),
     el('button', { type: 'button', onclick: async () => { await meta.disconnect(); notice('The key is removed from this device. To cancel it completely, remove the system user in Meta Business settings.'); refresh(); } }, 'Disconnect Meta'));
   return box;
 }

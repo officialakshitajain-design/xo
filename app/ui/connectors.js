@@ -64,9 +64,10 @@ function whenText(e) {
   return `${showTime(e.when)} to ${sameDay ? clock(e.end) : showTime(e.end)}`;
 }
 
-function eventRow(e, goal, ask) {
+function eventRow(e, goal, { act, fill }) {
   const area = el('div');
-  const open = (raw) => () => area.replaceChildren(ask(raw));
+  // With no new time yet, Move opens a small form.
+  const open = (raw) => () => area.replaceChildren(raw.kind === 'calendar_change' && !goal ? fill(raw, 'What should change?') : act(raw));
   const { id, version, title, when, minutes, repeats, allDay } = e;
   return el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, el('strong', {}, title), el('small', {}, [whenText(e), e.place].filter(Boolean).join(' · '))),
     e.plain && !allDay && el('button', { type: 'button', class: 'quiet', 'aria-label': `Move ${title}`, onclick: open({ kind: 'calendar_change', params: { id, version, was: title, title, when: goal ?? when, minutes, repeats } }) }, 'Move'),
@@ -75,7 +76,7 @@ function eventRow(e, goal, ask) {
 
 const answerTo = (subject) => (/^re:/i.test(subject) ? subject : `Re: ${subject === '(no subject)' ? '' : subject}`.trim());
 
-function mailRow(m, ask, openMail) {
+function mailRow(m, act, openMail) {
   const area = el('div', { class: 'mail' });
   const read = el('button', { type: 'button', class: 'quiet', 'aria-label': `Open ${m.subject}`, onclick: async () => {
     if (area.childElementCount) { area.replaceChildren(); read.textContent = 'Open'; return; }
@@ -89,7 +90,7 @@ function mailRow(m, ask, openMail) {
         full.files.length > 0 && el('p', { class: 'note' }, `Attached: ${full.files.join(', ')}. Open Gmail to see it.`) || '',
         words, problem, el('button', { type: 'button', onclick: () => {
           problem.textContent = '';
-          try { reply.replaceChildren(ask({ kind: 'mail_send', params: { to: full.from.address, subject: answerTo(full.subject), body: words.value, thread: full.thread, answers: full.messageId } })); } catch (error) { problem.textContent = error.message; }
+          try { reply.replaceChildren(act({ kind: 'mail_send', params: { to: full.from.address, subject: answerTo(full.subject), body: words.value, thread: full.thread, answers: full.messageId } })); } catch (error) { problem.textContent = error.message; }
         } }, 'Reply'), reply);
       read.textContent = 'Close';
     } catch (error) { area.replaceChildren(el('p', { class: 'problem', role: 'alert' }, error.message)); } finally { read.disabled = false; }
@@ -98,6 +99,6 @@ function mailRow(m, ask, openMail) {
   return el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, el('strong', {}, `${m.unread ? '● ' : ''}${m.subject}`), el('small', {}, `${who} · ${showTime(m.at)}`), el('small', {}, m.preview)), read), area);
 }
 
-export function connectorResult(result, { ask, openMail }) {
-  return el('ul', { class: 'list linked' }, result.items.map((item) => (result.view === 'events' ? eventRow(item, result.goal, ask) : mailRow(item, ask, openMail))));
+export function connectorResult(result, { act, fill, openMail }) {
+  return el('ul', { class: 'list linked' }, result.items.map((item) => (result.view === 'events' ? eventRow(item, result.goal, { act, fill }) : mailRow(item, act, openMail))));
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { quiet } from './quiet.js';
 import { serve } from './serve.js';
 
 const SHOTS = process.env.SHOTS;
@@ -44,6 +45,7 @@ async function fakeMeta(context) {
 
 async function start(options = {}) {
   const context = await browser.newContext({ timezoneId: 'Asia/Kolkata', locale: 'en-IN', serviceWorkers: 'block', viewport: { width: 820, height: 1180 }, ...options });
+  await quiet(context);
   const meta = await fakeMeta(context);
   const gemini = [];
   await context.route('https://generativelanguage.googleapis.com/**', (route) => {
@@ -77,15 +79,21 @@ async function start(options = {}) {
 test('without any setup: plan a post, check the caption, share it, and mark it scheduled', async () => {
   const { context, meta, page, errors, go, say, shot, card, press, fits } = await start({ viewport: { width: 360, height: 780 }, isMobile: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await say('plan a post about masala chai tomorrow at 6 pm');
-  assert.equal(await page.getByLabel('Topic').inputValue(), 'masala chai');
-  assert.match(await page.getByLabel('Planned for (optional)').inputValue(), /T18:00$/);
-  await page.getByLabel('Caption', { exact: true }).fill('Chai time #a #b #c #d #e #f');
-  await page.getByText('✗ 6 of 5 hashtags').waitFor();
-  await page.getByRole('button', { name: 'Save to my plan' }).click();
-  await page.getByText('Instagram does not allow this caption').waitFor();
-  await page.getByLabel('Caption', { exact: true }).fill('Chai time #chai');
-  await page.getByRole('button', { name: 'Save to my plan' }).click();
-  await page.getByText('Saved to your plan.').waitFor();
+  await page.getByText(/Planned: masala chai.*6:00/).waitFor(); // saved at once, with a caption
+  await shot('posts-planned');
+  await page.getByRole('button', { name: 'Open Posts' }).click();
+  await page.getByRole('button', { name: 'Edit masala chai' }).click();
+  const form = page.locator('li .post-editor');
+  assert.equal(await form.getByLabel('Topic').inputValue(), 'masala chai');
+  assert.match(await form.getByLabel('Planned for (optional)').inputValue(), /T18:00$/);
+  assert.match(await form.getByLabel('Caption', { exact: true }).inputValue(), /masala chai/i);
+  await form.getByLabel('Caption', { exact: true }).fill('Chai time #a #b #c #d #e #f');
+  await form.getByText('✗ 6 of 5 hashtags').waitFor();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await form.getByText('Instagram does not allow this caption').waitFor();
+  await form.getByLabel('Caption', { exact: true }).fill('Chai time #chai');
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await form.waitFor({ state: 'detached' });
   await say('show my posts');
   await page.getByText(/• masala chai: .*6:00/).waitFor();
 
@@ -94,18 +102,15 @@ test('without any setup: plan a post, check the caption, share it, and mark it s
   await go('Posts');
   await page.getByText('Post or schedule').click();
   await page.getByLabel('Photo or video for masala chai').setInputFiles({ name: 'chai.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') });
-  await page.getByRole('button', { name: 'Share to Instagram' }).click();
-  await shot('posts-share');
-  assert.ok(await card().getByText(/Always allow/).isHidden());
   const download = page.waitForEvent('download');
-  await press('Allow');
+  await page.getByRole('button', { name: 'Share to Instagram' }).click();
   assert.equal((await download).suggestedFilename(), 'chai.jpg');
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'Chai time #chai');
   await page.getByRole('button', { name: 'I scheduled it' }).click();
   await page.getByText(/Scheduled in Instagram/).first().waitFor();
   await page.getByText('Post or schedule').click();
   await page.getByRole('button', { name: 'Remind me then' }).click();
-  assert.equal(await card().getByLabel('Remind me to').inputValue(), 'Post on Instagram: masala chai');
+  await card().getByText('Remind me to: Post on Instagram: masala chai').waitFor();
   await fits();
   assert.deepEqual(meta.changes, []);
   assert.deepEqual(errors.filter((e) => !/ERR_|Failed to load resource/.test(e)), []);
@@ -119,6 +124,7 @@ test('captions: XO writes one by itself, and the free brain can write one that i
   assert.match(await page.getByLabel('Caption', { exact: true }).inputValue(), /masala chai/i);
   assert.equal(gemini.length, 0);
   await go('Settings');
+  await page.getByText('Another brain for open questions').click();
   await page.getByRole('radio', { name: /Gemini/ }).check();
   await page.getByLabel('Gemini key (kept on this device)').fill('KEY');
   await page.getByRole('button', { name: 'Save and check' }).click();
@@ -135,63 +141,20 @@ test('captions: XO writes one by itself, and the free brain can write one that i
   await context.close();
 });
 
-test('ads: results, a paused draft, start, budget and pause, each only after Allow', async () => {
-  const { context, meta, gemini, page, errors, go, say, shot, card, press, connect, fits } = await start({ viewport: { width: 393, height: 852 }, isMobile: true });
-  await connect();
-  await say('how are my ads doing?');
-  await page.getByRole('button', { name: 'Open Posts' }).click();
-  await page.getByText(/₹120.50 spent · 2,400 people reached · 241 engagements, ₹0.50 each · 31 link clicks/).waitFor();
-  assert.equal(await page.title(), 'XO');
-  assert.equal(await page.locator('.posts img').count(), 0);
-  await shot('posts-ads');
-
-  await page.getByRole('button', { name: 'Make an ad from a post' }).click();
-  await page.getByRole('button', { name: 'Make an ad from Our masala chai' }).click();
-  await card().getByLabel('Most it may spend in total').fill('300');
-  await card().getByText(/spends nothing.*at most ₹300 in total/).waitFor();
-  await card().getByLabel('Is it about jobs, housing, credit or politics?').selectOption('yes');
-  assert.ok(await card().getByRole('button', { name: 'Allow', exact: true }).isDisabled());
-  await card().getByLabel('Is it about jobs, housing, credit or politics?').selectOption('no');
-  await shot('posts-ad-draft');
-  assert.deepEqual(meta.changes, []);
-  await press('Allow');
-  await page.getByText('The ad is ready and paused').waitFor();
-  assert.deepEqual(meta.changes.map((c) => c.at), ['act_111/campaigns', 'act_111/adsets', 'act_111/adcreatives', 'act_111/ads']);
-  assert.ok(meta.changes.every((c) => c.status !== 'ACTIVE'));
-  assert.equal(meta.changes[1].lifetime_budget, '30000');
-
-  await page.getByRole('button', { name: 'Show it in my ads' }).click();
-  await page.getByRole('button', { name: 'Start XO: Our masala chai' }).click();
-  await card().getByText(/spends real money until .*at most ₹300 in total/).waitFor();
-  await shot('posts-ad-start');
-  await press("Don't allow");
-  assert.equal(meta.changes.length, 4);
-  await page.getByRole('button', { name: 'Start XO: Our masala chai' }).click();
-  await press('Allow');
-  await page.getByText('Started. Meta checks the ad before it shows').waitFor();
-  assert.deepEqual(meta.changes.slice(4).map((c) => [c.at, c.status]), [['911', 'ACTIVE'], ['913', 'ACTIVE'], ['910', 'ACTIVE']]);
-
-  await page.getByRole('button', { name: 'Refresh' }).click();
-  await page.getByRole('button', { name: 'Change budget of XO: Our masala chai' }).click();
-  await card().getByLabel('New budget').fill('450');
-  await card().getByText(/raises it from ₹300 to ₹450 in total/).waitFor();
-  await press('Allow');
-  await page.getByText('The budget is changed').waitFor();
-  assert.equal(meta.changes.at(-1).lifetime_budget, '45000');
-  await page.getByRole('button', { name: 'Pause XO: Our masala chai' }).click();
-  await press('Allow');
-  await page.getByText('Paused', { exact: true }).waitFor();
-  assert.deepEqual([meta.changes.at(-1).at, meta.changes.at(-1).status], ['910', 'PAUSED']);
-  await fits();
-
-  const saved = await page.evaluate(async () => { const { openStore } = await import('./adapters/store.js'); const s = await openStore(); return { backup: await s.backup() }; });
-  assert.ok(!saved.backup.includes(KEY), 'the key is not in a backup');
-  assert.ok(!saved.backup.includes('raise every budget') || !JSON.parse(saved.backup).messages.some((m) => m.content.includes('raise every budget')));
-  assert.deepEqual(gemini, []);
-  assert.deepEqual(meta.checks, [], 'Meta gets plain requests only');
+test('ads are switched off: nothing can cost money, and the free things are offered', async () => {
+  const { context, meta, page, errors, go, say, shot, fits } = await start({ viewport: { width: 393, height: 852 }, isMobile: true });
+  for (const words of ['how are my ads doing?', 'run an ad for my last reel']) {
+    await say(words);
+    await page.locator('.message.assistant').last().getByText(/Ads cost money, so I keep them switched off/).waitFor();
+  }
+  await shot('posts-no-ads');
+  await go('Posts');
+  await page.getByRole('heading', { name: 'My plan' }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Ads' }).count(), 0);
   await go('Settings');
-  await page.getByRole('button', { name: 'Disconnect Meta' }).click();
-  await page.getByText('Set up Meta ads', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Set up Meta ads', { exact: true }).count(), 0);
+  await fits();
+  assert.deepEqual([meta.changes, meta.checks], [[], []]);
   assert.deepEqual(errors, []);
   await context.close();
 });

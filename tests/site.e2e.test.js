@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { NEWS, quiet } from './quiet.js';
 import { serve } from './serve.js';
 
 const SHOTS = process.env.SHOTS;
@@ -29,11 +30,12 @@ const LIGHTHOUSE = {
 
 async function start(viewport, { page: html = BAKERY, robots = 'User-agent: *\nDisallow: /admin', status = 200 } = {}) {
   const context = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: 2 });
+  await quiet(context);
   const page = await context.newPage();
   const errors = [];
   const asked = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('request', (r) => { if (!r.url().startsWith(server.url)) asked.push(r.url()); });
+  page.on('request', (r) => { if (!r.url().startsWith(server.url) && !NEWS.test(r.url())) asked.push(r.url()); });
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   await page.route('https://r.jina.ai/**', (route) => {
     const url = route.request().url();
@@ -52,16 +54,9 @@ async function start(viewport, { page: html = BAKERY, robots = 'User-agent: *\nD
 }
 
 for (const [device, viewport] of Object.entries({ phone: { width: 393, height: 852 }, tablet: { width: 820, height: 1180 }, laptop: { width: 1440, height: 900 } })) {
-  test(`${device}: asks, checks, explains, then tests speed with the person's key`, async () => {
+  test(`${device}: checks at once, explains, and tests speed with no key`, async () => {
     const { page, errors, asked, say, shot, fits, context } = await start(viewport);
-    await say('audit meethibakery.in');
-    const card = page.locator('.site-card');
-    await card.waitFor();
-    assert.equal(await card.getByLabel('Web address of one page').inputValue(), 'meethibakery.in');
-    await card.getByLabel(/What should people type/).fill('eggless cakes Pune');
-    await shot(`${device}-site-card`);
-    assert.deepEqual(asked, []);
-    await card.getByRole('button', { name: 'Allow and check' }).click();
+    await say('make meethibakery.in rank for eggless cakes Pune');
     const report = page.locator('.site-report');
     await report.getByText(/^Found:/).waitFor();
     assert.deepEqual(asked, ['', 'robots.txt', 'sitemap.xml'].map((f) => `https://r.jina.ai/https://meethibakery.in/${f}`));
@@ -77,19 +72,12 @@ for (const [device, viewport] of Object.entries({ phone: { width: 393, height: 8
     // Nothing from the page ran, loaded or was suggested.
     assert.equal(await page.evaluate(() => window.hacked), undefined);
     assert.ok(!asked.some((u) => u.includes('evil')));
-    assert.equal(await page.locator('.permission').count(), 1);
+    assert.equal(await page.locator('.permission').count(), 0);
 
-    await report.getByRole('button', { name: 'Add the free speed test' }).click();
-    await report.getByLabel(/PageSpeed key/).fill('bad');
-    await report.getByRole('button', { name: 'Save and test speed' }).click();
-    await report.getByText('Google did not accept that key').waitFor();
-    await report.getByLabel(/PageSpeed key/).fill('good');
-    await report.getByRole('button', { name: 'Save and test speed' }).click();
-    await report.getByText("Google's speed score: 61 out of 100.").waitFor();
-    assert.match(await report.innerText(), /Main content shows: 4\.3 s \(slow\)/);
-    assert.ok((await report.locator('.findings').allTextContents()).join().includes('Pictures are bigger than they need to be'));
+    assert.equal(await report.getByRole('link', { name: 'test the speed of this page' }).getAttribute('href'), 'https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fmeethibakery.in%2F');
+    assert.ok(!/\bkey\b/i.test(await report.getByText('Not measured here').innerText()));
     await report.getByRole('button', { name: 'See which pages Google knows' }).click();
-    assert.equal(await page.locator('.permission').last().getByLabel('Search for').inputValue(), 'site:meethibakery.in');
+    await page.locator('.permission').last().getByText('site:meethibakery.in').waitFor();
     await fits();
 
     // The chat keeps only the count.
@@ -102,15 +90,13 @@ for (const [device, viewport] of Object.entries({ phone: { width: 393, height: 8
   });
 }
 
-test('refusing sends nothing, and a private address is not sent', async () => {
+test('asks only for a missing address, and a private address is not sent', async () => {
   const { page, asked, say, context } = await start({ width: 393, height: 852 });
   await say('check my website');
   const card = page.locator('.site-card').last();
   await card.getByLabel('Web address of one page').fill('http://192.168.1.1');
-  await card.getByRole('button', { name: 'Allow and check' }).click();
+  await card.getByRole('button', { name: 'Check it' }).click();
   await card.getByText('not a public website address').waitFor();
-  await card.getByRole('button', { name: "Don't allow" }).click();
-  await card.getByText('You did not allow this').waitFor();
   assert.deepEqual(asked, []);
   await context.close();
 });
@@ -118,7 +104,6 @@ test('refusing sends nothing, and a private address is not sent', async () => {
 test('a robot check or an error page is not audited, and pasted code works with nothing sent', async () => {
   const { page, asked, say, context } = await start({ width: 393, height: 852 }, { page: '<html><head><title>Just a moment...</title></head><body>Verify you are human</body></html>' });
   await say('audit meethibakery.in');
-  await page.getByRole('button', { name: 'Allow and check' }).click();
   await page.getByText('showed a robot check').waitFor();
   assert.equal(await page.getByText(/^Found:/).count(), 0);
   await page.getByRole('button', { name: 'Try again or paste the code' }).click();
@@ -136,7 +121,6 @@ test('a robot check or an error page is not audited, and pasted code works with 
 test('Google blocked by robots.txt is the first thing shown', async () => {
   const { page, say, context } = await start({ width: 393, height: 852 }, { robots: 'User-agent: *\nDisallow: /' });
   await say('audit meethibakery.in');
-  await page.getByRole('button', { name: 'Allow and check' }).click();
   await page.getByText(/^Found: 1 thing that stops Google/).waitFor();
   assert.match(await page.locator('.findings > li').first().innerText(), /keeps Google away/);
   await context.close();
@@ -145,7 +129,6 @@ test('Google blocked by robots.txt is the first thing shown', async () => {
 test('a page drawn by scripts is not judged on what XO could not see', async () => {
   const { page, say, context } = await start({ width: 393, height: 852 }, { page: '<html lang="en"><head><title>Riya Studio</title><script src="/app.js"></script></head><body><div id="root"></div></body></html>' });
   await say('audit riya.in');
-  await page.getByRole('button', { name: 'Allow and check' }).click();
   await page.getByText('The page is empty until its scripts run').waitFor();
   assert.equal(await page.getByText('The page has no main heading').count(), 0);
   await page.getByText(/the free reader does not run scripts/).waitFor();
@@ -155,8 +138,20 @@ test('a page drawn by scripts is not judged on what XO could not see', async () 
 test('an address that sends visitors elsewhere is checked where it ends', async () => {
   const { page, asked, say, context } = await start({ width: 393, height: 852 });
   await say('audit old-bakery.in');
-  await page.getByRole('button', { name: 'Allow and check' }).click();
   await page.getByText('sends visitors on to www.meethibakery.in').waitFor();
   assert.ok(asked.includes('https://r.jina.ai/https://www.meethibakery.in/robots.txt'));
+  await context.close();
+});
+
+test('a speed key saved earlier in Settings still works', async () => {
+  const { page, say, context } = await start({ width: 820, height: 1180 });
+  await page.evaluate(async () => { const { openStore } = await import('./adapters/store.js'); await (await openStore()).set('speedKey', 'good'); });
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  await say('audit meethibakery.in');
+  const report = page.locator('.site-report');
+  await report.getByText("Google's speed score: 61 out of 100.").waitFor();
+  assert.match(await report.innerText(), /Main content shows: 4\.3 s \(slow\)/);
+  assert.ok((await report.locator('.findings').allTextContents()).join().includes('Pictures are bigger than they need to be'));
   await context.close();
 });

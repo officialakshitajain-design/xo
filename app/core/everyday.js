@@ -98,7 +98,7 @@ const REPLIES = [
   [mine('kya kar rah[ei] (?:ho|hain?)|what are you doing(?: now)?'), { text: 'Waiting for you. What should I do?' }],
   [mine("why (?:are|r) (?:you|u) not (?:replying|working|answering)|you(?:'re| are) not (?:working|replying)|that(?:'s| is) wrong|wrong|galat(?: hai)?|you(?:'re| are) (?:stupid|dumb|useless)|(?:tum )?pagal (?:ho|hai)(?: kya)?|not (?:this|that)"), { text: 'Sorry about that. Say it once more in other words, or say "help" to see what I can do.' }],
   [mine("repeat(?: that)?|(?:once )?again|say (?:that|it) again|phir se(?: bolo)?|dobara(?: bolo)?"), { text: 'My last answer is just above. To do something again, send the same words once more.' }],
-  [mine("do it|go ahead|allow|kar do|karo"), { text: 'To go ahead, tap Allow on the card above. If there is none, tell me what to do.' }],
+  [mine("do it|go ahead|allow|kar do|karo"), { text: 'Tell me what to do, and I will do it straight away.' }],
   [mine('undo(?: (?:that|it))?|wapas karo'), { text: "I can't undo from the chat. You can delete a task on the Tasks screen, a fact in Memory, and a reminder in your calendar." }],
   [mine('add (?:everything|all|it|this|that|all of it)'), { text: 'What should I add? Say it like "add task buy milk" or "add dentist to my calendar tomorrow at 5 pm".' }],
   // feelings
@@ -111,11 +111,11 @@ const REPLIES = [
   // XO's own screens
   [mine("(?:open |go to |show |xo )?(?:my |the |xo )?settings(?: kholo| dikhao)?"), { text: 'Here are my settings.', openScreen: 'settings' }],
   [mine('(?:open|go to) (?:my |the )?tasks(?: screen| page)?'), { text: 'Here are your tasks.', openScreen: 'tasks' }],
-  [mine('(?:open|go to|show)(?: me)? (?:my |the )?(?:memory|permission log)(?: screen| page)?'), { text: 'Here is what I remember, and what you allowed.', openScreen: 'memory' }],
+  [mine('(?:open|go to|show)(?: me)? (?:my |the )?(?:memory|permission log|log)(?: screen| page)?'), { text: 'Here is what I remember, and what I did.', openScreen: 'memory' }],
   [mine('(?:open|go to|show)(?: me)? (?:my |the )?(?:alerts|warnings)(?: screen| page)?'), { text: 'Here are your alerts.', openScreen: 'alerts' }],
   [mine('(?:open|go to|show)(?: me)? (?:my |the )?(?:edit|editing|editor)(?: screen| page)?'), { text: 'Here are the editing tools.', openScreen: 'edit' }],
   [mine('(?:turn on |switch to |use |enable )?(?:the )?(?:dark|light|night) (?:mode|theme)(?: (?:on|karo|kar do|on karo))?'), { text: 'I follow your device: when it is in dark mode, so am I. You can switch it in your device\'s display settings.' }],
-  [mine("(?:add|save|change|enter|put|use)(?: my| the| a)? (?:gemini )?(?:api )?key|where (?:do|can|should) i (?:add|put|paste|enter|find) (?:the |my |a )?(?:gemini )?(?:api )?key"), { text: 'You do not need a key. If you want Gemini as an extra, choose it here under "Brain for open questions". Never paste a key into the chat.', openScreen: 'settings' }],
+  [mine("(?:add|save|change|enter|put|use)(?: my| the| a)? (?:gemini )?(?:api )?key|where (?:do|can|should) i (?:add|put|paste|enter|find) (?:the |my |a )?(?:gemini )?(?:api )?key"), { text: 'You do not need a key. An optional extra brain is at the bottom of this page. Never paste a key into the chat.', openScreen: 'settings' }],
   // lists and notes
   [mine('(?:make |create |start |show |open )?(?:me )?(?:a |my |the )?(?:shopping|grocery|kirana) list(?: banao| dikhao)?'), { text: 'I keep it with your tasks. Say "add eggs to my shopping list" for each thing, and tick them off on the Tasks screen.' }],
   [mine('(?:take|make|write|save|add) (?:a )?(?:quick )?note|note (?:likho|likh lo)|note down'), { text: 'What should I note? Say it like "note down my idea about reels".' }],

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { fakeGoogle } from './fake-google.js';
+import { quiet } from './quiet.js';
 import { serve } from './serve.js';
 
 const SHOTS = process.env.SHOTS;
@@ -15,6 +16,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 test('set up, schedule a reel, cancel it, schedule again, and see it posted', async () => {
   const context = await browser.newContext({ timezoneId: 'Asia/Kolkata', locale: 'en-IN', serviceWorkers: 'block', viewport: { width: 360, height: 780 }, isMobile: true });
+  await quiet(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -28,8 +30,6 @@ test('set up, schedule a reel, cancel it, schedule again, and see it posted', as
     return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: result });
   });
   const go = (name) => page.locator('#nav').getByRole('button', { name }).click();
-  const card = () => page.locator('.permission').last();
-  const press = (name) => card().getByRole('button', { name, exact: true }).click();
   const shot = async (name) => { if (SHOTS) { await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); } };
   await page.goto(`${server.url}/xo/`);
   await page.waitForSelector('html[data-ready=yes]');
@@ -61,16 +61,8 @@ test('set up, schedule a reel, cancel it, schedule again, and see it posted', as
     assert.ok(await page.getByRole('button', { name: 'Post by itself' }).isDisabled(), 'photos cannot');
     await pick.setInputFiles({ name: 'tea.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(5 * 1024 * 1024, 7) });
     await page.getByRole('button', { name: 'Post by itself' }).click();
-    await page.getByText(/Post this reel on @tea\.house on/).waitFor();
-    assert.ok(await card().getByText(/Always allow/).isHidden());
   };
   await schedule();
-  await shot('poster-card');
-  assert.equal(g.sessions.length, 0, 'nothing leaves the device before Allow');
-  await press("Don't allow");
-  assert.equal(g.sessions.length, 0);
-  await page.getByRole('button', { name: 'Post by itself' }).click();
-  await press('Allow');
   await page.getByText(/Scheduled by XO/).waitFor();
   await page.getByRole('button', { name: 'Cancel Ginger tea' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Edit ginger tea' }).count(), 0);
@@ -80,17 +72,14 @@ test('set up, schedule a reel, cancel it, schedule again, and see it posted', as
 
   await go('Posts');
   await page.getByRole('button', { name: 'Cancel Ginger tea' }).click();
-  await press('Allow');
   await page.getByText(/^Planned ·/).waitFor();
   g.pass(5);
   assert.deepEqual(g.files, {});
 
   await schedule();
-  await card().getByLabel('Caption', { exact: true }).fill('Ginger tea in five minutes');
-  await press('Allow');
   await page.getByText(/Scheduled by XO/).waitFor();
   g.pass(200);
-  assert.deepEqual(g.posted.map((p) => p.caption), ['Ginger tea in five minutes']);
+  assert.deepEqual(g.posted.map((p) => p.caption), ['Ginger tea <b>at home</b>']);
   await go('Tasks');
   await go('Posts');
   await page.getByText('Posted (1)').waitFor();

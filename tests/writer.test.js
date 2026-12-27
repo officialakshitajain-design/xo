@@ -69,7 +69,7 @@ test('WRITE: a strong brain writes, and XO takes over when it fails', async () =
   assert.equal((await agentWith({ id: 'gemini', canSuggest: true, reply: async () => ({ text: 'from Gemini' }) }).handle('write a leave application')).text, 'from Gemini');
   const busy = agentWith({ id: 'gemini', canSuggest: true, reply: async () => { throw new Error('The free limit is used up.'); } });
   const r = await busy.handle('write a reel script about chai');
-  assert.ok(r.type === 'write' && /limit is used up. So I wrote/.test(r.text));
+  assert.ok(r.type === 'write' && /I wrote this one myself/.test(r.text));
   assert.ok((await busy.handle('write a poem about rain')).offerApps);
 });
 

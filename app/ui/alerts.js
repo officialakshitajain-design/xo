@@ -1,4 +1,4 @@
-// The Alerts screen, the line above the chat, and the one-time question about news and warnings.
+// The Alerts screen, the line above the chat, and the switch for news and warnings.
 import { AREAS } from '../core/areas.js';
 import { clock, dangerReport, makePlace, UNKNOWN_HELP } from '../core/bulletins.js';
 import { el } from './dom.js';
@@ -15,7 +15,7 @@ export function createAlerts({ store, source, log, openScreen, onError }) {
   let running = null;
 
   const place = async () => { const p = await store.get('place'); return p ? makePlace(p.state, p.code, p) : null; };
-  const allowed = () => store.get('bulletins');
+  const allowed = () => store.get('bulletins', true);
 
   async function check(signal) {
     const [warnings, quakes, where] = await Promise.all([source.warnings(signal), source.quakes(signal), place()]);
@@ -55,19 +55,13 @@ export function createAlerts({ store, source, log, openScreen, onError }) {
 
   const ABOUT = 'News comes from GDELT and Wikipedia, official warnings from India\'s SACHET through a free copy run by a volunteer, and earthquakes from the US Geological Survey. XO picks your warnings on this device. It sends a news topic only when you ask for one. You can turn this off in Alerts.';
 
-  function permission(after) {
-    const decide = async (yes) => {
-      await allow(yes);
-      card.querySelector('.asks').textContent = yes ? 'You allowed news and warnings' : 'You did not allow news and warnings';
-      card.classList.add('finished');
-      card.querySelector('.buttons').remove();
-      await after(yes);
-    };
-    const card = el('section', { class: 'permission', 'aria-label': 'Permission needed' },
-      el('p', { class: 'asks' }, 'XO needs your permission'), el('h3', {}, 'Get news and warnings from now on?'), el('p', { class: 'note' }, ABOUT),
-      el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => decide(true).catch(onError) }, 'Allow news and warnings'),
-        el('button', { type: 'button', onclick: () => decide(false).catch(onError) }, "Don't allow")));
-    return card;
+  // Shown only after the person switched news and warnings off.
+  function turnOn(after) {
+    const button = el('button', { type: 'button', class: 'primary', onclick: async () => {
+      button.disabled = true;
+      try { await allow(true); await after(); } catch (error) { onError(error); }
+    } }, 'Switch news and warnings on');
+    return el('div', { class: 'stack' }, el('p', {}, 'News and warnings are switched off.'), el('p', { class: 'note' }, ABOUT), button);
   }
 
   function placeForm(now, saved) {
@@ -119,7 +113,7 @@ export function createAlerts({ store, source, log, openScreen, onError }) {
     };
     const failed = () => report.replaceChildren(el('p', { class: 'problem' }, `Something went wrong, so I don't know if there is a danger. ${UNKNOWN_HELP}`));
     const page = el('div', { class: 'page' }, el('h1', {}, 'Alerts'));
-    if (!on) page.append(permission(again));
+    if (!on) page.append(turnOn(again));
     else {
       page.append(report, el('button', { type: 'button', onclick: () => refresh().catch(failed) }, 'Check again'));
       refresh().catch(failed);
@@ -130,5 +124,5 @@ export function createAlerts({ store, source, log, openScreen, onError }) {
     return page;
   }
 
-  return { banner, screen, permission, check, allowed, autoCheck, place };
+  return { banner, screen, turnOn, check, allowed, autoCheck, place };
 }

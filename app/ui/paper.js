@@ -14,7 +14,7 @@ export function createPaper({ store, source, alerts, weather, getCity, addPlan, 
 
   async function fetchParts() {
     const city = await getCity();
-    const looksUp = await store.get('lookups');
+    const looksUp = await store.get('lookups', true);
     const [news, today, sky] = await Promise.all([settle(source.news('')), settle(source.today()), city && looksUp ? settle(weather({ topic: city })) : null]);
     const paper = { day: dayKey(Date.now()), madeAt: Date.now(), news: news.value ?? { items: [], missed: ['the news services'] }, today: today.value ?? null, weather: sky && { city, ...(sky.value ?? { failed: true }) } };
     await store.set('paper', paper);
@@ -101,7 +101,7 @@ export function createPaper({ store, source, alerts, weather, getCity, addPlan, 
       el('div', { class: 'leads' }, await plansSection(), warnings), rest);
 
     if (!(await alerts.allowed())) {
-      warnings.append(el('h2', {}, 'News and warnings'), alerts.permission(() => openScreen('paper')));
+      warnings.append(el('h2', {}, 'News and warnings'), alerts.turnOn(() => openScreen('paper')));
       return page;
     }
     const checkWarnings = async () => {

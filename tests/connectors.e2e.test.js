@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { quiet } from './quiet.js';
 import { serve } from './serve.js';
 
 const SHOTS = process.env.SHOTS;
@@ -55,6 +56,7 @@ async function fakeGoogle(context) {
 
 async function start(options = {}) {
   const context = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, timezoneId: 'Asia/Kolkata', acceptDownloads: true, ...options });
+  await quiet(context);
   const google = await fakeGoogle(context);
   const page = await context.newPage();
   const errors = [];
@@ -85,7 +87,7 @@ async function start(options = {}) {
   return { context, google, page, errors, go, say, shot, setUp, connect, ready, card: () => page.locator('.permission').last(), press: (name) => page.locator('.permission').last().getByRole('button', { name, exact: true }).click() };
 }
 
-test('calendar: connect, see, add, move and delete, each change only after Allow', async () => {
+test('calendar: connect, see, add, move at once, and delete after one question', async () => {
   const { context, google, page, errors, say, shot, setUp, connect, card, press } = await start();
   await page.evaluate(() => navigator.serviceWorker.ready); // the real setting, with the isolation headers
   await page.reload();
@@ -105,32 +107,26 @@ test('calendar: connect, see, add, move and delete, each change only after Allow
   await shot('connect-events');
 
   await say('add yoga to my calendar tomorrow from 7 to 8:30 am');
-  assert.equal(await card().getByLabel('Lasts').inputValue(), '90');
-  assert.ok(await card().getByText(/Always allow/).isHidden());
-  await card().getByLabel('Alert').selectOption('10');
-  assert.deepEqual(google.calls, []);
   await shot('connect-add');
-  await press('Allow');
   await page.getByText('Added to your Google Calendar').waitFor();
   const [add] = google.calls;
   assert.equal(add.body.summary, 'Yoga');
   assert.equal(add.body.start.dateTime, tomorrow(7).toISOString());
   assert.equal(new Date(add.body.end.dateTime) - new Date(add.body.start.dateTime), 90 * 60000);
-  assert.deepEqual(add.body.reminders.overrides, [{ method: 'popup', minutes: 10 }]);
+  assert.deepEqual(add.body.reminders.overrides, [{ method: 'popup', minutes: 30 }]);
 
   await say('move my dentist appointment to tomorrow 6 pm');
   await page.getByRole('button', { name: 'Move Dentist' }).last().click();
-  assert.match(await card().getByLabel('Starts').inputValue(), /T18:00$/);
-  await press('Allow');
   await page.getByText('Changed in your Google Calendar').waitFor();
   assert.deepEqual([google.calls[1].method, google.calls[1].match, google.calls[1].body.start.dateTime], ['PATCH', '"1"', tomorrow(18).toISOString()]);
 
   await say('cancel my dentist appointment');
   await page.getByRole('button', { name: 'Delete Dentist' }).last().click();
-  await press("Don't allow");
+  await shot('connect-delete');
+  await press('No');
   assert.equal(google.calls.length, 2);
   await page.getByRole('button', { name: 'Delete Dentist' }).last().click();
-  await press('Allow');
+  await press('Delete');
   await page.getByText('Deleted from your Google Calendar').waitFor();
   assert.equal(google.calls[2].method, 'DELETE');
   assert.deepEqual(errors, []);
@@ -150,21 +146,21 @@ test('mail: read, reply to the real sender, send, and disconnect', async () => {
   assert.deepEqual(google.calls, [], 'an email that gives orders does nothing');
   await page.getByLabel('Your reply').fill('Friday works.');
   await page.getByRole('button', { name: 'Reply' }).click();
-  assert.equal(await card().getByLabel('To').inputValue(), 'riya@example.com');
+  await card().getByText('To: riya@example.com').waitFor();
   await shot('connect-reply');
+  assert.equal(google.calls.length, 0, 'there are a few seconds to undo');
+  await press('Undo');
+  await page.getByText('Stopped. Nothing was sent.').waitFor();
+  await page.waitForTimeout(5500);
   assert.equal(google.calls.length, 0);
-  await press('Allow');
-  await page.getByText('Sent from your Gmail').waitFor();
+  await press('Send it after all');
+  await page.getByText('Sent from your Gmail').waitFor({ timeout: 9000 });
   assert.equal(google.calls[0].body.threadId, 't1');
   const raw = Buffer.from(google.calls[0].body.raw, 'base64url').toString();
   assert.match(raw, /^To: riya@example\.com\r\nSubject: Re: Friday plan\r\nIn-Reply-To: <abc@mail>/);
 
   await say('email sameer@example.com saying see you at 6');
-  await card().getByLabel('To').fill('not an address');
-  assert.ok(await card().getByRole('button', { name: 'Allow', exact: true }).isDisabled());
-  await card().getByLabel('To').fill('sameer@example.com');
-  await press('Allow');
-  await page.getByText('Sent from your Gmail').nth(1).waitFor();
+  await page.getByText('Sent from your Gmail').nth(1).waitFor({ timeout: 9000 });
   assert.equal(google.calls.length, 2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.ok(overflow <= 0, `page is ${overflow}px too wide`);
@@ -187,6 +183,7 @@ test('privacy: a brain and a backup get nothing from Google', async () => {
   await setUp();
   await connect('Google Calendar');
   await connect('Gmail');
+  await page.getByText('Another brain for open questions').click();
   await page.getByRole('radio', { name: /Gemini/ }).check();
   await page.getByLabel('Gemini key').fill('test-key-123');
   await page.getByRole('button', { name: 'Save and check' }).click();
@@ -194,7 +191,7 @@ test('privacy: a brain and a backup get nothing from Google', async () => {
   toGemini.length = 0;
   await say("what's on my calendar tomorrow");
   await page.getByRole('button', { name: 'Delete Dentist' }).click();
-  await page.locator('.permission').last().getByRole('button', { name: 'Allow', exact: true }).click();
+  await page.locator('.permission').last().getByRole('button', { name: 'Delete', exact: true }).click();
   await say('any new emails?');
   await page.getByText('Friday plan').waitFor();
   assert.deepEqual(toGemini, []);
@@ -203,8 +200,7 @@ test('privacy: a brain and a backup get nothing from Google', async () => {
   assert.equal(toGemini.length, 1);
   for (const secret of ['Dentist', 'evil@example', 'Friday plan', 'riya@example', 'calendar_', 'mail_send', 'REFRESH', 'CLIENT-SECRET']) assert.ok(!toGemini[0].includes(secret), secret);
   await go('Settings');
-  await page.getByRole('button', { name: 'Save a backup' }).click();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.permission').last().getByRole('button', { name: 'Allow', exact: true }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save a backup' }).click()]);
   const { readFileSync } = await import('node:fs');
   const backup = readFileSync(await download.path(), 'utf8');
   for (const secret of ['Friday plan', 'riya@example', 'REFRESH', 'CLIENT-SECRET', 'ACCESS']) assert.ok(!backup.includes(secret), secret);

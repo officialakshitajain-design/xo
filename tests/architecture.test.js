@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { ACTIONS } from '../app/core/actions.js';
+import { ADS_ON } from '../app/core/ads.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../app');
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(path.join(dir, f.name)) : [path.join(dir, f.name)]));
@@ -28,7 +29,7 @@ test('PERMISSION: only the start-up file touches the runner, and hands it straig
   assert.deepEqual(usedBy('adapters/runner.js'), ['ui/main.js']);
   const uses = code('ui/main.js').match(/createRunner/g).length;
   assert.equal(uses, 2, 'createRunner may appear only in its import and in createGate');
-  assert.match(code('ui/main.js'), /createGate\(\{\s*run: createRunner\(\{ platform, phone, connectors, browse: browse\.run \}\),/);
+  assert.match(code('ui/main.js'), /createGate\(\{\s*run: createRunner\(\{ platform, phone, connectors, browse: browse\.run, mayLeave: \(\) => !doingSteps \}\),/);
 });
 
 test('PERMISSION: only the runner can open apps, copy, share or download', () => {
@@ -37,21 +38,30 @@ test('PERMISSION: only the runner can open apps, copy, share or download', () =>
   assert.deepEqual(code('adapters/preview.js').match(/.*(?:window\.open|\.share\(|clipboard\.|location\.(?:href\s*=|assign|replace)|\.click\(\)).*/g).map((l) => l.trim().slice(0, 25)), ['window.open = (link) => {']);
 });
 
-test('PERMISSION: only the card can allow, and only from a tap', () => {
+test('PERMISSION: only the card files can start an action: a tap on it, or the person\'s own command', () => {
   assert.deepEqual(filesWith(/\.allow\(/), ['ui/card.js']);
-  assert.match(code('ui/card.js'), /const approve = \(fromNowOn\) => \{[\s\S]*?gate\.allow\(current\.id, current\.print, \{ fromNowOn \}\)/);
-  // The second one is Copy: the tap on Copy is the yes, and it can only copy the text beside it.
-  assert.equal(code('ui/card.js').match(/gate\.allow/g).length, 2);
+  assert.deepEqual(filesWith(/runCommand\(/), ['core/gate.js', 'ui/card.js']);
+  // One allow is the yes button, the other is Copy, which can only copy the text beside it.
+  assert.equal(code('ui/card.js').match(/gate\.allow\(/g).length, 2);
+  assert.match(code('ui/card.js'), /allow\.addEventListener\('click', \(\) => \{\s*const \{ action \} = current;\s*let running;\s*try \{ running = gate\.allow\(current\.id, current\.print\)/);
   assert.match(code('ui/card.js'), /button\.addEventListener\('click', \(\) => \{\s*try \{\s*const request = gate\.suggest\(\{ kind: 'copy', params: \{ text: getText\(\) \} \}\);\s*gate\.allow\(request\.id, request\.print\)/);
-  assert.deepEqual(code('ui/card.js').match(/.*approve\((?!fromNowOn\) =>).*/g).map((l) => l.trim()), ["allow.addEventListener('click', () => approve(false));", "allowAlways.addEventListener('click', () => approve(true));"]);
+  // Only the start-up file decides that something was commanded. Everything else asks through it.
+  assert.deepEqual(filesWith(/\bdoneCard\(/), ['ui/card.js', 'ui/main.js']);
 });
 
-test('PERMISSION: only opening an app and setting a reminder can ever be always allowed', () => {
-  // XO must ask every time before it sends, deletes, records, shares or does anything with money.
-  // Do not add a kind here without the person's own yes.
-  assert.deepEqual(Object.keys(ACTIONS).filter((k) => ACTIONS[k].always), ['open_app', 'reminder']);
-  assert.deepEqual(filesWith(/allowIfAlways\(/), ['core/gate.js', 'ui/main.js']);
-  assert.deepEqual(filesWith(/fromNowOn/), ['core/gate.js', 'ui/card.js']);
+test('PERMISSION: a command runs at once, but deleting for good still asks and nothing can spend money', () => {
+  // The person's rule of 2026-12-27: no second button after their own command. Deleting was left out until they say so.
+  // Kinds with `asks: true` always ask. The others that have a rule ask only when a detail is missing or wrong.
+  const kinds = (want) => Object.keys(ACTIONS).filter((k) => want(ACTIONS[k].asks));
+  assert.deepEqual(kinds((a) => a === true), ['calendar_delete', 'ad_draft', 'ad_start', 'ad_budget']);
+  assert.deepEqual(kinds((a) => typeof a === 'function'), ['call', 'whatsapp', 'reminder', 'calendar_add', 'calendar_change', 'post_schedule']);
+  assert.ok(ACTIONS.mail_send.undo >= 5, 'an email cannot be taken back, so it waits a moment');
+  assert.equal(ADS_ON, false);
+  assert.match(code('core/gate.js'), /if \(isSpending\(raw\?\.kind\)\) throw new Error\(ADS_OFF\)/);
+});
+
+test('FREE: XO never asks for a key outside its optional extras', () => {
+  for (const f of ['core/agent.js', 'core/smalltalk.js', 'core/writer.js', 'ui/writer.js', 'ui/card.js', 'ui/posts.js', 'ui/prototypes.js', 'ui/video-check.js', 'ui/browse.js']) assert.ok(!/(?:add|enter|paste|need|get|with) (?:a|an|your|the)(?: free)? (?:gemini )?key\b|gemini key\b/i.test(code(f)), f);
 });
 
 test('PERMISSION: brains and the agent cannot reach the runner or the screen', () => {
@@ -104,10 +114,10 @@ test('CONNECTORS: only the runner can change anything in a connected app', () =>
   }
 });
 
-test('CONNECTORS: every change asks each time and is hidden from brains', () => {
+test('CONNECTORS: changes are hidden from brains, so only the person\'s own words can start one', () => {
   const kinds = Object.keys(ACTIONS).filter((k) => ACTIONS[k].connector);
   assert.deepEqual(kinds, ['calendar_add', 'calendar_change', 'calendar_delete', 'mail_send', 'post_share', 'post_schedule', 'post_cancel', 'ad_draft', 'ad_start', 'ad_pause', 'ad_budget']);
-  for (const k of kinds) { assert.equal(ACTIONS[k].always, undefined, k); assert.equal(ACTIONS[k].internal, true, k); }
+  for (const k of kinds) { assert.equal(ACTIONS[k].internal, true, k); }
   for (const f of own.filter((x) => x.startsWith('adapters/brain-') || x === 'core/intent.js')) assert.ok(!imports(f).some((i) => /connector|google|mail|meta|ads|posts/.test(i)), f);
 });
 
@@ -204,9 +214,9 @@ test('ISOLATION: made code runs only in a closed frame, and only from the Build 
   assert.match(read('index.html'), /frame-src 'self';/);
 });
 
-test('ISOLATION: the Build screen cannot reach keys or the runner, and saving goes through the card', () => {
+test('ISOLATION: the Build screen cannot reach keys or the runner, and saving goes through the gate', () => {
   assert.ok(!imports('ui/prototypes.js').some((i) => /runner|gate|store|google|meta/.test(i)));
-  assert.match(code('ui/main.js'), /createPrototypes\(\{[\s\S]*?share: \(file\) => showRequest\(gate\.suggest\(\{ kind: 'share_file'/);
+  assert.match(code('ui/main.js'), /createPrototypes\(\{[\s\S]*?share: \(file\) => act\(\{ kind: 'share_file'/);
   assert.ok(!/row\.data/.test(code('core/prototype.js'))); // what was typed into a prototype is never sent to a brain
 });
 

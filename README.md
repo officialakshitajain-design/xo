@@ -1,6 +1,17 @@
 # XO
 
-A free personal assistant that runs in the browser on each device. It asks before it acts.
+A free personal assistant that runs in the browser on each device. It does what it is told, straight away.
+
+## Who decides
+
+The person's own command is the go-ahead, so XO never adds a second button to it (their rule of 27 December 2026).
+- Every action still passes one gate (`app/core/gate.js`). `asks` on an action in `app/core/actions.js` says when XO must ask first:
+  deleting for good, a missing or passed detail, and a guess made by the small brain. An architecture test holds that list.
+- An email waits a few seconds with an Undo button. Everything done is listed under "What XO did".
+- XO never spends or moves money. Ads are switched off with `ADS_ON` in `app/core/ads.js`.
+- XO never asks for a key. A Gemini key is an optional extra in Settings.
+- Some taps belong to the browser or another app and cannot be removed: Send in WhatsApp, Save in Google Calendar when it is not
+  connected, choosing a file, and the microphone. When a browser blocks a new window, the page opens in place of XO.
 
 - `app/` is the whole app. It needs no build step and no server beyond a plain file host with HTTPS.
 - `laptop/` starts it on Windows.
@@ -14,8 +25,8 @@ A free personal assistant that runs in the browser on each device. It asks befor
 
 It adds what a browser cannot do: open any installed app, notify at a set time with XO closed, set a Clock alarm, open the
 dialler, use the phone's speech input, and open from the phone's assistant button or another app's Share menu.
-`app/adapters/phone.js` is the only link to `Bridge.java`, and only the runner may use its `act`, so the permission card still
-comes first. It never reads messages or contacts, presses buttons in other apps, sends or calls by itself.
+`app/adapters/phone.js` is the only link to `Bridge.java`, and only the runner may use its `act`, so everything still
+passes the gate. It never reads messages or contacts, presses buttons in other apps, sends or calls by itself.
 A timed WhatsApp message becomes a notification: tapping it opens WhatsApp with the text ready, and the person presses Send.
 
 `tests/android.test.js` checks the code. The app has not yet run on an Android phone or emulator.
@@ -25,14 +36,14 @@ A timed WhatsApp message becomes a notification: tapping it opens WhatsApp with 
 Google Calendar and Gmail, straight from the browser with the person's own Google project in Personal mode. No server, no cost.
 - Built-in commands only. Google requires AI-driven tools to use its MCP servers, which refuse web pages, so brains never see or use
   these connectors. Do not add their actions to `toolList()` or put what they read into the chat history.
-- Reading is allowed by connecting. Adding, changing, deleting and sending always show the permission card.
+- Reading is allowed by connecting. Adding and moving run when asked for, sending waits for Undo, and deleting asks once.
 - To add an app: `core/connectors.js`, `core/connector-actions.js`, `core/connector-commands.js`, and one file in `adapters/`.
 - `tests/connectors.e2e.test.js` uses a stand-in for Google. It has not yet run against a real Google account.
 
 ## Instagram and Meta ads
 
 The Posts screen writes and checks captions, keeps a plan, shares to Instagram and works with the person's own ads. The design and
-Meta's limits are in `docs/instagram-and-ads.md`. Sharing and anything about ad money ask every time, and new ads are always made paused.
+Meta's limits are in `docs/instagram-and-ads.md`. Everything about ads is switched off, because ads cost money. The code and its tests stay.
 `plannedPosts(rows, from, to)` in `core/posts.js` lists planned posts from the rows of the `memory` table.
 An optional script in the person's own Google account can post a reel at a set time (`app/poster.txt`, `docs/posting-script.md`). It is a prototype.
 `tests/posts.e2e.test.js` uses a stand-in for Meta. It has not yet run against a real account.
@@ -65,7 +76,7 @@ frame with no internet and no access to XO, and endless code is stopped. See `do
 ## Photo and video editing
 
 The Edit screen changes the colours of photos, makes videos and teaches editing apps. Everything runs on the device; media
-leaves XO only through the `share_file` permission card, and originals are never changed.
+leaves XO only through the `share_file` action, and originals are never changed.
 
 - **Colour** (`core/look.js`): words ("warm and cinematic, a bit brighter"), ready looks, sliders or another picture's colours
   become one recipe, and the recipe becomes one 33-step colour table. The preview, photos and videos all use that table, so they
@@ -83,11 +94,13 @@ iPad's wide-colour photos may lose a little.
 
 When any file in `app/` changes, raise `VERSION` in both `app/sw.js` and `app/core/version.js`, or devices keep the old copy. Open pages then reload by themselves once nothing is typed or waiting.
 
-XO goes online only for the brain you choose and, after you allow it, for facts (Wikipedia) and weather (Open-Meteo, free for non-commercial use).
-A second permission covers news (GDELT, Wikipedia), official warnings (India's SACHET, through a free mirror) and earthquakes (US Geological Survey). See `docs/news-and-warnings.md`.
+XO goes online only for the brain you choose and to look up facts (Wikipedia) and weather (Open-Meteo, free for non-commercial use).
+It also gets news (GDELT, Wikipedia), official warnings (India's SACHET, through a free mirror) and earthquakes (US Geological Survey). Both are on from the start and can be switched off in Settings. See `docs/news-and-warnings.md`.
 
-The website check sends one address, after a yes each time, to Jina Reader and, with the person's own key, to Google PageSpeed Insights. See `docs/website-check.md`.
+The website check sends the address it is given to Jina Reader. Speed is tested on Google's own free page, through a link. See `docs/website-check.md`.
 
-"Always allow" exists only for actions that define `always` in `app/core/actions.js`: opening one named app, and setting reminders. Everything else asks every time, and an architecture test keeps it that way. Skills people teach are plain sentences (`app/core/skills.js`); each step goes through the same permission gate.
+Skills people teach are plain sentences (`app/core/skills.js`); each step goes through the same gate.
 
-`app/core/tiny.js` is XO's own small brain, trained from scratch, for loose sentences the commands miss. It works offline and is loaded only when needed. When it is unsure, XO says so and always shows the card, even for something that is always allowed.
+`app/core/hindi.js` turns long spoken sentences, in Hindi letters or Hinglish, into words the commands know. It keeps the person's own words for messages, titles and tasks. Add new phrases there, with a test in `tests/hindi.test.js`.
+
+`app/core/tiny.js` is XO's own small brain, trained from scratch, for loose sentences the commands miss. It works offline and is loaded only when needed. When it is unsure, XO asks "Did you mean this?" first.

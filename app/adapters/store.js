@@ -16,13 +16,29 @@ export async function openStore(name = 'xo') {
   const db = await done(opening);
   const table = (t, mode) => db.transaction(t, mode).objectStore(t);
 
+  // Every table is also kept in memory. Browsers let a page open an app only in the same moment as
+  // the person's tap, and waiting for the disk loses that moment. Another open XO tells this one to read again.
+  const kept = new Map();
+  const load = (t) => {
+    if (!kept.has(t)) kept.set(t, done(table(t, 'readonly').getAll()).then((rows) => new Map(rows.map((r) => [r.id, r])), (error) => { kept.delete(t); throw error; }));
+    return kept.get(t);
+  };
+  const others = new BroadcastChannel(`${name}-store`);
+  others.onmessage = ({ data }) => kept.delete(data);
+  const change = async (t, write, keep) => {
+    await done(write(table(t, 'readwrite')));
+    keep(await load(t));
+    others.postMessage(t);
+  };
+  const copy = (v) => (v && typeof v === 'object' ? structuredClone(v) : v);
+
   const store = {
-    all: async (t) => (await done(table(t, 'readonly').getAll())).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)),
-    put: (t, row) => done(table(t, 'readwrite').put(row)),
-    remove: (t, id) => done(table(t, 'readwrite').delete(id)),
-    clear: (t) => done(table(t, 'readwrite').clear()),
-    get: async (key, fallback) => (await done(table('settings', 'readonly').get(key)))?.value ?? fallback,
-    set: (key, value) => done(table('settings', 'readwrite').put({ id: key, value })),
+    all: async (t) => [...(await load(t)).values()].map(copy).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)),
+    put: (t, row) => { const mine = copy(row); return change(t, (s) => s.put(mine), (rows) => rows.set(mine.id, mine)); },
+    remove: (t, id) => change(t, (s) => s.delete(id), (rows) => rows.delete(id)),
+    clear: (t) => change(t, (s) => s.clear(), (rows) => rows.clear()),
+    get: async (key, fallback) => copy((await load('settings')).get(key)?.value) ?? fallback,
+    set: (key, value) => store.put('settings', { id: key, value }),
 
     // Settings hold the Gemini key, so they are never part of a backup.
     async backup() {
@@ -48,5 +64,6 @@ export async function openStore(name = 'xo') {
       return added;
     },
   };
+  await Promise.all(TABLES.map(load));
   return store;
 }

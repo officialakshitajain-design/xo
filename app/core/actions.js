@@ -42,9 +42,11 @@ const remindWith = (env) => (env.phoneApp
   : { google: 'Google Calendar', file: 'Calendar file (Apple Calendar and others)' });
 
 // `env.phoneApp` is true inside XO's Android app, which can do more than a browser.
-// `always` marks the few actions a person may choose to always allow. Leave it out
-// of anything that sends, deletes, records, shares or involves money: XO then asks
-// every time. It returns nothing when this particular request must still be asked.
+// A command from the person is the go-ahead, so XO acts on it at once. `asks` marks what
+// still needs a second look: deleting for good, anything with money, and forms that are not
+// filled in yet. It is true, or a function that says whether this request must be asked.
+// `yes` names the button on the card for the times XO does ask. `undo` is how many seconds
+// a person has to stop something that cannot be taken back.
 export const ACTIONS = {
   search: {
     about: 'Search Google, YouTube, Google Maps, Spotify, Amazon or Flipkart and open the results.',
@@ -65,8 +67,6 @@ export const ACTIONS = {
     },
     title: (p) => `Open ${APPS[p.app].name}`,
     fields: [],
-    // One app at a time. XO cannot tell a bank from a game among installed apps, so it keeps asking for those.
-    always: (p) => !APPS[p.app].money && !APPS[p.app].installed && { key: `open_app:${p.app}`, label: `opening ${APPS[p.app].name}` },
     note: (p, now, env) => {
       if (APPS[p.app].viaStore && !env.phoneApp) return 'This opens its store page. Tap Open there.';
       if (APPS[p.app].appleOnly) return 'If nothing opens, your iPad did not allow it. Open it from your Home Screen instead.';
@@ -79,6 +79,8 @@ export const ACTIONS = {
     required: ['to'],
     check: (p) => ({ to: clean(p.to, 80), phone: phoneDigits(p.phone) }),
     title: (p) => `Call ${p.to || p.phone || 'someone'}`,
+    asks: (p) => !p.phone, // XO has nobody to call yet
+    yes: 'Call',
     fields: [{ key: 'phone', label: 'Phone number', type: 'tel' }],
     note: (p) => (p.phone ? 'Your phone app opens with the number filled in. You press Call.' : `XO has no number for ${p.to || 'this person'}. Type it here, or pick them in your phone app. XO remembers the number you type.`),
   },
@@ -93,6 +95,7 @@ export const ACTIONS = {
       { key: 'phone', label: 'Phone number (leave empty to pick the chat in WhatsApp)', type: 'tel' },
       { key: 'when', label: 'Send later at (optional)', type: 'datetime-local' },
     ],
+    asks: (p, now) => Boolean(p.when) && new Date(p.when) <= now,
     note: (p, now, env) => {
       if (!p.when) return 'WhatsApp opens with the message filled in. You press Send.';
       const minutes = (new Date(p.when) - now) / 60000;
@@ -117,7 +120,7 @@ export const ACTIONS = {
       { key: 'repeat', label: 'How often', options: REPEATS },
       { key: 'via', label: 'Add it with', options: remindWith(env) },
     ],
-    always: (p, now, env) => new Date(p.when) > now && p.via === Object.keys(remindWith(env))[0] && { key: 'reminder', label: 'setting reminders' },
+    asks: (p, now) => new Date(p.when) <= now || (p.via === 'alarm' && new Date(p.when) - now >= 864e5),
     note: (p, now) => {
       if (new Date(p.when) <= now) return 'That time has already passed. Change it first.';
       if (p.via === 'phone') return 'XO notifies you then, even if the app is closed.';
@@ -167,7 +170,7 @@ export const ACTIONS = {
     note: (p) => {
       const { mode } = JSON.parse(p.plan);
       if (mode === 'test') return 'XO opens up to 12 pages of this site and follows links. It does not press buttons or send forms.';
-      const asks = 'XO asks again before it sends, posts, buys or deletes anything.';
+      const asks = 'The add-on asks before it sends, posts or deletes something on a website.';
       if (mode === 'goal' && p.brain === 'gemini') return `The text of the pages XO opens goes to Google's Gemini. On the free tier Google may use it to improve its products, so do not use this on private pages. ${asks}`;
       return asks;
     },
@@ -201,8 +204,8 @@ export function describeAction(action, now = new Date(), env = {}) {
   return { title: spec.title(action.params), note: spec.note?.(action.params, now, env) || '', fields: typeof spec.fields === 'function' ? spec.fields(env) : spec.fields };
 }
 
-// What the person may always allow for this action, or null if XO must ask every time.
-export const alwaysFor = (action, now = new Date(), env = {}) => ACTIONS[action.kind].always?.(action.params, now, env) || null;
+// Whether XO must ask even though the person gave the command.
+export const mustAsk = (action, now = new Date(), env = {}) => { const { asks } = ACTIONS[action.kind]; return typeof asks === 'function' ? Boolean(asks(action.params, now, env)) : Boolean(asks); };
 
 // The exact content a person approves. Any change gives a different value.
 export const fingerprint = (action) => JSON.stringify([action.kind, Object.entries(action.params).sort(([a], [b]) => (a < b ? -1 : 1))]);
@@ -211,7 +214,7 @@ export const fingerprint = (action) => JSON.stringify([action.kind, Object.entri
 export function toolList() {
   return Object.entries(ACTIONS).filter(([, a]) => !a.internal).map(([name, a]) => ({
     name,
-    description: `${a.about} This only suggests it; the person must allow it.`,
+    description: `${a.about} Call it only when the person asked for exactly this.`,
     parameters: {
       type: 'object',
       properties: Object.fromEntries(Object.entries(a.args).map(([k, description]) => [k, { type: 'string', description }])),

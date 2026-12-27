@@ -18,7 +18,7 @@ Scheduling in Instagram needs a Creator or Business account. Ads also need it li
 
 - `core/posts.js`: caption rules, `plannedPosts(rows, from, to)`, and the sentences for posts and ads.
 - `core/ads.js`: money, reading campaigns, and the exact settings of a new ad.
-- `core/meta-actions.js`: the five actions. All are `internal`, none has `always`.
+- `core/meta-actions.js`: the five actions. All are `internal`.
 - `adapters/meta.js`: the only code that talks to Meta. `read` is open to screens, `change` only to the runner.
 - `ui/posts.js`: the Posts screen, which holds captions, the plan and ads. `ui/meta.js`: the setup.
 
@@ -26,7 +26,8 @@ A planned post is a row in the `memory` table with type `post`: `{ text, keyword
 
 ## Rules
 
-1. Sharing, and making, starting, stopping or changing an ad, show the permission card every time, with the exact caption or amount.
+0. Ads are switched off since version 23 (`ADS_ON` in `core/ads.js`): the person has no budget, so nothing may cost money. The rules below hold if they are ever switched on.
+1. Making, starting or raising an ad asks every time, with the exact amount.
 2. New ads are made paused. A new ad has one total budget and an end date, so the card can state the most it can spend. If making one fails half way, XO removes the paused pieces.
 3. Before starting an ad or changing its budget, XO reads it again and stops if it differs from the card.
 4. Start turns the campaign on last. If a step fails, XO pauses the campaign again.

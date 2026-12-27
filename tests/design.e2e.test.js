@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { NEWS, quiet } from './quiet.js';
 import { serve } from './serve.js';
 
 const SHOTS = process.env.SHOTS;
@@ -14,12 +15,13 @@ after(async () => { await browser?.close(); server?.close(); });
 
 async function start(viewport, options = {}) {
   const context = await browser.newContext({ timezoneId: 'Asia/Kolkata', locale: 'en-IN', serviceWorkers: 'block', viewport, ...options });
+  await quiet(context);
   const page = await context.newPage();
   const errors = [];
   const outside = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('request', (r) => { if (!r.url().startsWith(server.url) && !/^(?:blob|data):/.test(r.url())) outside.push(r.url()); });
+  page.on('request', (r) => { if (!r.url().startsWith(server.url) && !NEWS.test(r.url()) && !/^(?:blob|data):/.test(r.url())) outside.push(r.url()); });
   await page.goto(`${server.url}/xo/`);
   await page.waitForSelector('html[data-ready=yes]');
   const say = async (text) => { await page.fill('.composer textarea', text); await page.keyboard.press('Enter'); };
@@ -37,10 +39,9 @@ const picture = (page, w, h, type = 'image/jpeg') => page.evaluate(async ([w, h,
   return c.toDataURL(type, 0.92).split(',')[1];
 }, [w, h, type]).then((b) => ({ name: 'photo.jpg', mimeType: type, buffer: Buffer.from(b, 'base64') }));
 
-test('iPad: from a sentence in the chat to a saved graphic, asking first', async () => {
+test('iPad: from a sentence in the chat to a saved graphic', async () => {
   const { context, page, errors, outside, say, shot, fits } = await start({ width: 820, height: 1180 });
   await say('make an instagram post for our Diwali sale, flat 30% off on all lehengas from 5 to 9 November at Riya Studio, Jaipur @riya.studio');
-  await page.getByRole('button', { name: 'See the designs' }).click();
   await page.waitForSelector('.designs button[aria-pressed=true]');
   assert.equal(await page.getByLabel('Main words').inputValue(), 'Diwali sale');
   const count = await page.locator('.designs button').count();
@@ -56,13 +57,9 @@ test('iPad: from a sentence in the chat to a saved graphic, asking first', async
   const before = await big.evaluate((c) => c.toDataURL());
   await page.locator('.swatches').getByRole('button', { name: 'Peacock' }).click();
   assert.notEqual(await big.evaluate((c) => c.toDataURL()), before);
-  let downloads = 0; page.on('download', () => { downloads += 1; });
-  await page.getByRole('button', { name: 'Share or save', exact: true }).click();
-  await page.waitForSelector('.permission');
-  assert.equal(downloads, 0, 'nothing is saved before the permission card');
-  await shot('design-large');
   const waiting = page.waitForEvent('download');
-  await page.locator('.permission').getByRole('button', { name: 'Allow', exact: true }).click();
+  await page.getByRole('button', { name: 'Share or save', exact: true }).click();
+  await shot('design-large');
   const file = await waiting;
   assert.match(file.suggestedFilename(), /^xo-\w+-post\.png$/);
   const bytes = fs.readFileSync(await file.path());
@@ -131,7 +128,6 @@ test('fonts: English and Hindi use XO\'s own fonts, and drawing matches the meas
 test('laptop: checks a graphic, marks the problems, and is honest about its limits', async () => {
   const { context, page, errors, outside, say, shot, fits } = await start({ width: 1366, height: 768 });
   await say('check my poster');
-  await page.getByRole('button', { name: 'Choose the graphic' }).click();
   const bad = await page.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const x = c.getContext('2d');
     x.fillStyle = '#ffffff'; x.fillRect(0, 0, 1080, 1350); x.fillStyle = '#111111'; x.font = '700 130px Arial'; x.fillText('Winter sale', 90, 220);

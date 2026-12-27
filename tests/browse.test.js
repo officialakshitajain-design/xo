@@ -101,11 +101,11 @@ test('a website test reports plain problems', () => {
 });
 
 const agentWith = (version, env = { platform: 'desktop' }, brain = null) => createAgent({ gate: createGate({ run: () => {}, env }), getBrain: async () => brain, browser: { version: async () => version }, env });
-test('CHAT: browser work shows a card, and says what is missing', async () => {
+test('CHAT: browser work is the person\'s own command, and says what is missing', async () => {
   const r = await agentWith('1.0').handle('open example.com and click Contact');
   assert.equal(r.requests[0].action.kind, 'use_browser');
   assert.match(r.requests[0].title, /Open example\.com, then Press "Contact"/);
-  assert.equal(r.requests[0].always, null);
+  assert.equal(r.requests[0].asks, false);
   assert.match((await agentWith('').handle('open example.com and click Contact')).text, /add-on/);
   assert.match((await agentWith('', { platform: 'ios' }).handle('open example.com and click Contact')).text, /laptop/);
   assert.match((await agentWith('1.0').handle('in my browser, find red shoes on shop.com')).text, /exact steps/);

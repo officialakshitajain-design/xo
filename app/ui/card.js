@@ -1,5 +1,6 @@
-// The permission card. It shows exactly what will happen, and approves only that.
-import { showTime } from '../core/actions.js';
+// The cards for actions. A command runs at once and leaves a small card that says so. The question card is
+// only for the times XO must ask. It shows exactly what will happen, and approves only that.
+import { ACTIONS, showTime } from '../core/actions.js';
 import { el } from './dom.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -10,20 +11,17 @@ const localTime = (iso) => {
 };
 const shown = (field, value) => (field.type === 'datetime-local' ? localTime(value) : value ?? '');
 
-export function permissionCard(request, gate, { onDone, onError, onDecided = () => {} }) {
+export function permissionCard(request, gate, { asks = 'One thing to check', onDone, onError, onDecided = () => {} }) {
   let current = request;
   let valid = true;
   const title = el('h3', {}, current.title);
   const note = el('p', { class: 'note' });
   const problem = el('p', { class: 'problem', role: 'alert' });
-  const allow = el('button', { class: 'primary', type: 'button' }, 'Allow');
-  const refuse = el('button', { type: 'button' }, "Don't allow");
-
-  const allowAlways = el('button', { class: 'quiet', type: 'button' });
+  const { yes = 'Yes, do it' } = ACTIONS[request.action.kind];
+  const allow = el('button', { class: yes === 'Delete' ? 'danger' : 'primary', type: 'button' }, yes);
+  const refuse = el('button', { type: 'button' }, 'No');
 
   const refresh = () => {
-    allowAlways.hidden = !current.always;
-    allowAlways.textContent = current.always ? `Always allow ${current.always.label}` : '';
     title.textContent = current.title;
     note.textContent = current.note;
     note.hidden = !current.note;
@@ -40,7 +38,6 @@ export function permissionCard(request, gate, { onDone, onError, onDecided = () 
       valid = false;
     }
     allow.disabled = !valid;
-    allowAlways.disabled = !valid;
   };
 
   const inputs = current.fields.map((field) => {
@@ -58,27 +55,24 @@ export function permissionCard(request, gate, { onDone, onError, onDecided = () 
     return el('label', {}, el('span', {}, field.label), input);
   });
 
-  const card = el('section', { class: 'permission', 'aria-label': 'Permission needed' },
-    el('p', { class: 'asks' }, 'XO needs your permission'), title, inputs, note, problem, el('div', { class: 'buttons' }, allow, refuse), allowAlways);
+  const card = el('section', { class: 'permission', 'aria-label': 'Question' },
+    el('p', { class: 'asks' }, asks), title, inputs, note, problem, el('div', { class: 'buttons' }, allow, refuse));
 
   const finish = (word) => {
     card.classList.add('finished');
     card.querySelector('.asks').textContent = word;
     card.querySelectorAll('input, textarea, select').forEach((i) => { i.disabled = true; });
     card.querySelector('.buttons').remove();
-    allowAlways.remove();
   };
-  const approve = (fromNowOn) => {
-    const { action, always } = current;
+  allow.addEventListener('click', () => {
+    const { action } = current;
     let running;
-    try { running = gate.allow(current.id, current.print, { fromNowOn }); } catch (error) { problem.textContent = error.message; return; }
+    try { running = gate.allow(current.id, current.print); } catch (error) { problem.textContent = error.message; return; }
     onDecided('allowed', action);
-    finish(fromNowOn ? `You always allow ${always.label}. Undo it in Settings.` : 'You allowed this');
-    running.then(() => onDone?.(action), (error) => { card.querySelector('.asks').textContent = 'Allowed, but it did not work'; onError?.(error); });
-  };
-  allow.addEventListener('click', () => approve(false));
-  allowAlways.addEventListener('click', () => approve(true));
-  refuse.addEventListener('click', () => { gate.refuse(current.id); onDecided('refused', current.action); finish('You did not allow this'); });
+    finish('Doing it…');
+    running.then(() => { card.querySelector('.asks').textContent = ACTIONS[action.kind].done ?? 'Done'; onDone?.(action); }, (error) => { card.querySelector('.asks').textContent = 'That did not work'; onError?.(error); });
+  });
+  refuse.addEventListener('click', () => { gate.refuse(current.id); onDecided('refused', current.action); finish('Not done'); });
   refresh();
   return card;
 }
@@ -98,16 +92,38 @@ export function copyButton(getText, gate, { onError }) {
 // A request from earlier in the chat, after XO was closed and opened again.
 export function pastCard({ title, state }, detail, showAgain) {
   const card = el('section', { class: 'permission finished past', 'aria-label': 'Earlier request' },
-    el('p', { class: 'asks' }, { allowed: 'You allowed this', refused: 'You did not allow this' }[state] ?? 'Still waiting for you'), el('h3', {}, title), detail && el('p', { class: 'note' }, detail),
-    el('button', { type: 'button', onclick: () => showAgain(card) }, state === 'waiting' ? 'Open this request' : 'Do it again'));
+    el('p', { class: 'asks' }, { allowed: 'Done', refused: 'Not done' }[state] ?? 'Not done yet'), el('h3', {}, title), detail && el('p', { class: 'note' }, detail),
+    el('button', { type: 'button', onclick: () => showAgain(card) }, state === 'allowed' ? 'Do it again' : 'Do it now'));
   return card;
 }
 
-// Shown when a request ran because the person always allows it.
-export function alwaysCard(request, askInstead) {
-  const card = el('section', { class: 'permission finished', 'aria-label': 'Done' },
-    el('p', { class: 'asks' }, `Done, because you always allow ${request.always.label}`), el('h3', {}, request.title),
-    request.fields.filter((f) => !f.options && request.action.params[f.key]).map((f) => el('p', { class: 'note' }, `${f.label}: ${f.type === 'datetime-local' ? showTime(request.action.params[f.key]) : request.action.params[f.key]}`)),
-    el('button', { type: 'button', class: 'quiet', onclick: () => card.replaceWith(askInstead()) }, 'Nothing happened? Try again'));
+// Runs what the person commanded and says how it went. `redo` gives a fresh card for the same thing.
+export function doneCard(request, gate, { redo, onDone = () => {}, onError, onDecided = () => {} }) {
+  const { kind, params } = request.action;
+  const { undo = 0, done = 'Done' } = ACTIONS[kind];
+  const head = el('p', { class: 'asks', role: 'status' }, 'Doing it…');
+  const button = el('button', { type: 'button', class: 'quiet' });
+  const card = el('section', { class: 'permission finished done', 'aria-label': 'Done' }, head, el('h3', {}, request.title),
+    request.fields.filter((f) => !f.options && params[f.key]).map((f) => el('p', { class: 'note' }, `${f.label.replace(/ \(.*\)$/, '')}: ${f.type === 'datetime-local' ? showTime(params[f.key]) : params[f.key]}`)),
+    request.note && el('p', { class: 'note' }, request.note));
+  const offer = (label) => { button.textContent = label; button.onclick = () => card.replaceWith(redo()); card.append(button); };
+  const run = () => {
+    button.classList.remove('wait');
+    button.remove();
+    onDecided('allowed', request.action);
+    gate.runCommand(request.id).then(() => { head.textContent = done; onDone(request.action); if (!ACTIONS[kind].connector) offer('Do it again'); }, (error) => {
+      head.textContent = error.message;
+      offer('Try again');
+      if (!error.shown) onError?.(error);
+    });
+  };
+  if (!undo) { run(); return card; }
+  // This one cannot be taken back, so it waits a few seconds.
+  head.textContent = `Sending in ${undo} seconds…`;
+  const timer = setTimeout(run, undo * 1000);
+  button.textContent = 'Undo';
+  button.classList.add('wait'); // XO does not reload during this
+  button.onclick = () => { clearTimeout(timer); button.classList.remove('wait'); button.remove(); gate.refuse(request.id); onDecided('refused', request.action); head.textContent = 'Stopped. Nothing was sent.'; offer('Send it after all'); };
+  card.append(button);
   return card;
 }

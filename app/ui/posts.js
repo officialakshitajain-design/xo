@@ -1,6 +1,6 @@
 // The Posts screen: captions, planned posts, and ads. Nothing here posts or spends:
-// it only prepares requests, and the permission card decides.
-import { canStart, money, weekText } from '../core/ads.js';
+// it only prepares requests, and the gate runs them. Ads are switched off, because they cost money.
+import { ADS_ON, ADS_OFF, canStart, money, weekText } from '../core/ads.js';
 import { showTime } from '../core/actions.js';
 import { captionRequest, checkCaption, plannedPosts, STATES, tidyCaption } from '../core/posts.js';
 import { writeCaption } from '../core/writer.js';
@@ -15,7 +15,7 @@ const local = (iso) => {
 };
 const button = (text, onclick, props = {}) => el('button', { type: 'button', ...props, onclick }, text);
 
-export function createPosts({ store, newRow, meta, poster, getBrain, ask, remindMe, show, notice, onError }) {
+export function createPosts({ store, newRow, meta, poster, getBrain, act, remindMe, show, notice, onError }) {
   const rows = async () => (await store.all('memory')).filter((m) => m.type === 'post');
   const save = async (row, changes) => {
     // Read it again: a post can finish long after its card was made.
@@ -40,6 +40,11 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
     caption.addEventListener('input', check);
     keyword.addEventListener('input', check);
 
+    const byMyself = () => {
+      caption.value = writeCaption({ topic: topic.value.trim(), keyword: keyword.value.trim(), details: details.value.trim(), hi: draft.hi, version });
+      version += 1;
+      status.textContent = 'XO wrote this by itself. Add details above to make it yours, or press the button again for another one.';
+    };
     const compose = async () => {
       if (stop) { stop.abort(); return; }
       problem.textContent = '';
@@ -49,12 +54,7 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
       const before = caption.value;
       try {
         const brain = await getBrain().catch(() => null);
-        if (!brain?.canSuggest) {
-          caption.value = writeCaption({ topic: topic.value.trim(), keyword: keyword.value.trim(), details: details.value.trim(), hi: draft.hi, version });
-          version += 1;
-          status.textContent = 'XO wrote this by itself. Add details above to make it yours, or press the button again for another one.';
-          return;
-        }
+        if (!brain?.canSuggest) { byMyself(); return; }
         status.textContent = 'Writing…';
         const reply = await brain.reply({ messages: captionRequest({ topic: topic.value.trim(), keyword: keyword.value.trim(), details: details.value.trim() }), tools: [], signal: stop.signal, onText: (t) => { caption.value = t; } });
         caption.value = tidyCaption(reply.text);
@@ -63,7 +63,7 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
       } catch (error) {
         caption.value = before;
         status.textContent = '';
-        if (error.name !== 'AbortError') problem.textContent = error.message;
+        if (error.name !== 'AbortError') byMyself(); // the extra brain is busy or gone
       } finally {
         stop = null;
         make.textContent = 'Write the caption';
@@ -107,7 +107,7 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
     const clear = () => { if (link) URL.revokeObjectURL(link); link = ''; };
     const refresh = () => show('posts');
     const put = (raw, attachment, after) => {
-      try { area.replaceChildren(ask(raw, attachment, after)); area.scrollIntoView({ block: 'nearest' }); } catch (error) { onError(error); }
+      try { area.replaceChildren(act(raw, attachment, after)); area.scrollIntoView({ block: 'nearest' }); } catch (error) { onError(error); }
     };
     const mark = async (state) => { await save(post, { state }); };
     const share = button('Share to Instagram', () => put({ kind: 'post_share', params: { name: file.name, caption: post.caption } }, file, () => {
@@ -149,7 +149,7 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
       post.caption && el('p', { class: 'caption' }, post.caption),
       post.state !== 'posted' && !queued && el('details', {}, el('summary', {}, 'Post or schedule'),
         el('div', { class: 'stack' }, el('label', { class: 'file' }, el('span', {}, `Photo or video for ${post.text}`), pick), preview,
-          el('div', { class: 'buttons' }, share, later, post.when && new Date(post.when) > new Date() && button('Remind me then', async () => { try { area.replaceChildren(ask(await remindMe(`Post on Instagram: ${post.text}`, post.when))); } catch (error) { onError(error); } })))),
+          el('div', { class: 'buttons' }, share, later, post.when && new Date(post.when) > new Date() && button('Remind me then', async () => { try { area.replaceChildren(act(await remindMe(`Post on Instagram: ${post.text}`, post.when))); } catch (error) { onError(error); } })))),
       area);
     row.leave = () => { clear(); area.querySelector('form')?.leave(); };
     return row;
@@ -160,7 +160,7 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
   function adRow(c) {
     const area = el('div');
     const put = (raw) => () => {
-      try { area.replaceChildren(ask(raw, null, () => area.append(button('Refresh', () => show('posts'))))); area.scrollIntoView({ block: 'nearest' }); } catch (error) { onError(error); }
+      try { area.replaceChildren(act(raw, null, () => area.append(button('Refresh', () => show('posts'))))); area.scrollIntoView({ block: 'nearest' }); } catch (error) { onError(error); }
     };
     const { id: campaign, name, currency, budget, per } = c;
     const soon = new Date(Date.now() + 5 * 864e5);
@@ -193,7 +193,7 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
         choose.replaceChildren(posts.length ? el('ul', { class: 'list' }, posts.map((p) => el('li', {}, el('div', { class: 'row' },
           el('span', { class: 'grow' }, p.what, el('small', {}, showTime(p.at), p.link && ' · ', p.link && el('a', { href: p.link, target: '_blank', rel: 'noopener' }, 'See it'))),
           p.canBoost ? button('Use this', () => {
-            try { area.replaceChildren(ask({ kind: 'ad_draft', params: { account, currency, page, instagram, media: p.id, what: p.what, budget: '500' } }, null, () => area.append(button('Show it in my ads', () => show('posts'))))); area.scrollIntoView({ block: 'nearest' }); } catch (error) { onError(error); }
+            try { area.replaceChildren(act({ kind: 'ad_draft', params: { account, currency, page, instagram, media: p.id, what: p.what, budget: '500' } }, null, () => area.append(button('Show it in my ads', () => show('posts'))))); area.scrollIntoView({ block: 'nearest' }); } catch (error) { onError(error); }
           }, { class: 'quiet', 'aria-label': `Make an ad from ${p.what}` }) : el('small', {}, 'Meta does not allow an ad from this one.'))))) : el('p', { class: 'empty' }, 'No posts yet.'), area);
       }).catch(fail(choose));
     });
@@ -223,20 +223,31 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
     const posted = all.filter((r) => r.state === 'posted').reverse().slice(0, 20);
     const list = open.map((p) => postRow(p, script));
     const fresh = editor({}, { onSaved: () => show('posts') });
-    const ads = adsPart(now);
-    const waiting = script.on ? waitingPart(poster, { ask, sync, onError, refresh: () => show('posts') }) : null;
+    const ads = ADS_ON && adsPart(now);
+    const waiting = script.on ? waitingPart(poster, { act, sync, onError, refresh: () => show('posts') }) : null;
     const page = el('div', { class: 'page posts' }, el('h1', {}, 'Posts'),
       el('h2', {}, 'My plan'), list.length ? el('ul', { class: 'list linked' }, list) : el('p', { class: 'empty' }, 'Nothing planned. Write a caption below, or tell XO "plan a post about … on Friday at 6 pm".'),
       el('details', { class: 'steps', open: !list.length }, el('summary', {}, 'New post'), fresh),
       waiting && el('h2', {}, 'Going out by itself'), waiting,
       posted.length > 0 && el('details', {}, el('summary', {}, `Posted (${posted.length})`), el('ul', { class: 'list linked' }, posted.map((p) => postRow(p)))),
-      el('h2', {}, 'Ads'), ads);
+      ads && el('h2', {}, 'Ads'), ads);
     page.leave = () => [...list, fresh, ads, waiting].forEach((part) => part?.leave?.());
     return page;
   }
 
+  // A post with a topic is planned straight away, with a caption XO writes. It can be changed in Posts.
+  async function plan(draft) {
+    const row = newRow({ type: 'post', state: 'planned', keyword: '', caption: writeCaption({ topic: draft.text, keyword: '', details: '', version: 0 }), ...draft });
+    await store.put('memory', row);
+    return row;
+  }
+
   // What the chat shows for a sentence about posts. Returns the text and what goes under it.
   async function inChat(result) {
+    if (result.type === 'post_draft' && !result.write && result.draft.text && result.draft.when) {
+      const row = await plan(result.draft);
+      return { text: `Planned: ${row.text}, ${showTime(row.when)}. I wrote this caption:\n\n${row.caption}`, part: button('Open Posts', () => show('posts')) };
+    }
     if (result.type === 'post_draft') {
       return { text: result.write ? 'Here is your caption draft. Add a keyword if you want people to find it in search.' : 'Check it, then save it to your plan.', part: editor(result.draft, { write: result.write, onSaved: (form) => { form.replaceWith(el('p', { class: 'note' }, 'Saved to your plan.'), button('Open Posts', () => show('posts'))); } }) };
     }
@@ -244,6 +255,7 @@ export function createPosts({ store, newRow, meta, poster, getBrain, ask, remind
       const list = plannedPosts(await rows());
       return { text: list.length ? `Your planned posts:\n${list.map((p) => `• ${p.title}: ${p.when ? showTime(p.when) : 'no time yet'}${p.state === 'scheduled' ? ', scheduled in Instagram' : ''}`).join('\n')}` : 'You have no planned posts. Say "plan a post about ... on Friday at 6 pm" to add one.', part: button('Open Posts', () => show('posts')) };
     }
+    if (!ADS_ON) return { text: `${ADS_OFF} These are free: I can write a caption or a reel script, plan your posts, or tell you how to get more views.`, part: button('Open Posts', () => show('posts')) };
     return { text: 'Your ads are on the Posts screen, with their results for the last 7 days.', part: button('Open Posts', () => show('posts')) };
   }
 

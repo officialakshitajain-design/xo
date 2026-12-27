@@ -37,10 +37,23 @@ try {
   await step('installs for offline use', () => run('await navigator.serviceWorker.ready; return true;'));
   await call('POST', `${base}/refresh`, {});
   await step('starts again, isolated', () => run(`${ready} return { crossOriginIsolated, webgpu: !!navigator.gpu, videoEncoder: 'VideoEncoder' in window, audioEncoder: 'AudioEncoder' in window };`));
-  await step('asks before acting, then acts', () => run(`${send} window.opened = []; window.open = (l) => { opened.push(l); return {}; };
-    await say('youtube pe lofi music search karo'); if (opened.length) throw new Error('acted early');
-    [...document.querySelectorAll('.permission button')].find(b => b.textContent === 'Allow').click();
+  await step('does what is said, with no second button', () => run(`${send} window.opened = []; window.open = (l) => { opened.push(l); return {}; };
+    await say('youtube pe lofi music search karo'); if ([...document.querySelectorAll('button')].some(b => /Allow/.test(b.textContent))) throw new Error('asked');
     if (opened.length !== 1) throw new Error('did not act'); return opened;`));
+  // A real key press, with the browser's own pop-up blocker.
+  await step('opens a new window from one real tap on Send', async () => {
+    await call('POST', `${base}/refresh`, {});
+    await run(`${ready} return true;`);
+    const el = async (using) => Object.values(await call('POST', `${base}/element`, { using: 'css selector', value: using }))[0];
+    const before = (await call('GET', `${base}/window/handles`)).length;
+    await call('POST', `${base}/element/${await el('.composer textarea')}/value`, { text: 'gmail kholo' });
+    await call('POST', `${base}/element/${await el('.composer .send')}/click`, {});
+    await new Promise((r) => { setTimeout(r, 2500); });
+    const handles = await call('GET', `${base}/window/handles`);
+    const text = handles.length === before ? await run("return document.querySelector('.feed')?.innerText ?? location.href;").catch((e) => e.message) : '';
+    if (handles.length === before) throw new Error(`no new window: ${text}`);
+    return handles.length - before;
+  });
   await step('keeps tasks after a restart', () => run(`${send} await say('add task iPad test'); return document.querySelector('.feed').lastElementChild.textContent;`));
   await call('POST', `${base}/refresh`, {});
   await step('tasks are still there, page fits', () => run(`${ready} document.querySelector('[data-id=tasks]').click(); await new Promise(r => setTimeout(r, 500));

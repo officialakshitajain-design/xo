@@ -19,8 +19,8 @@ XO is a web page, and Meta's upload address refuses web pages. Meta's interface 
 ## How it goes
 
 1. The person chooses a reel in Posts. XO makes a fingerprint (SHA-256) of the file.
-2. The permission card shows the account, caption, time, file name and a preview above it. It asks every time.
-3. After Allow, XO sends the reel to the script in pieces. The script stores it in the person's Google Drive and compares size and fingerprint. Only then does the post count as scheduled.
+2. The chat shows the account, caption, time, file name and a preview above it. It asks only when the time is too soon or too far away.
+3. XO sends the reel to the script in pieces. The script stores it in the person's Google Drive and compares size and fingerprint. Only then does the post count as scheduled.
 4. Twenty minutes before the time, the script checks the fingerprint again and uploads the reel to Meta.
 5. At the time, usually within 5 minutes, it publishes, emails the person and deletes the file from Drive.
 

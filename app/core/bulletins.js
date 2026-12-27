@@ -138,7 +138,7 @@ export function dangerReport({ warnings, quakes, place }, now = Date.now()) {
 
 export function newsReport({ items, missed }, topic, now = Date.now()) {
   const gap = missed.length ? ` I could not reach ${missed.join(' or ')}.` : '';
-  if (!items.length) return { text: missed.length ? `I could not get the news.${gap} Please try again in a minute.` : `I found no recent news about ${topic}.`, items: [], failed: true };
+  if (!items.length) return { text: missed.length ? `I could not get the news.${gap} Please try again in a minute.` : topic ? `I found no recent news about ${topic}.` : 'I found no news right now. Please try again in a few minutes.', items: [], failed: true };
   return {
     text: `${topic ? `Recent news about ${topic}` : 'Here is the news'}, checked ${clock(now, now)}.${gap} These are the websites' own words. I have not checked if they are true.`,
     items: items.map(({ title, from, at, link, text }) => ({ title, text, link, meta: [from, at && clock(at, now)].filter(Boolean).join(', ') })),

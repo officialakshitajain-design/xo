@@ -1,4 +1,4 @@
-// The website check: asks before it sends the address, then shows the report.
+// The website check: reads the page the person named, then shows the report.
 // Everything from the page is shown as text only, and the report is not saved in the chat.
 import { auditPage, inOrder, summary } from '../core/audit.js';
 import { checkAddress } from '../core/site.js';
@@ -18,8 +18,13 @@ function findingRow(f) {
 }
 
 export function createSiteCheck({ store, reader, log, said, search, onError }) {
-  // Asks for the address and the permission. It asks every time.
-  async function card({ address = '', phrase = '' }) {
+  // With an address the check starts at once. Otherwise, or after a problem, the form asks for it.
+  async function card({ address = '', phrase = '', form = false }) {
+    if (address && !form) {
+      const started = el('div');
+      queueMicrotask(() => checkNow(started, address, phrase).catch(onError)); // the caller puts it on the screen first
+      return started;
+    }
     const key = await store.get('speedKey', '');
     const where = el('input', { type: 'text', inputMode: 'url', autocapitalize: 'none', autocomplete: 'off', spellcheck: false, placeholder: 'example.com', value: address });
     const words = el('input', { type: 'text', value: phrase, maxLength: 80, placeholder: 'wedding photographer in Jaipur' });
@@ -39,9 +44,8 @@ export function createSiteCheck({ store, reader, log, said, search, onError }) {
       const to = read();
       if (!to) return;
       where.value = to;
-      close('You allowed this check');
-      await log({ decision: 'allowed', title: `Check the website ${to}`, worked: true });
-      await report(box, to, words.value.trim(), null);
+      close('Checking this page');
+      await checkNow(box, to, words.value.trim());
     };
     const pasted = async () => {
       const to = read();
@@ -51,18 +55,24 @@ export function createSiteCheck({ store, reader, log, said, search, onError }) {
       close('Checked on this device. Nothing was sent.');
       await report(box, to, words.value.trim(), code.value);
     };
-    const box = el('section', { class: 'permission site-card', 'aria-label': 'Permission needed' },
-      el('p', { class: 'asks' }, 'XO needs your permission'), el('h3', {}, 'Check this website?'),
+    const box = el('section', { class: 'permission site-card', 'aria-label': 'Website check' },
+      el('p', { class: 'asks' }, 'Which page?'), el('h3', {}, 'Check a website'),
       el('label', {}, el('span', {}, 'Web address of one page'), where),
       el('label', {}, el('span', {}, 'What should people type in Google to find it? (optional)'), words),
       el('p', { class: 'note' }, `XO sends the address to Jina Reader, a free service that fetches the page${key ? ', and to Google for a speed test' : ''}. Your chat and the search words are not sent. Use public pages only. XO changes nothing on the site.`),
       problem,
-      el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => online().catch(onError) }, 'Allow and check'),
-        el('button', { type: 'button', onclick: () => { close('You did not allow this'); log({ decision: 'refused', title: 'Check a website', worked: true }).catch(onError); } }, "Don't allow")),
+      el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => online().catch(onError) }, 'Check it')),
       el('details', {}, el('summary', {}, 'Not public yet, or cannot be read? Paste its code'),
         el('p', { class: 'note' }, 'On a laptop, open the page and press Ctrl+U. Copy everything and paste it here. It stays on this device.'),
         el('label', {}, el('span', {}, 'Code of the page'), code), el('button', { type: 'button', onclick: () => pasted().catch(onError) }, 'Check this code')));
     return box;
+  }
+
+  async function checkNow(after, address, phrase) {
+    let to;
+    try { to = checkAddress(address); } catch (error) { after.after(el('p', { class: 'problem', role: 'alert' }, error.message), await card({ address, phrase, form: true })); return; }
+    await log({ decision: 'commanded', title: `Check the website ${to}`, worked: true });
+    await report(after, to, phrase, null);
   }
 
   async function report(after, address, phrase, html) {
@@ -85,7 +95,7 @@ export function createSiteCheck({ store, reader, log, said, search, onError }) {
       stop.remove();
       status.className = 'problem';
       status.textContent = error.name === 'AbortError' ? 'Stopped.' : error.message;
-      if (error.name !== 'AbortError') area.append(el('button', { type: 'button', onclick: async () => { area.after(await card({ address, phrase })); } }, 'Try again or paste the code'));
+      if (error.name !== 'AbortError') area.append(el('button', { type: 'button', onclick: async () => { area.after(await card({ address, phrase, form: true })); } }, 'Try again or paste the code'));
     }
     area.scrollIntoView({ block: 'nearest' });
   }
@@ -129,29 +139,18 @@ export function createSiteCheck({ store, reader, log, said, search, onError }) {
         speed.replaceChildren(found.score === null ? '' : el('p', {}, el('strong', {}, `Google's speed score: ${found.score} out of 100. `), 'One test on a pretend slow phone, so it changes a little each time.'),
           el('ul', { class: 'where' }, found.metrics.map((m) => el('li', {}, `${m.name}: ${m.value} (${m.rating})`))));
       } catch (error) {
-        const again = error.badKey ? setup(error.message) : [el('p', { class: 'problem' }, error.name === 'AbortError' ? 'Stopped.' : error.message), el('button', { type: 'button', onclick: () => runSpeed(key) }, 'Test speed again')];
-        speed.replaceChildren(...again);
+        if (error.badKey) { onGoogle(error.message); return; }
+        speed.replaceChildren(el('p', { class: 'problem' }, error.name === 'AbortError' ? 'Stopped.' : error.message), el('button', { type: 'button', onclick: () => runSpeed(key) }, 'Test speed again'));
       }
     };
 
-    const setup = (problem = '') => {
-      const key = el('input', { type: 'password', autocomplete: 'off' });
-      const note = el('p', { class: 'problem', role: 'alert' }, problem);
-      return [el('ol', {}, el('li', {}, 'Open ', outside('https://developers.google.com/speed/docs/insights/v5/get-started', 'Google\'s PageSpeed page'), ' and sign in.'),
-        el('li', {}, 'Tap Get a Key and create a project with any name. Do not add billing, so it stays free.'), el('li', {}, 'Copy the key and paste it here.')),
-      el('label', {}, el('span', {}, 'PageSpeed key (kept on this device, not in backups)'), key), note,
-      el('button', { type: 'button', class: 'primary', onclick: async () => {
-        if (!key.value.trim()) { note.textContent = 'Paste your key first.'; return; }
-        await store.set('speedKey', key.value.trim());
-        await runSpeed(key.value.trim());
-      } }, 'Save and test speed'),
-      el('p', { class: 'note' }, 'Google gets the address of the page each time you test.')];
-    };
+    // The test on Google's own page needs nothing. A person who added a key in Settings sees the result here.
+    const onGoogle = (problem = '') => speed.replaceChildren(problem && el('p', { class: 'problem' }, problem), el('p', {}, 'Not measured here. Google tests any page for free: ', outside(`https://pagespeed.web.dev/analysis?url=${encodeURIComponent(address)}`, 'test the speed of this page'), '.'));
 
     const begin = async () => {
       const key = await store.get('speedKey', '');
       if (key) await runSpeed(key);
-      else speed.replaceChildren(el('p', {}, 'Google can test the speed for free, but it needs your own free key.'), el('button', { type: 'button', onclick: () => speed.replaceChildren(...setup()) }, 'Add the free speed test'));
+      else onGoogle();
     };
 
     draw();
@@ -171,5 +170,16 @@ export function createSiteCheck({ store, reader, log, said, search, onError }) {
     else begin().catch(onError);
   }
 
-  return { card };
+  // For Settings. Optional, because Google's own page does the same test with no key.
+  async function settings() {
+    const key = el('input', { type: 'password', autocomplete: 'off', value: await store.get('speedKey', '') });
+    const note = el('p', { class: 'note', role: 'status' });
+    return el('details', {}, el('summary', {}, 'Show Google\'s speed test inside XO'),
+      el('div', { class: 'stack' }, el('ol', {}, el('li', {}, 'Open ', outside('https://developers.google.com/speed/docs/insights/v5/get-started', 'Google\'s PageSpeed page'), ' and sign in.'),
+        el('li', {}, 'Tap Get a Key and create a project with any name. Do not add billing, so it stays free.'), el('li', {}, 'Copy the key and paste it here.')),
+      el('label', {}, el('span', {}, 'PageSpeed key (kept on this device, not in backups)'), key),
+      el('button', { type: 'button', onclick: async () => { await store.set('speedKey', key.value.trim()); note.textContent = key.value.trim() ? 'Saved. Google gets the address of each page you check.' : 'Removed.'; } }, 'Save the speed key'), note));
+  }
+
+  return { card, settings };
 }

@@ -3,7 +3,7 @@
 XO's web page cannot touch other tabs. A small add-on for Chrome or Edge on the laptop (`addon/`) does that part.
 
 ```
-You type in XO  ->  core/browse.js turns it into steps  ->  permission card  ->  runner
+You type in XO  ->  core/browse.js turns it into steps  ->  gate  ->  runner
    ->  adapters/browser.js  ->  add-on: background.js (guard) + rules.js (rules)  ->  hands.js in the page
 ```
 
@@ -12,7 +12,7 @@ The add-on is the last guard. It checks every step itself, so a mistake in XO's 
 ## Rules
 
 - **No access at the start.** Each site is allowed one by one, in the add-on's window and again in the browser's own question. Tabs on other sites stay hidden: XO does not even see their address.
-- **One Allow starts a task**, and shows the exact steps. Reading, scrolling, typing, ordinary links, menus and searches then run by themselves.
+- **The command starts a task**, and the exact steps are shown. Reading, scrolling, typing, ordinary links, menus and searches then run by themselves.
 - **Everything else asks again**, with the button's words and what would be sent. XO asks about any button it cannot prove harmless, rather than keeping a list of dangerous ones. If the page changes while you decide, nothing is pressed.
 - **Never:** passwords, codes, card numbers, pressing "Pay" or "Transfer", sign-in pages, or bank, payment and trading sites. XO stops at any page that asks for card details.
 - **Stop** is on the page, in XO's chat and behind the toolbar button. Closing XO also stops it. The page has an orange frame and the toolbar button says ON while XO works.

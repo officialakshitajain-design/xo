@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { NEWS, quiet } from './quiet.js';
 import { serve } from './serve.js';
 
 const SHOTS = process.env.SHOTS;
@@ -15,12 +16,13 @@ after(async () => { await browser?.close(); server?.close(); });
 
 async function start(viewport) {
   const context = await browser.newContext({ timezoneId: 'Asia/Kolkata', locale: 'en-IN', serviceWorkers: 'block', viewport });
+  await quiet(context);
   const page = await context.newPage();
   const errors = [];
   const outside = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('request', (r) => { if (!r.url().startsWith(server.url) && !/^(?:blob|data):/.test(r.url())) outside.push(r); });
+  page.on('request', (r) => { if (!r.url().startsWith(server.url) && !NEWS.test(r.url()) && !/^(?:blob|data):/.test(r.url())) outside.push(r); });
   await page.goto(`${server.url}/xo/`);
   await page.waitForSelector('html[data-ready=yes]');
   const check = async () => { await page.locator('#nav').getByRole('button', { name: 'Edit' }).click(); await page.locator('.tabs').getByRole('button', { name: 'Check', exact: true }).click(); };
@@ -62,7 +64,6 @@ test('iPad: asks in the chat, finds the faults, repairs a copy, and the copy pas
   const { context, page, errors, outside, check, shot, fits, report } = await start({ width: 820, height: 1180 });
   const file = await makeReel(page, { blank: 1, volume: 0.02 });
   await page.fill('.composer textarea', 'check my reel'); await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Choose the video' }).click();
   await page.locator('input[type=file]').setInputFiles(file);
   await report();
   const found = await titles(page);
@@ -98,22 +99,30 @@ test('phone: Gemini gets only what was shown, only after a yes, and its answer i
   await page.locator('.video-report canvas').scrollIntoViewIfNeeded();
   await fits(); await shot('video-check-covered');
   const ask = page.getByRole('button', { name: 'Ask Gemini about the start and the story' });
-  await ask.click();
-  await page.getByText('This needs the free Gemini key.').waitFor();
+  assert.equal(await ask.count(), 0, 'without a key, nothing about Gemini is shown');
+  assert.equal(await page.locator('.video-report').getByText(/gemini|\bkey\b/i).count(), 0);
+  await page.locator('#nav').getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Another brain for open questions').click();
+  await page.getByRole('radio', { name: /Gemini/ }).check();
   await page.getByLabel('Gemini key (kept on this device)').fill('k-123');
   await page.getByRole('button', { name: 'Save and check' }).click();
-  await page.getByRole('button', { name: 'Allow and send' }).waitFor();
+  await page.getByText('Gemini is ready.').waitFor();
+  await check();
+  await page.locator('input[type=file]').setInputFiles(await makeReel(page, { words: 0.93 }));
+  await report();
+  await ask.click();
+  await page.getByRole('button', { name: 'Send', exact: true }).waitFor();
   assert.equal(bodies.length, 1, 'only the key was checked');
   assert.equal(await page.locator('.sent img').count(), 8);
   await fits(); await shot('video-check-gemini');
-  await page.getByRole('button', { name: "Don't allow" }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await ask.waitFor();
   assert.equal(bodies.length, 1, 'nothing is sent after a no');
 
   answer = JSON.stringify({ start: '<img src=x onerror=alert(1)> The dish is clear. I give it 9/10.', story: 'Easy to follow.', keep: ['The colours'], change: [{ time: 2, what: 'Show the finished dish first.', how: 'Move it to the start.' }], unsure: 'The voice.' });
   await ask.click();
   await page.getByLabel(/What is it about/).fill('Tea for guests');
-  await page.getByRole('button', { name: 'Allow and send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await page.locator('.opinion').waitFor();
   const shown = await page.locator('.opinion').innerText();
   assert.match(shown, /<img src=x/); assert.ok(!/9\/10/.test(shown)); assert.match(shown, /0:02: Show the finished dish first/);
@@ -131,7 +140,7 @@ test('phone: Gemini gets only what was shown, only after a yes, and its answer i
   await report(); await ask.click();
   await page.getByLabel(/Also send the first 5 seconds of sound/).check();
   answer = 'I cannot help with that.';
-  await page.getByRole('button', { name: 'Allow and send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await page.getByText('Gemini did not give an answer XO can use. Try again.').waitFor();
   const wav = Buffer.from(bodies[2].contents[0].parts[8].inlineData.data, 'base64');
   assert.equal(wav.toString('latin1', 0, 4), 'RIFF'); assert.ok(Math.abs(wav.length - 44 - 5 * 32000) < 3300, `${wav.length}`);

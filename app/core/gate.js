@@ -1,17 +1,16 @@
 // The permission gate. This is the only way to reach the action runner.
 //
-// An action runs only when a person allows it, the content is exactly what they
-// saw, and that approval has not been used before. For a few safe actions the
-// person can choose "always allow" on the card, and take it back in Settings.
+// An action runs only when the person commanded it in their own words or with a tap, or
+// allowed it on a card. Each request runs once, with exactly the content that was checked.
+// Deleting for good asks even after a command. Money is never spent.
 
-import { alwaysFor, checkAction, describeAction, fingerprint } from './actions.js';
+import { ADS_OFF, isSpending } from './ads.js';
+import { checkAction, describeAction, fingerprint, mustAsk } from './actions.js';
 
-export function createGate({ run, env = {}, record = () => {}, standing = [], saveStanding = () => {}, now = () => new Date(), newId = () => crypto.randomUUID() }) {
+export function createGate({ run, env = {}, record = () => {}, now = () => new Date(), newId = () => crypto.randomUUID() }) {
   const waiting = new Map();
-  const always = new Map(standing.map((s) => [s.key, s.label]));
-  const keep = () => saveStanding([...always].map(([key, label]) => ({ key, label })));
 
-  const view = (id, entry) => ({ id, action: entry.action, print: fingerprint(entry.action), always: alwaysFor(entry.action, now(), env), ...describeAction(entry.action, now(), env) });
+  const view = (id, entry) => ({ id, action: entry.action, print: fingerprint(entry.action), asks: mustAsk(entry.action, now(), env), ...describeAction(entry.action, now(), env) });
   const log = (decision, action, extra = {}) => record({ at: now().toISOString(), decision, kind: action.kind, title: describeAction(action, now(), env).title, params: action.params, ...extra });
 
   const start = (id, entry, decision) => {
@@ -30,6 +29,7 @@ export function createGate({ run, env = {}, record = () => {}, standing = [], sa
 
   return {
     suggest(raw, attachment = null) {
+      if (isSpending(raw?.kind)) throw new Error(ADS_OFF);
       const entry = { action: checkAction(raw, env), attachment };
       const id = newId();
       waiting.set(id, entry);
@@ -45,29 +45,18 @@ export function createGate({ run, env = {}, record = () => {}, standing = [], sa
 
     // Called straight from the person's tap. The runner starts in the same moment,
     // because browsers only let a page open an app during a tap.
-    allow(id, printSeen, { fromNowOn = false } = {}) {
+    allow(id, printSeen) {
       const entry = waiting.get(id);
       if (!entry) throw new Error('This request was already used or dismissed.');
       if (fingerprint(entry.action) !== printSeen) throw new Error('This request changed. Check it again before allowing it.');
-      const scope = alwaysFor(entry.action, now(), env);
-      if (fromNowOn) {
-        if (!scope) throw new Error('XO must ask every time for this.');
-        always.set(scope.key, scope.label);
-        keep();
-      }
       return start(id, entry, 'allowed');
     },
 
-    // Runs a waiting request only if the person chose "always allow" for exactly this
-    // kind of thing. Returns null when XO must show the card.
-    allowIfAlways(id) {
+    // The person's command is the yes. Returns null when XO must still show the card.
+    runCommand(id) {
       const entry = waiting.get(id);
-      const scope = entry && alwaysFor(entry.action, now(), env);
-      return scope && always.has(scope.key) ? start(id, entry, 'always') : null;
+      return entry && !mustAsk(entry.action, now(), env) ? start(id, entry, 'commanded') : null;
     },
-
-    alwaysAllowed: () => [...always].map(([key, label]) => ({ key, label })),
-    askAgain(key) { always.delete(key); return keep(); },
 
     refuse(id) {
       const entry = waiting.get(id);

@@ -20,7 +20,11 @@ export function whatsappLink({ phone, message }) {
   return `https://wa.me/${number}?text=${text}`;
 }
 
-export function createRunner({ platform, phone = null, connectors = null, browse = null, win = window }) {
+// These sites put the words from the link in their box.
+const ASK_LINK = { chatgpt: 'https://chatgpt.com/?q=', claude: 'https://claude.ai/new?q=' };
+const aiLink = (app, task, platform) => (Object.hasOwn(ASK_LINK, app) && platform !== 'android' && task.length < 1500 ? ASK_LINK[app] + encodeURIComponent(task) : appLink(app, platform));
+
+export function createRunner({ platform, phone = null, connectors = null, browse = null, mayLeave = () => false, win = window }) {
   const withConnectors = (run) => (action, attachment) => (connectors?.canChange(action.kind) ? connectors.change(action, attachment) : run[action.kind](action.params, attachment));
   if (phone) {
     const run = phoneActions(phone, { searchLink: SEARCH_LINK, whatsappLink });
@@ -29,8 +33,11 @@ export function createRunner({ platform, phone = null, connectors = null, browse
   const open = (link) => {
     if (link.startsWith('https://')) {
       const opened = win.open(link, '_blank');
-      if (!opened) throw new Error('Your browser blocked the new window. Allow pop-ups for XO and try again.');
-      opened.opener = null;
+      if (opened) opened.opener = null;
+      // Without a fresh tap, such as after speaking, a browser blocks new windows. Then the page opens in
+      // place of XO, a moment later so the chat is saved first. Back returns to XO.
+      else if (mayLeave()) win.setTimeout(() => { win.location.href = link; }, 600);
+      else throw new Error('Your browser wants one tap for this.');
     } else {
       win.location.href = link; // app links such as mobilenotes:// and intent://
     }
@@ -56,7 +63,8 @@ export function createRunner({ platform, phone = null, connectors = null, browse
     copy: ({ text }) => win.navigator.clipboard.writeText(text).catch(() => { throw new Error('Your browser did not allow copying. Hold your finger on the text and choose Copy.'); }),
     hand_off: ({ app, task }) => {
       const copied = win.navigator.clipboard.writeText(task);
-      open(appLink(app, platform));
+      open(aiLink(app, task, platform));
+      if (aiLink(app, task, platform) !== appLink(app, platform)) return copied.catch(() => {}); // the link carries the task too
       return copied.catch(() => { throw new Error('The app opened, but the task could not be copied. Copy it from the chat above.'); });
     },
     post_share: ({ caption }, file) => {

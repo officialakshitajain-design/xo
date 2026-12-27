@@ -40,14 +40,11 @@ async function start(viewport) {
 }
 
 for (const [device, viewport] of Object.entries({ phone: { width: 393, height: 852 }, tablet: { width: 820, height: 1180 } })) {
-  test(`${device}: warnings from permission to the closed-app script`, async () => {
+  test(`${device}: warnings at once, and the closed-app script`, async () => {
     const { page, errors, asked, down, say, go, shot, fits, context } = await start(viewport);
     await say('any danger near me?');
-    await page.getByText('Get news and warnings from now on?').waitFor();
-    assert.deepEqual(asked, [], 'nothing goes online before Allow');
+    await page.getByText(/India has 2 official warnings/).first().waitFor();
     await fits();
-    await page.getByRole('button', { name: 'Allow news and warnings' }).click();
-    await page.getByText(/India has 2 official warnings/).waitFor();
 
     await go('Alerts');
     await page.getByLabel('State').selectOption('Rajasthan');
@@ -88,7 +85,6 @@ for (const [device, viewport] of Object.entries({ phone: { width: 393, height: 8
 test('news: shown with source, never saved, and it starts nothing', async () => {
   const { page, errors, say, down, shot, context } = await start({ width: 393, height: 852 });
   await say('latest news');
-  await page.getByRole('button', { name: 'Allow news and warnings' }).click();
   await page.getByText('Parliament passes new water bill').waitFor();
   await page.getByText('Peace talks open in Geneva.').waitFor();
   await page.getByText('Trending: most read on Wikipedia yesterday').waitFor();
@@ -114,7 +110,6 @@ for (const [device, viewport] of Object.entries({ 'small-phone': { width: 360, h
     await go('Paper');
     await page.getByRole('heading', { name: 'The XO Daily' }).waitFor();
     await page.getByText('Buy a ring light').waitFor();
-    assert.deepEqual(asked, [], 'nothing goes online before Allow');
     await page.getByText('Add my schedule').click();
     const day = new Date(Date.now() + 2 * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
     await page.getByLabel('Your schedule').fill(`today 11:30 pm: Story about chai\n${day} 6 pm - New year reel <b>Instagram</b>\nThink of a series name`);
@@ -124,13 +119,12 @@ for (const [device, viewport] of Object.entries({ 'small-phone': { width: 360, h
     await page.getByRole('heading', { name: 'Next 7 days' }).waitFor();
     await page.getByText('Story about chai').waitFor();
     await page.getByText('New year reel <b>Instagram</b>').waitFor();
-    await page.getByRole('button', { name: 'Allow news and warnings' }).click();
     for (const text of ['Parliament passes new water bill', 'Peace talks open in Geneva.', 'Christmas', 'Apollo 8 enters orbit around the Moon.']) await page.getByText(text, { exact: true }).waitFor();
     await page.getByText(/India has 2 official warnings/).waitFor();
     await fits();
     assert.doesNotMatch(asked.join(' '), /chai|reel|ring/i, 'plans stay on the device');
 
-    await page.evaluate(() => new Promise((done) => { const o = indexedDB.open('xo'); o.onsuccess = () => { const s = o.result.transaction('settings', 'readwrite').objectStore('settings'); s.put({ id: 'lookups', value: true }); s.put({ id: 'place', value: { state: 'Rajasthan', code: '102', lat: 26.9, lon: 75.8 } }).onsuccess = done; }; }));
+    await page.evaluate(async () => { const { openStore } = await import('./adapters/store.js'); await (await openStore()).set('place', { state: 'Rajasthan', code: '102', lat: 26.9, lon: 75.8 }); });
     await page.getByRole('button', { name: 'Get the latest' }).click();
     await page.getByText(/14°C and foggy now/).waitFor();
     await page.getByText('Very Dense Fog (severe)').waitFor();
@@ -159,8 +153,6 @@ for (const [device, viewport] of Object.entries({ 'small-phone': { width: 360, h
 
 test('the newspaper is offered once, on the first open of the day', async () => {
   const { page, context } = await start({ width: 393, height: 852 });
-  await page.evaluate(() => new Promise((done) => { const o = indexedDB.open('xo'); o.onsuccess = () => { o.result.transaction('settings', 'readwrite').objectStore('settings').put({ id: 'bulletins', value: true }).onsuccess = done; }; }));
-  await page.reload();
   await page.getByText('Your newspaper for today is ready.').waitFor();
   await page.getByRole('button', { name: 'Read it' }).click();
   await page.getByText('Peace talks open in Geneva.').waitFor();
@@ -168,5 +160,21 @@ test('the newspaper is offered once, on the first open of the day', async () => 
   await page.waitForSelector('html[data-ready=yes]');
   await page.waitForTimeout(700);
   assert.equal(await page.getByText('Your newspaper for today is ready.').isVisible(), false);
+  await context.close();
+});
+
+test('news can be switched off, and then nothing is fetched', async () => {
+  const { page, asked, say, go, context } = await start({ width: 820, height: 1180 });
+  await go('Alerts');
+  await page.getByRole('button', { name: 'Stop news and warnings' }).click();
+  await page.waitForTimeout(300);
+  await page.reload();
+  await page.waitForSelector('html[data-ready=yes]');
+  await page.waitForTimeout(500);
+  asked.length = 0;
+  await go('Chat');
+  await say('latest news');
+  await page.getByText('News and warnings are switched off.').first().waitFor();
+  assert.deepEqual(asked, []);
   await context.close();
 });

@@ -1,3 +1,10 @@
+// XO must never cost money, so ads are switched off here. The gate refuses these actions and the
+// Posts screen leaves ads out. The rest of this file stays for a person who turns it on in the code.
+export const ADS_ON = false;
+export const ADS_OFF = 'Ads cost money, so I keep them switched off.';
+const SPENDING = ['ad_draft', 'ad_start', 'ad_budget'];
+export const isSpending = (kind) => !ADS_ON && SPENDING.includes(kind);
+
 // Meta ads: money, what a campaign looks like, and the exact settings of a new ad.
 // Meta counts budgets in the smallest coin (paise), but spending in whole money (rupees).
 

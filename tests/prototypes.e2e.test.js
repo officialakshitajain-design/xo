@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { KINDS } from '../app/core/prototype.js';
+import { NEWS, quiet } from './quiet.js';
 import { serve } from './serve.js';
 
 const SHOTS = process.env.SHOTS;
@@ -16,12 +17,13 @@ after(async () => { await browser?.close(); server?.close(); });
 
 async function start(device, { key, answers = [], ...options } = {}) {
   const context = await browser.newContext({ timezoneId: 'Asia/Kolkata', locale: 'en-IN', serviceWorkers: 'block', acceptDownloads: true, ...SIZES[device], ...options });
+  await quiet(context);
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const errors = []; const asked = []; const outside = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 4/.test(m.text())) errors.push(m.text()); });
-  page.on('request', (r) => { if (!r.url().startsWith(server.url) && !/^(?:blob|data|about):/.test(r.url())) outside.push(r.url()); });
+  page.on('request', (r) => { if (!r.url().startsWith(server.url) && !NEWS.test(r.url()) && !/^(?:blob|data|about):/.test(r.url())) outside.push(r.url()); });
   // A stand-in for Gemini. The real one has not been tried, because it needs a person's own key.
   await page.route('https://generativelanguage.googleapis.com/**', (route) => {
     asked.push(JSON.parse(route.request().postData()));
@@ -37,7 +39,7 @@ async function start(device, { key, answers = [], ...options } = {}) {
     await page.waitForSelector('html[data-ready=yes]');
   }
   const frame = page.frameLocator('.stage iframe').frameLocator('iframe');
-  const say = async (text) => { await page.fill('.composer textarea', text); await page.keyboard.press('Enter'); await page.getByRole('button', { name: 'Build it' }).last().click(); };
+  const say = async (text) => { await page.fill('.composer textarea', text); await page.keyboard.press('Enter'); };
   const change = async (text) => { await page.getByLabel('What to change').fill(text); await page.getByRole('button', { name: 'Change', exact: true }).click(); };
   const shot = (name) => SHOTS && page.screenshot({ path: path.join(SHOTS, `${device}-${name}.png`) });
   const openBuild = async () => { await page.locator('#nav').getByRole('button', { name: 'Edit' }).click(); await page.getByRole('button', { name: 'Build a page or app' }).click(); };
@@ -123,15 +125,10 @@ test('no key: words in the chat become a page, changes work, Undo works, and wha
   await context.close();
 });
 
-test('saving asks first, and the file works by itself', async () => {
+test('saving is one tap, and the file works by itself', async () => {
   const { context, page, say } = await start('laptop');
   await say('make a menu page for my cafe called Chai Point: samosa - 20, chai - 15. number 98765 43210');
-  await page.getByRole('button', { name: 'Save or share' }).click();
-  await page.getByText('Share or save this file').waitFor();
-  let early = false; page.on('download', () => { early = true; });
-  await page.waitForTimeout(300);
-  assert.equal(early, false);
-  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Allow', exact: true }).click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save or share' }).click()]);
   assert.equal(file.suggestedFilename(), 'chai-point.html');
   const at = await file.path();
   const text = fs.readFileSync(at, 'utf8');
@@ -170,13 +167,12 @@ test('Gemini stand-in: writes, is told of an error once, changes, and only sees 
   await context.close();
 });
 
-test('Gemini stand-in: no limit left, a cut-off answer and a plain answer are explained, with a ready-made one instead', async () => {
+test('Gemini stand-in: no limit left, a cut-off answer and a plain answer are explained, and a ready-made one is used by itself', async () => {
   const { context, page, frame, openBuild, status } = await start('phone', { key: true, answers: [429, GOOD.slice(0, 120), 'Sorry, I cannot.', 429] });
   await openBuild();
   const build = async (t) => { await page.getByLabel('What should XO build?').fill(t); await page.getByRole('button', { name: 'Build it' }).click(); };
-  for (const why of [/free Gemini limit/, /stopped before the end/, /did not answer with a page/]) { await build('a tic tac toe game'); await status.filter({ hasText: why }).waitFor(); }
+  for (const why of [/None of my ready-made ones fits/, /stopped before the end/, /did not answer with a page/]) { await build('a tic tac toe game'); await status.filter({ hasText: why }).waitFor(); }
   await build('a quiz about space');
-  await page.getByRole('button', { name: 'Use the ready-made quiz' }).click();
   await frame.getByRole('heading', { name: 'Space quiz' }).waitFor();
   await page.getByText(/The words in it are examples/).waitFor();
   await context.close();

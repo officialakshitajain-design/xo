@@ -80,19 +80,14 @@ afterEach(async () => { // one failing test must not leave work open for the nex
 });
 
 const send = async (text) => { await page.getByLabel('Message to XO').fill(text); await page.getByRole('button', { name: 'Send', exact: true }).click(); };
-const allowCard = async () => { const card = page.locator('.permission:not(.finished)').last(); await card.getByRole('button', { name: 'Allow', exact: true }).click(); };
 const panel = () => page.locator('section[aria-label="Browser work"]').last();
 const finished = async () => { const p = panel(); await p.locator('xpath=self::*[contains(@class,"finished")]').waitFor({ timeout: 40000 }); return p.innerText(); };
-const run = async (text) => { await send(text); await allowCard(); return finished(); };
+const run = async (text) => { const before = await page.locator('section[aria-label="Browser work"]').count(); await send(text); await page.locator('section[aria-label="Browser work"]').nth(before).waitFor(); return finished(); };
 const nextWindow = () => context.waitForEvent('page', { predicate: (p) => p.url().includes('ask.html'), timeout: 15000 });
 const work = () => context.pages().filter((p) => /\.test\//.test(p.url())).at(-1);
 
-test('nothing happens before Allow, then it opens, presses a link and reads', async () => {
-  await send('open http://shop.test and click Contact and read the page');
-  await page.locator('.permission:not(.finished)').waitFor();
-  assert.equal(context.pages().filter((p) => p.url().includes('shop.test')).length, 0);
-  await allowCard();
-  const said = await finished();
+test('opens at once, presses a link and reads', async () => {
+  const said = await run('open http://shop.test and click Contact and read the page');
   assert.match(said, /Contact us/);
   assert.equal(new URL(work().url()).pathname, '/contact');
 });
@@ -100,7 +95,6 @@ test('nothing happens before Allow, then it opens, presses a link and reads', as
 test('fills in a form, asks with the exact words, and sends only after a yes', async () => {
   const window = nextWindow();
   await send('open http://shop.test/contact, fill your name with Aks and message with "hello, and thanks", choose Return in Topic and click Send message');
-  await allowCard();
   const ask = await window;
   const words = await ask.locator('main').innerText().then(async (t) => (t.includes('Aks') ? t : (await ask.locator('#sends li').first().waitFor(), ask.locator('main').innerText())));
   assert.match(words, /Press "Send message" on shop\.test/);
@@ -120,7 +114,6 @@ test('a no, or closing the question, presses nothing', async () => {
   for (const close of [false, true]) {
     const window = nextWindow();
     await send('open http://shop.test and click Buy now');
-    await allowCard();
     const ask = await window;
     if (close) await ask.close(); else await ask.getByRole('button', { name: "Don't allow" }).click();
     assert.match(await finished(), /did not allow "Buy now"/);
@@ -146,7 +139,6 @@ test('a search needs no second question', async () => {
 test('a site that is not allowed stays closed to XO', async () => {
   const window = nextWindow();
   await send('open http://shop.test and click Secret');
-  await allowCard();
   const ask = await window;
   await ask.getByRole('heading', { name: 'Let XO work on secret.test?' }).waitFor();
   await ask.getByRole('button', { name: "Don't allow" }).click();
@@ -157,7 +149,6 @@ test('a site that is not allowed stays closed to XO', async () => {
 test('stops if the button changes while the person is deciding', async () => {
   const window = nextWindow();
   await send('open http://shop.test/swap and click Save draft');
-  await allowCard();
   const ask = await window;
   await new Promise((r) => { setTimeout(r, 1800); });
   await ask.getByRole('button', { name: 'Press it' }).click();
@@ -168,7 +159,6 @@ test('stops if the button changes while the person is deciding', async () => {
 test('Stop works, and closes a waiting question', async () => {
   const window = nextWindow();
   await send('open http://shop.test and click Buy now');
-  await allowCard();
   const ask = await window;
   await panel().getByRole('button', { name: 'Stop' }).click();
   assert.match(await finished(), /^Stopped/);
@@ -190,6 +180,7 @@ test('tests a website: finds broken pages, code errors and pictures, and leaves 
 test('an open task with a brain: a page that gives orders cannot send XO elsewhere without a yes', async () => {
   await page.evaluate(() => new Promise((done, fail) => { const r = indexedDB.open('xo'); r.onerror = fail; r.onsuccess = () => { r.result.close(); done(); }; }));
   await page.locator('#nav').getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Another brain for open questions').click();
   await page.getByText('Gemini with a free key').click();
   await page.getByLabel(/Gemini key/).fill('test-key');
   gemini = () => ({ name: 'finish', args: { answer: 'ready' } });
@@ -203,10 +194,9 @@ test('an open task with a brain: a page that gives orders cannot send XO elsewhe
   };
   let window = nextWindow();
   await send('in my browser, find the price of red shoes on http://shop.test');
-  assert.match(await page.locator('.permission:not(.finished)').innerText(), /goes to Google/);
-  await allowCard();
   const ask = await window;
   await ask.getByRole('heading', { name: 'Go to other.test as well?' }).waitFor();
+  assert.match(await page.locator('.permission.done').last().innerText(), /goes to Google/);
   await ask.getByRole('button', { name: "Don't allow" }).click();
   assert.match(await finished(), /did not want XO to go to other\.test/);
 
@@ -246,7 +236,6 @@ test('a box that calls itself a menu, or a search that goes to another site, sti
   for (const [address, box, words] of [['chat', 'Reply', /sends what is filled in/], ['away', 'Search', /another site: other\.test/]]) {
     const asking = nextWindow();
     await send(`open http://shop.test/${address}, type hello in ${box} and press enter in ${box}`);
-    await allowCard();
     const ask = await asking;
     await ask.getByText(words).waitFor();
     await ask.locator('#no').click();
