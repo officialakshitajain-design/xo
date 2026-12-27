@@ -1,7 +1,7 @@
 // Invents a game: one way of moving, two twists and who is in it, taken from the person's words or from a seed.
 // It puts rules together that XO knows. It does not write new code, and XO says so.
 import { EMOJI } from './emoji.js';
-import { dice, seedFrom } from './scene.js';
+import { dice, readScene, seedFrom } from './scene.js';
 import { findThings, THINGS } from './things.js';
 
 export const MOVES = {
@@ -106,6 +106,26 @@ export function inventGame(words = '', seed = null) {
   const about = wished ? nameOf(good[0]) : nameOf(hero);
   return { move, twists, cast: { hero, good, bad }, sky: place ?? near[3], seed: start, name: `${title(`${about} ${MOVES[move].name}`)} ${TWISTS[twists[0]].name}` };
 }
+
+// Who or what the person named for a part in the game that XO has no drawing of, so XO can say so.
+const NOT_A_THING = new Set('points point score scores win wins level levels life lives everything anything something things thing stuff them him her you i player character hero enemies enemy obstacles obstacle game games falling moving fast quickly bigger smaller faster stronger hurt hit caught away twist story many more all other others'.split(' '));
+export function undrawn(words) {
+  const said = tidyEnd(String(words).toLowerCase());
+  const parts = [];
+  const verb = new RegExp(`${AVOID.source}|${TAKE.source}`, 'gi');
+  const verbs = [...said.matchAll(verb)];
+  // "a dog catches bones and avoids cats": the words after each verb, up to the next verb or a place.
+  verbs.forEach((m, i) => parts.push(said.slice(m.index + m[0].length, verbs[i + 1]?.index).split(/\b(?:in|on|at|from|while|when|before|after|to|for|who|that|which|then|with|using|but)\b|[.,!?]/)[0]));
+  const who = said.match(/\b(?:where|in which)\s+(?:(?:an?|the|my)\s+)?(.+)$/)?.[1];
+  const about = said.match(/\bgame\s+(?:about|of|with)\s+(?:an?|the|my)\s+([\p{L}\s]+)$/u)?.[1];
+  if (about && !verbs.length) parts.push(about.split(/\b(?:in|on|at|who|that|which|with)\b/)[0]);
+  if (who && verbs.length) parts.push(who.slice(0, who.search(new RegExp(verb.source, 'i'))).split(/\b(?:in|on|at|has|have|must|can|who|that|tries|needs)\b/)[0]);
+  // "kutta haddi khata hai": in Hindi the thing is the last word before the verb.
+  for (const re of [TAKE_HI, AVOID_HI]) { const at = said.search(re); if (at > 0) parts.push(wordsOf(said.slice(0, at)).slice(-1).join('')); }
+  // Only the last word names the thing: "golden coins" are coins.
+  return [...new Set(parts.flatMap((x) => x.split(/\b(?:and|or)\b/)).filter((x) => x.trim()).flatMap((x) => { const last = wordsOf(x).at(-1); return readScene(x).missing.filter((w) => w === last); }))].filter((w) => !NOT_A_THING.has(w)).slice(0, 3);
+}
+const tidyEnd = (s) => s.replace(/\s+/g, ' ').trim();
 
 // What the finished game needs to run: faces instead of names, and its rules in words.
 export function gamePlan(idea, pace = 1) {
