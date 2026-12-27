@@ -14,13 +14,13 @@ export function loadFonts() {
   })).catch(() => { loading = null; throw new Error('XO could not open its fonts. Open XO once with the internet on, then try again.'); });
   return loading;
 }
-const css = (font, size) => `${size}px ${[FONTS[font].file, FONTS[font].also].filter(Boolean).map((f) => `"${family(f)}"`).join(', ')}, system-ui, sans-serif`;
+export const fontCss = (font, size) => `${size}px ${[FONTS[font].file, FONTS[font].also].filter(Boolean).map((f) => `"${family(f)}"`).join(', ')}, system-ui, sans-serif`;
 
 const SIZE = 200;
 let ruler = null;
 export function measure(text, font) {
   ruler ??= document.createElement('canvas').getContext('2d');
-  ruler.font = css(font, SIZE);
+  ruler.font = fontCss(font, SIZE);
   const m = ruler.measureText(text);
   let from = -m.actualBoundingBoxLeft;
   let to = m.actualBoundingBoxRight;
@@ -40,7 +40,7 @@ let boxes = null;
 function wholeBoxes() {
   if (boxes !== null) return boxes;
   const probe = document.createElement('canvas').getContext('2d');
-  probe.font = css('wide', SIZE);
+  probe.font = fontCss('wide', SIZE);
   const m = probe.measureText('H');
   boxes = m.actualBoundingBoxLeft === 0 && m.actualBoundingBoxRight === m.width;
   return boxes;
@@ -53,7 +53,7 @@ function sides(letter, font) {
   sheet ??= Object.assign(document.createElement('canvas'), { width: SIZE * 3, height: SIZE * 2 }).getContext('2d', { willReadFrequently: true });
   const { width, height } = sheet.canvas;
   sheet.clearRect(0, 0, width, height);
-  sheet.font = css(font, SIZE);
+  sheet.font = fontCss(font, SIZE);
   sheet.fillText(letter, SIZE / 2, SIZE * 1.3);
   const { data } = sheet.getImageData(0, 0, width, height);
   let first = width;
@@ -72,7 +72,7 @@ function sides(letter, font) {
 // Safari has no letter spacing in drawings, so letters are placed one by one. Each place comes from the
 // width of all the letters before it, which keeps the font's own spacing between pairs.
 function write(ctx, item) {
-  ctx.font = css(item.font, item.size);
+  ctx.font = fontCss(item.font, item.size);
   ctx.fillStyle = item.fill;
   if (!item.track) { ctx.fillText(item.text, item.x, item.y); return; }
   const all = [...item.text];

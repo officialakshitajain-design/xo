@@ -78,7 +78,7 @@ test('PERMISSION: brains and the agent cannot reach the runner or the screen', (
 test('LAYERS: core knows nothing about devices, screens or the internet', () => {
   for (const f of own.filter((x) => x.startsWith('core/'))) {
     for (const i of imports(f)) assert.ok(i.startsWith('core/'), `${f} imports ${i}`);
-    if (f === 'core/prototype-kinds.js') continue; // holds the code of ready-made pages as text, which only the closed frame runs
+    if (/^core\/prototype-(?:kinds|tools|games)\.js$/.test(f)) continue; // holds the code of ready-made pages as text, which only the closed frame runs
     assert.ok(!/\bfetch\(|\bwindow\b|\bdocument\b|\bnavigator\b|indexedDB|localStorage/.test(code(f)), f);
   }
 });
@@ -98,7 +98,7 @@ test('LAYERS: no circular imports', () => {
 test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
   assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'adapters/poster.js', 'adapters/site.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
-  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://r.jina.ai', 'https://pagespeedonline.googleapis.com', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com', 'https://script.google.com', 'https://script.googleusercontent.com'].sort());
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://hi.wikipedia.org', 'https://simple.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://r.jina.ai', 'https://pagespeedonline.googleapis.com', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com', 'https://script.google.com', 'https://script.googleusercontent.com'].sort());
 });
 
 test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
@@ -261,4 +261,16 @@ test('INSIGHT: what XO notices is only words, and never leaves the device', () =
   // The report is not saved in the chat, which is what a brain is given.
   assert.match(code('ui/main.js'), /result\.private \? '\(I said what I had noticed\.\)' : live\.textContent/);
   assert.equal(code('core/observe.js').match(/\bkind: '/g).length, code('core/observe.js').match(/\bbecause: /g).length, 'every remark carries its evidence');
+});
+
+test('CREATE: pictures, videos, notes and logos are made on the device, and leave only through the share card', () => {
+  for (const f of ['adapters/film.js', 'adapters/hand.js', 'adapters/logo.js']) assert.deepEqual(usedBy(f), ['ui/create.js'], f);
+  assert.deepEqual(usedBy('adapters/scene.js').sort(), ['adapters/film.js', 'adapters/logo.js', 'ui/create.js']);
+  for (const f of ['ui/create.js', 'adapters/film.js', 'adapters/hand.js', 'adapters/logo.js', 'adapters/scene.js']) assert.ok(!/\bfetch\(|https?:\/\/(?!www\.w3\.org)|getBrain|gemini/i.test(code(f)), f);
+  assert.deepEqual(usedBy('vendor/art.js'), ['adapters/scene.js']);
+});
+
+test('GAMES: the rules know nothing about screens, and are written into the finished file as they stand', () => {
+  assert.deepEqual(imports('core/game-engine.js'), []);
+  assert.deepEqual(usedBy('core/game-engine.js'), ['core/prototype-games.js']);
 });

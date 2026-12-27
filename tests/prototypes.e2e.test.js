@@ -43,7 +43,7 @@ async function start(device, { key, answers = [], ...options } = {}) {
   const change = async (text) => { await page.getByLabel('What to change').fill(text); await page.getByRole('button', { name: 'Change', exact: true }).click(); };
   const shot = (name) => SHOTS && page.screenshot({ path: path.join(SHOTS, `${device}-${name}.png`) });
   const openBuild = async () => { await page.locator('#nav').getByRole('button', { name: 'Edit' }).click(); await page.getByRole('button', { name: 'Build a page or app' }).click(); };
-  const ready = async (id) => { await openBuild(); await page.locator('.kinds').getByRole('button', { name: KINDS[id].name }).click(); await frame.locator('h1').waitFor(); };
+  const ready = async (id) => { await openBuild(); await page.locator('.kinds button').filter({ has: page.locator('strong').getByText(KINDS[id].name, { exact: true }) }).click(); await frame.locator('h1').waitFor(); };
   const status = page.locator('.build [role=status]').first();
   return { context, page, frame, errors, asked, outside, say, change, shot, ready, openBuild, status };
 }
@@ -64,16 +64,29 @@ const USE = {
   split: async (f) => { assert.equal(await f.locator('#each').textContent(), '₹0'); await f.getByLabel('Bill').fill('1000'); await f.getByLabel('Tax %').fill('5'); assert.equal(await f.locator('#each').textContent(), '₹350'); await f.getByRole('checkbox', { name: 'Friend 2' }).uncheck(); assert.equal(await f.locator('#each').textContent(), '₹525'); },
   pairs: async (f) => { const b = f.locator('#board button'); const n = await b.count(); const seen = {}; for (let i = 0; i < n; i += 1) { await b.nth(i).click(); (seen[await b.nth(i).textContent()] ??= []).push(i); if (i % 2) await f.locator('body').evaluate(() => new Promise((r) => { setTimeout(r, 950); })); } for (const [a, c] of Object.values(seen)) { if (await b.nth(a).isDisabled()) continue; await b.nth(a).click(); await b.nth(c).click(); } await f.getByText(/^Done in/).waitFor(); },
   snake: async (f) => { await f.getByRole('button', { name: 'Play' }).click(); await f.getByText(/Score 1/).waitFor(); await f.getByText(/Game over/).waitFor(); await f.getByRole('button', { name: 'Play again' }).waitFor(); },
+  calculator: async (f) => { const press = async (keys) => { for (const k of keys) await f.locator(`[data-key="${k}"]`).click(); }; await press(['1', '2', '+', '8', '×', '5', '=']); assert.equal(await f.locator('#answer').textContent(), '52'); await press(['C', '2', '0', '0', '+', '1', '0', '%', '=']); assert.equal(await f.locator('#answer').textContent(), '220'); await press(['C', '7', '÷', '0', '=']); assert.equal(await f.locator('#answer').textContent(), 'Not possible'); await press(['C', '( )', '2', '+', '3', '( )', '×', '4', '=']); assert.equal(await f.locator('#answer').textContent(), '20'); await press(['C', '0', '.', '1', '+', '0', '.', '2', '=']); assert.equal(await f.locator('#answer').textContent(), '0.3'); },
+  bmi: async (f) => { await f.getByLabel('Height in cm').fill('170'); await f.getByLabel('Weight in kg').fill('65'); assert.equal(await f.locator('#bmi').textContent(), '22.5'); await f.getByText('the usual range').waitFor(); },
+  age: async (f) => { const now = new Date(); await f.getByLabel('Date of birth').fill(`${now.getFullYear() - 20}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`); await f.getByText('20 years').waitFor(); await f.getByText('Happy birthday!').waitFor(); },
+  love: async (f) => { const see = async (a, b) => { await f.getByLabel('First name').fill(a); await f.getByLabel('Second name').fill(b); await f.getByRole('button', { name: 'See the number' }).click(); return f.locator('#love').textContent(); }; const n = await see('Asha', 'Ravi'); assert.match(n, /^\d+%$/); assert.equal(await see('ravi ', 'asha'), n); },
+  notepad: async (f) => { await f.getByRole('button', { name: 'New note' }).click(); await f.getByLabel('Your note').fill('Buy <b>milk\nand tea'); await f.getByRole('button', { name: 'All notes' }).click(); await f.getByText('Buy <b>milk').waitFor(); await f.getByLabel('Find a note').fill('zzz'); await f.getByText('No note has that.').waitFor(); await f.getByLabel('Find a note').fill('tea'); await f.getByText('Buy <b>milk').click(); await f.getByRole('button', { name: 'Delete' }).click(); await f.getByRole('button', { name: 'Delete for good?' }).click(); await f.getByText(/No notes yet|No note has/).waitFor(); },
+  stopwatch: async (f) => { await f.getByRole('button', { name: 'Start' }).click(); await f.getByText(/^00:01/).waitFor(); await f.getByRole('button', { name: 'Lap' }).click(); await f.getByText('Lap 1').waitFor(); await f.getByRole('button', { name: 'Stop' }).click(); await f.getByRole('button', { name: 'Reset' }).click(); await f.getByText('00:00.0').waitFor(); },
+  paint: async (f, page) => { const ink = () => f.locator('#paper').evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] < 100) n += 1; return n; }); await f.getByRole('button', { name: 'Red' }).click(); const box = await f.locator('#paper').boundingBox(); await page.mouse.move(box.x + 40, box.y + 40); await page.mouse.down(); await page.mouse.move(box.x + 160, box.y + 90, { steps: 6 }); await page.mouse.up(); assert.ok(await ink() > 200); await f.getByRole('button', { name: 'Undo' }).click(); assert.equal(await ink(), 0); },
+  tictactoe: async (f) => { await f.getByRole('button', { name: 'Two people' }).click(); for (const n of [1, 4, 2, 5, 3]) await f.getByRole('button', { name: `Square ${n},` }).click(); await f.getByText('X wins!').waitFor(); await f.getByRole('button', { name: 'Against XO' }).click(); await f.getByRole('button', { name: 'Square 5,' }).click(); await f.getByText('Your turn').waitFor(); assert.equal(await f.getByRole('button', { name: /, O$/ }).count(), 1); },
+  rps: async (f) => { for (let i = 0; i < 40; i += 1) { await f.getByRole('button', { name: 'Rock' }).click(); if (/match/.test(await f.locator('#say').textContent())) return; } assert.fail('nobody won in 40 rounds'); },
+  password: async (f) => { const one = await f.locator('#word').textContent(); assert.equal(one.length, 16); await f.getByRole('button', { name: 'Another one' }).click(); assert.notEqual(await f.locator('#word').textContent(), one); await f.getByLabel('Signs like').uncheck(); assert.match(await f.locator('#word').textContent(), /^[a-zA-Z0-9]{16}$/); },
+  converter: async (f) => { assert.equal(await f.locator('#out').textContent(), '30.48 cm'); await f.getByLabel('What').selectOption('Heat'); await f.getByLabel('How much').fill('37'); assert.equal(await f.locator('#out').textContent(), '98.6 °F'); await f.getByRole('button', { name: 'Swap' }).click(); await f.getByLabel('How much').fill('212'); assert.equal(await f.locator('#out').textContent(), '100 °C'); },
+  water: async (f) => { const glass = f.getByRole('button', { name: 'Add a glass' }); await glass.click(); await glass.click(); await f.getByText('6 glasses to go').waitFor(); await f.getByRole('button', { name: 'Take one away' }).click(); await f.getByText('7 glasses to go').waitFor(); },
+  invented: async (f) => { await f.getByRole('button', { name: 'Play' }).click(); await f.locator('#card').waitFor({ state: 'hidden' }); const look = () => f.locator('#board').evaluate((c) => c.toDataURL()); const one = await look(); await f.locator('#stage').click({ position: { x: 60, y: 200 } }); assert.notEqual(await look(), one); },
 };
 
 const TIED = Object.keys(KINDS);
 for (const device of Object.keys(SIZES)) {
-  for (const half of [0, 1]) {
+  for (const half of [0, 1, 2, 3]) {
     test(`${device}: every ready-made one opens, fits and works (part ${half + 1})`, async () => {
       const { context, page, frame, errors, outside, ready, shot } = await start(device);
-      for (const id of TIED.filter((_, i) => i % 2 === half)) {
+      for (const id of TIED.filter((_, i) => i % 4 === half)) {
         await ready(id);
-        await USE[id](frame).catch((e) => { throw new Error(`${id}: ${e.message}`); });
+        await USE[id](frame, page).catch((e) => { throw new Error(`${id}: ${e.message}`); });
         assert.equal(await frame.locator('html').evaluate((h) => h.scrollWidth - h.clientWidth), 0, `${id} is too wide`);
         const small = await frame.locator('button:visible, a.button:visible, input:visible, select:visible').evaluateAll((all) => all.filter((b) => { const r = (b.closest('label') || b).getBoundingClientRect(); return r.height < 40 || r.width < 30; }).map((b) => b.outerHTML.slice(0, 80)));
         assert.deepEqual(small, [], `${id} has small buttons`);
@@ -139,6 +152,8 @@ test('saving is one tap, and the file works by itself', async () => {
   await own.goto(`file://${at}.html`);
   await own.getByRole('button', { name: 'One more Samosa' }).click();
   assert.match(await own.locator('#send').getAttribute('href'), /^https:\/\/wa\.me\/919876543210\?text=/);
+  assert.equal(await own.locator('#total').textContent(), '₹20');
+  await own.waitForTimeout(500); // the browser writes saved data to disk a moment later
   await own.reload();
   assert.equal(await own.locator('#total').textContent(), '₹20');
   assert.deepEqual(wrong, []);
@@ -171,7 +186,7 @@ test('Gemini stand-in: no limit left, a cut-off answer and a plain answer are ex
   const { context, page, frame, openBuild, status } = await start('phone', { key: true, answers: [429, GOOD.slice(0, 120), 'Sorry, I cannot.', 429] });
   await openBuild();
   const build = async (t) => { await page.getByLabel('What should XO build?').fill(t); await page.getByRole('button', { name: 'Build it' }).click(); };
-  for (const why of [/None of my ready-made ones fits/, /stopped before the end/, /did not answer with a page/]) { await build('a tic tac toe game'); await status.filter({ hasText: why }).waitFor(); }
+  for (const why of [/None of my ready-made ones fits/, /stopped before the end/, /did not answer with a page/]) { await build('an invoice generator'); await status.filter({ hasText: why }).waitFor(); }
   await build('a quiz about space');
   await frame.getByRole('heading', { name: 'Space quiz' }).waitFor();
   await page.getByText(/The words in it are examples/).waitFor();

@@ -6,7 +6,7 @@ import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { ACTIONS, showTime } from '../core/actions.js';
 import { findContact } from '../core/names.js';
 import { createDeducer } from '../core/deduce.js';
-import { createTeacher } from '../core/teach.js';
+import { createTeacher, lessonFor } from '../core/teach.js';
 import { createGate } from '../core/gate.js';
 import { checkSkill } from '../core/skills.js';
 import { cleanWriting } from '../core/writer.js';
@@ -34,6 +34,7 @@ import { metaSettings } from './meta.js';
 import { createNotes } from './notes.js';
 import { posterSettings } from './poster.js';
 import { createPosts } from './posts.js';
+import { createCreate } from './create.js';
 import { createPrototypes } from './prototypes.js';
 import { createProfileCheck } from './profile.js';
 import { createSiteCheck } from './site.js';
@@ -381,6 +382,7 @@ const viewOf = (result, text) => {
   if (result.type === 'lesson') return { type: 'lesson', tries: result.tries, search: result.offerSearch, source: result.source, link: result.link };
   if (AGAIN.includes(result.type) || result.offerBulletins || result.offerSite || result.offerProfile || result.offerConnect || result.tries?.length || result.items?.length) return { type: 'again', text };
   if (result.type === 'screen') return { type: 'screen', screen: result.screen, words: result.words };
+  if (result.type === 'create') return { type: 'create', wish: result.wish };
   if (result.type === 'build') return { type: 'build', words: result.words };
   if (result.offerSearch || result.offerApps || result.source || result.offerOpen) return { type: 'more', open: result.offerOpen, search: result.offerSearch, apps: result.offerApps, source: result.source, link: result.link };
   return null;
@@ -401,6 +403,7 @@ function viewPart(view, row) {
     const { screen, words } = view;
     return el('div', { class: 'offer' }, button({ photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: words === 'video' ? 'Choose the video' : 'Choose the graphic' }[screen], () => show('edit', { tab: screen, words })));
   }
+  if (view.type === 'create') return el('div', { class: 'offer' }, button({ picture: 'See the picture', video: 'Make the video', notes: 'See the notes', logo: 'See the logos' }[view.wish?.make] ?? 'Open Create', () => show('create', { ...view.wish, start: true })));
   if (view.type === 'build') return el('div', { class: 'offer' }, button(view.words ? 'Build it' : 'Open Build', () => show('build', { words: view.words })));
   if (view.type === 'again') {
     const part = el('div', { class: 'offer' }, button('Show it again', () => { part.remove(); again(view.text, {}).catch(oops); }, false));
@@ -504,6 +507,7 @@ async function showResult(result, live, asked, step = false) {
   if (result.openScreen) await show(result.openScreen);
   // The person asked for it, so the screen opens by itself. The button stays in the chat for coming back.
   if (!step && result.type === 'screen') await show('edit', { tab: result.screen, words: result.words });
+  if (!step && result.type === 'create') await show('create', { ...result.wish, start: true });
   if (!step && result.type === 'build') await show('build', { words: result.words });
 }
 
@@ -569,6 +573,7 @@ const editScreen = createStudio({
     log: (entry) => store.put('log', newRow({ at: new Date().toISOString(), kind: 'video_opinion', ...entry })),
   },
   openBuild: () => show('build'),
+  openCreate: () => show('create'),
   brand: { get: () => store.get('designName', ''), set: (name) => store.set('designName', name) },
   share: (file) => act({ kind: 'share_file', params: { name: file.name } }, { file }),
   looks: {
@@ -582,6 +587,15 @@ const editScreen = createStudio({
 const prototypes = createPrototypes({
   store, newRow, getBrain, platform, onError: oops,
   share: (file) => act({ kind: 'share_file', params: { name: file.name } }, { file }),
+});
+
+// ---------- pictures, videos and handwritten notes ----------
+
+const createScreen = createCreate({
+  share: (file) => act({ kind: 'share_file', params: { name: file.name } }, { file }),
+  lookup: { article: lookup.article, allowed: () => store.get('lookups', true) },
+  lesson: async (topic) => lessonFor(topic),
+  openBuild: () => show('build'),
 });
 
 // ---------- memory and log ----------
@@ -749,7 +763,7 @@ async function settingsScreen() {
 
 const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], paper: ['Paper', paper.screen], alerts: ['Alerts', alerts.screen], edit: ['Edit', editScreen], posts: ['Posts', posts.screen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
 // Screens without a place in the menu, and the menu item they belong to.
-const INNER = { build: ['edit', prototypes.screen] };
+const INNER = { build: ['edit', prototypes.screen], create: ['edit', createScreen] };
 let currentScreen = null;
 let currentScreenId = '';
 

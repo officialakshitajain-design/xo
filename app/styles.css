@@ -293,3 +293,14 @@ input[type=file]::file-selector-button { min-height: 44px; margin-right: .75rem;
 .profile-card ol { margin: 0; padding-left: 1.3rem; }
 .profile-card li { margin-bottom: .4rem; }
 .profile-card a { display: inline-block; padding: .35rem 0; }
+
+/* Create: pictures, videos and handwritten notes */
+.made { display: block; width: auto; max-width: 100%; max-height: 68vh; margin: 0 auto 1rem; border-radius: 12px; background: var(--line); }
+.sheets { display: grid; gap: 1rem; } .sheets .made { max-height: none; width: 100%; border-radius: 4px; box-shadow: 0 2px 14px rgb(0 0 0 / .18); }
+.create .stack { margin-bottom: 1rem; } .create .two { display: grid; width: 100%; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); } .create .two select { width: 100%; }
+.create .made, .create .sheets { scroll-margin-top: 1rem; }
+.create .wrap { display: flex; flex-wrap: wrap; gap: .5rem; } .create .inline { margin: .75rem 0; }
+.logos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; margin-bottom: 1rem; } .logos button { padding: 0; overflow: hidden; border-radius: 12px; } .logos .made { margin: 0; width: 100%; } .logos [aria-pressed=true] { outline: 3px solid var(--gate); outline-offset: 2px; }
+.quick { display: flex; flex-wrap: wrap; gap: .5rem; }
+.file.first { padding: 1rem; border: 2px dashed var(--gate); border-radius: 12px; }
+@media (min-width: 900px) { .sheets { grid-template-columns: 1fr 1fr; } }

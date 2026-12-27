@@ -2,8 +2,10 @@
 // Everything the person typed goes in as text: `esc` in the page, `data` in the script.
 
 import { phoneDigits } from './actions.js';
+import { esc, halves, top } from './page-parts.js';
+import { GAMES } from './prototype-games.js';
+import { TOOLS } from './prototype-tools.js';
 
-export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const data = (v) => JSON.stringify(v).replace(/[<\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 // Each colour is dark enough for white words on it, except yellow, which takes dark words.
@@ -44,14 +46,8 @@ const today = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 
 const merge = (kept, now, name) => { const had = kept.start ?? []; return [...kept.list.filter((x) => now.includes(name(x)) || !had.includes(name(x))), ...now.filter((n) => !had.includes(n)).map((n) => ({ name: n }))]; };
 `;
 
-// "Chocolate cake - 450" or "Chocolate cake: with nuts" in two parts.
-export function halves(line) {
-  const m = String(line).match(/^(.+?)\s*(?:\s[-–—]\s|\||:\s|=)\s*(.+)$/u);
-  return m ? [m[1].trim(), m[2].trim()] : [String(line).trim(), ''];
-}
 export const price = (text) => { const m = String(text).replace(/,/g, '').match(/^(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)\s*(?:\/-|₹|rs\.?|rupees)?$/iu); return m ? Number(m[1]) : null; };
 const digits = (phone) => { try { return phoneDigits(phone).replace('+', ''); } catch { return ''; } };
-const top = (s) => `<h1>${esc(s.title)}</h1>${s.note ? `\n<p class="note">${esc(s.note)}</p>` : ''}`;
 const contact = (s, words) => (digits(s.phone) ? `<div class="row wrap"><a class="button go" href="https://wa.me/${digits(s.phone)}?text=${encodeURIComponent(words)}" target="_blank" rel="noopener">WhatsApp</a><a class="button" href="tel:+${digits(s.phone)}">Call</a></div>` : '');
 const site = (link) => { const t = String(link).trim(); return /^(?:https?:\/\/|mailto:|tel:)/i.test(t) ? t : /^[\w.-]+\.[a-z]{2,}(?:[/?#]\S*)?$/i.test(t) ? `https://${t}` : ''; };
 const facts = (s) => [s.place && ['Where', s.place], s.hours && ['Open', s.hours], digits(s.phone) && ['Phone', s.phone]].filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
@@ -59,6 +55,7 @@ const facts = (s) => [s.place && ['Where', s.place], s.hours && ['Open', s.hours
 export const EXTRAS = {
   phone: { label: 'Phone number', type: 'tel' }, place: { label: 'Place or address' }, hours: { label: 'Opening hours' },
   date: { label: 'Date and time', type: 'datetime-local' }, minutes: { label: 'Work minutes', type: 'number', min: 1, max: 180 }, rest: { label: 'Break minutes', type: 'number', min: 1, max: 60 },
+  about: { label: 'Who and what is in it' }, pace: { label: 'Speed, from 1 (gentle) to 5 (wild)', type: 'number', min: 1, max: 5 },
 };
 
 export const KINDS = {
@@ -536,12 +533,13 @@ addEventListener('pointerup', () => { touch = null; });
 say();
 draw();`,
   },
+  ...TOOLS, ...GAMES,
 };
 
 // Writes the whole file for a list of facts.
 export function writePage(s) {
   const kind = KINDS[s.kind];
-  const script = kind.script ? `\n<script>\nconst D = ${data({ key: s.key, title: s.title, items: s.items, date: s.date || '', minutes: s.minutes, rest: s.rest, ...kind.more?.(s) })};\n${HELPERS}\n${kind.script}\n</script>` : '';
+  const script = kind.script ? `\n<script>\nconst D = ${data({ key: s.key, title: s.title, items: s.items, date: s.date || '', about: s.about, minutes: s.minutes, rest: s.rest, ...kind.more?.(s) })};\n${HELPERS}\n${kind.script}\n</script>` : '';
   return `<!doctype html>
 <html lang="en">
 <head>

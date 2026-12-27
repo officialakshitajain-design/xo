@@ -92,7 +92,8 @@ function inside(name, origin, saved, most) {
 
   let errors = 0;
   const problem = (text) => { errors += 1; if (!dead && errors <= 10) tell({ xo: 'error', text: cut(text) }); };
-  window.addEventListener('error', (e) => problem(`${cut(e.error || e.message)}`), true);
+  // Browsers report this harmless layout notice as an error. Nothing is wrong with the page then.
+  window.addEventListener('error', (e) => /^ResizeObserver loop/.test(e.message) || problem(`${cut(e.error || e.message)}`), true);
   window.addEventListener('unhandledrejection', (e) => problem(e.reason));
   document.addEventListener('securitypolicyviolation', (e) => problem(
     /script/.test(e.effectiveDirective) ? 'The page tried to run code from a place XO does not allow, such as onclick inside text it made.' : 'The page tried to use the internet. Prototypes cannot.'));

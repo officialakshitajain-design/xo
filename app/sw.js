@@ -1,9 +1,9 @@
 // Keeps the app on the device, so it opens with no internet.
 // It only stores XO's own files. Requests to other sites pass through untouched.
 
-const VERSION = 'xo-26';
+const VERSION = 'xo-27';
 const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
-  './ui/main.js', './ui/writer.js', './core/writer.js', './core/writer-words.js', './preview.html', './core/prototype.js', './core/prototype-kinds.js', './adapters/prototype-code.js', './adapters/preview.js', './vendor/acorn.js', './ui/prototypes.js', './ui/dom.js', './ui/browse.js', './ui/card.js', './ui/studio.js', './ui/colour.js',
+  './ui/main.js', './ui/writer.js', './core/writer.js', './core/writer-words.js', './preview.html', './core/prototype.js', './core/prototype-kinds.js', './core/emoji.js', './core/logo.js', './adapters/logo.js', './core/game-engine.js', './core/game-ideas.js', './core/page-parts.js', './core/prototype-games.js', './core/prototype-tools.js', './adapters/prototype-code.js', './adapters/preview.js', './vendor/acorn.js', './ui/prototypes.js', './ui/dom.js', './ui/browse.js', './ui/card.js', './ui/studio.js', './ui/colour.js',
   './core/actions.js', './core/agent.js', './core/browse.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/german.js', './core/hindi.js', './core/intent.js', './core/smalltalk.js', './core/smalltalk-languages.js', './core/tiny.js', './core/tiny-weights.js', './core/when.js', './core/when-words.js', './core/answers.js', './core/lookup.js', './core/skills.js', './core/site.js', './core/audit.js', './adapters/site.js', './adapters/speed.js', './ui/site.js', './ui/skills.js', './core/version.js', './core/look.js', './core/captions.js', './core/timeline.js', './core/mix.js', './core/lessons.js', './core/studio.js', './core/teach.js', './core/teach-lessons.js', './core/teach-maths.js', './core/areas.js', './core/bulletins.js', './core/warnings.js', './adapters/bulletins.js', './ui/alerts.js', './core/paper.js', './ui/paper.js', './watcher.txt', './adapters/lookup.js',
   './core/everyday.js', './core/observe.js', './core/deduce.js', './core/names.js', './adapters/contacts.js', './ui/notes.js', './core/connector-actions.js', './core/connector-agent.js', './core/connector-commands.js', './core/connectors.js', './core/mail.js', './adapters/connectors.js',
   './adapters/google.js', './adapters/google-calendar.js', './adapters/google-mail.js', './ui/connectors.js',
@@ -13,6 +13,7 @@ const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg
   './core/design.js', './core/design-layouts.js', './core/design-review.js', './core/design-shapes.js', './core/design-styles.js', './core/design-type.js', './core/design-words.js', './core/picture.js', './core/loudness.js', './core/video-look.js', './core/video-findings.js', './core/video-opinion.js', './adapters/video-read.js', './ui/video-check.js', './adapters/graphic.js', './ui/design.js',
   './fonts/poster.woff2', './fonts/wide.woff2', './fonts/text.woff2', './fonts/strong.woff2', './fonts/serif.woff2', './fonts/serif-hindi.woff2', './fonts/festive.woff2',
   './core/profile.js', './ui/profile.js', './adapters/read-words.js',
+  './core/create-words.js', './core/scene.js', './core/things.js', './core/story.js', './core/tune.js', './core/hand.js', './core/article.js', './adapters/scene.js', './adapters/film.js', './adapters/hand.js', './ui/create.js', './vendor/art.js', './fonts/hand.woff2', './fonts/hand-round.woff2', './fonts/hand-hindi.woff2',
   './vendor/mediabunny.js', './vendor/wllama.js'];
 
 self.addEventListener('install', (event) => {

@@ -153,6 +153,14 @@ try {
     }
     throw new Error(JSON.stringify(state));
   });
+  const make = `const until = async (f, s) => { for (let i = 0; i < s * 5; i++) { const v = f(); if (v) return v; const bad = document.querySelector('.create [role=alert]'); if (bad?.textContent) throw new Error(bad.textContent); await new Promise(r => setTimeout(r, 200)); } throw new Error('waited too long: ' + document.querySelector('main').innerText.slice(0, 200)); };
+    [...document.querySelectorAll('#nav button')].find(b => /Chat/.test(b.textContent)).click(); await new Promise(r => setTimeout(r, 300)); const tell = async (t) => { const a = document.querySelector('.composer textarea'); a.value = t; document.querySelector('.composer').requestSubmit(); };
+    const inks = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set(); for (let i = 0; i < d.length; i += 4000) s.add([d[i], d[i + 1], d[i + 2]].join()); return s.size; };`;
+  await step('draws a picture', () => run(`${ready} ${make} await tell('draw a tiger in the forest'); await until(() => /Done/.test(document.querySelector('.create [role=status]')?.textContent), 15); const n = inks(document.querySelector('canvas.made')); if (n < 25) throw new Error(n + ' colours'); return n;`));
+  await step('writes notes by hand', () => run(`${make} await tell('create handwritten notes on fractions'); await until(() => document.querySelector('.sheets canvas'), 20); return [inks(document.querySelector('.sheets canvas')), document.querySelector('.create [role=status]').textContent.slice(0, 60)];`));
+  await step('draws logos', () => run(`${make} await tell('make a logo for my cafe called Chai Point'); await until(() => document.querySelectorAll('.logos canvas').length === 6, 20); return [...document.querySelectorAll('.logos canvas')].map(inks);`));
+  await step('films a short video', () => run(`${make} await tell('make a 6 second video of a sailboat at sunset'); const v = await until(() => document.querySelector('video.made'), 70); return document.querySelector('.create .sheets .note').textContent;`));
+  await step('invents a game', () => run(`${make} await tell('code a unique game'); await until(() => document.querySelector('.stage iframe'), 10); await new Promise(r => setTimeout(r, 2500)); const bad = document.querySelector('.build .problem')?.textContent; if (bad) throw new Error(bad); return document.querySelector('.build h1').textContent;`));
   const shot = await call('GET', `${base}/screenshot`);
   fs.writeFileSync(process.env.SHOT || '/tmp/xo-webkit.png', Buffer.from(shot, 'base64'));
 } catch (e) { failed = true; console.log('FAILED ', e.message); } finally {
