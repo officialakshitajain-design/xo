@@ -1,11 +1,11 @@
 // Keeps the app on the device, so it opens with no internet.
 // It only stores XO's own files. Requests to other sites pass through untouched.
 
-const VERSION = 'xo-24';
+const VERSION = 'xo-25';
 const FILES = ['./', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './ui/main.js', './ui/writer.js', './core/writer.js', './core/writer-words.js', './preview.html', './core/prototype.js', './core/prototype-kinds.js', './adapters/prototype-code.js', './adapters/preview.js', './vendor/acorn.js', './ui/prototypes.js', './ui/dom.js', './ui/browse.js', './ui/card.js', './ui/studio.js', './ui/colour.js',
   './core/actions.js', './core/agent.js', './core/browse.js', './core/apps.js', './core/calendar.js', './core/commands.js', './core/gate.js', './core/german.js', './core/hindi.js', './core/intent.js', './core/smalltalk.js', './core/smalltalk-languages.js', './core/tiny.js', './core/tiny-weights.js', './core/when.js', './core/when-words.js', './core/answers.js', './core/lookup.js', './core/skills.js', './core/site.js', './core/audit.js', './adapters/site.js', './adapters/speed.js', './ui/site.js', './ui/skills.js', './core/version.js', './core/look.js', './core/captions.js', './core/timeline.js', './core/mix.js', './core/lessons.js', './core/studio.js', './core/areas.js', './core/bulletins.js', './core/warnings.js', './adapters/bulletins.js', './ui/alerts.js', './core/paper.js', './ui/paper.js', './watcher.txt', './adapters/lookup.js',
-  './core/everyday.js', './core/observe.js', './core/deduce.js', './ui/notes.js', './core/connector-actions.js', './core/connector-agent.js', './core/connector-commands.js', './core/connectors.js', './core/mail.js', './adapters/connectors.js',
+  './core/everyday.js', './core/observe.js', './core/deduce.js', './core/names.js', './adapters/contacts.js', './ui/notes.js', './core/connector-actions.js', './core/connector-agent.js', './core/connector-commands.js', './core/connectors.js', './core/mail.js', './adapters/connectors.js',
   './adapters/google.js', './adapters/google-calendar.js', './adapters/google-mail.js', './ui/connectors.js',
   './core/posts.js', './core/ads.js', './core/meta-actions.js', './adapters/meta.js', './adapters/poster.js', './ui/poster.js', './poster.txt', './poster-manifest.txt', './ui/meta.js', './ui/posts.js',
   './adapters/brain-device.js', './adapters/brain-gemini.js', './adapters/brain-ollama.js', './adapters/browser.js', './adapters/lines.js',

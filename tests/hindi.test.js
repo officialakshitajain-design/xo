@@ -62,6 +62,39 @@ test('HINDI: a reminder with the time said last', async () => {
   assert.deepEqual([action.kind, action.params.title], ['reminder', 'दूध लाना']);
 });
 
+test('HINDI: more ways to add a task, and words around a request', async () => {
+  assert.deepEqual(await make().handle('नया टास्क ऐड करो कि कल सब्जी लेकर आनी है').then(({ type, title }) => [type, title]), ['task', 'कल सब्जी लेकर आनी है']);
+  assert.equal((await make().handle('बेसिक सी बात है मुझे फोटो एडिट करनी है')).screen, 'photo');
+  assert.equal(hear('मेरे पास का कोई अच्छा रेस्टोरेंट ढूंढो').text, 'search maps for accha restaurant near me');
+  assert.equal((await make().handle('यार एक्सओ मुझे यूट्यूब पर अरिजीत सिंह के गाने सुनने हैं चला दो')).requests[0].action.params.query, 'अरिजीत सिंह के गाने');
+});
+
+test('PHONE: sentences that went wrong when XO was tried as a phone user would', async () => {
+  const cases = {
+    'मेरे आज के सारे काम बताओ क्या-क्या हैं': 'show my tasks',
+    'गूगल मैप पर मुंबई एयरपोर्ट का रास्ता दिखाओ': 'directions to mumbai airport',
+    'mujhe Mumbai jaana hai rasta batao': 'directions to Mumbai',
+    'मुझे भैया को कॉल करना है': 'bhaiya ko call karo',
+    'नेटफ्लिक्स पर कोई मूवी लगा दो': 'open netflix',
+    'पांच सौ को तीन से भाग दो': '500 / 3',
+    'मुझे दिल्ली से जयपुर की ट्रेन देखनी है': 'search google for delhi se jaipur ki train',
+    'आज मेरा दिन कैसा रहेगा': 'my newspaper',
+    'aaj raat 9 baje reminder lagao dawai lene ka': 'yaad dilana ki dawai lene aaj raat 9 baje',
+    '500 rupees ka 18% gst': '18% of 500',
+    'मुझे कल सुबह छह बजे उठा देना': 'wake me up at 6 am tomorrow',
+  };
+  for (const [say, means] of Object.entries(cases)) assert.equal(hear(say).text, means, say);
+  const first = async (say) => (await make().handle(say)).requests?.[0].action;
+  assert.equal(new Date((await first('wake me up at 5:30')).params.when).getHours(), 5);
+  for (const say of ['send hi to Riya', 'Riya ko hi bolo']) { const { params } = await first(say); assert.deepEqual([params.to, params.message], ['Riya', 'hi'], say); }
+  assert.deepEqual((await first('अमेज़न पर हेडफोन सर्च करो दो हज़ार के अंदर')).params, { place: 'amazon', query: 'हेडफोन 2000 के अंदर' });
+  assert.equal((await first('पेटीएम खोलो')).params.app, 'paytm');
+  assert.equal((await make().handle('रिया का बर्थडे पांच जनवरी को है याद रखना')).fact, 'रिया का बर्थडे पांच जनवरी को है');
+  assert.match((await make().handle("what's the date tomorrow")).text, /^Tomorrow is /);
+  for (const [say, text] of [['फोन की बैटरी कितनी है', /battery/], ['बंद करो ये सब', /stopped/], ['send my location to Riya', /paperclip/], ['जरा टॉर्च जला दो', /quick settings/]]) assert.match((await make().handle(say)).text, text, say);
+  assert.match((await make().handle('मेरा फोन साइलेंट कर दो')).text, /quick settings/);
+});
+
 test('HINDI: plain English is left alone', () => {
   for (const say of ['are you real', 'open youtube', 'What is photosynthesis?', 'remind me to call Riya tomorrow at 5 pm']) assert.equal(hear(say).text, say);
 });

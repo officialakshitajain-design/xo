@@ -1,6 +1,7 @@
 // What XO notices, and how it works out vague requests. Histories are made up here.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { findContact } from '../app/core/names.js';
 import { createAgent } from '../app/core/agent.js';
 import { createDeducer } from '../app/core/deduce.js';
 import { createGate } from '../app/core/gate.js';
@@ -145,6 +146,14 @@ test('two people within the hour: XO asks which one, and the name alone is the a
   assert.notEqual((await x.ask('Riya')).type, 'request', 'a later name is not an answer');
   const earlier = [did('call', { to: 'Vivek' }, at(0, 18)), riya];
   assert.equal(asked(await xo({ log: earlier }).ask('call her')).params.to, 'Riya');
+});
+
+test('"Mummy" and "Mom" are one person', async () => {
+  assert.equal(findContact([{ text: 'Mom', phone: '1' }], 'mummy').phone, '1');
+  assert.equal(findContact([{ text: 'Mom', phone: '1' }, { text: 'Mummy', phone: '2' }], 'mummy').phone, '2');
+  assert.equal(findContact([{ text: 'Mom', phone: '1' }], 'mama'), undefined, 'mama is an uncle in Hindi');
+  const log = [did('call', { to: 'Mom' }, at(0, 20, 40)), did('call', { to: 'mummy' }, at(0, 20, 50))];
+  assert.equal(asked(await xo({ log }).ask('call her')).params.to, 'mummy');
 });
 
 test('"same for Vivek" repeats the message for someone else, without the old number', async () => {

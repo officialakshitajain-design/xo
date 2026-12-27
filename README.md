@@ -107,4 +107,4 @@ Skills people teach are plain sentences (`app/core/skills.js`); each step goes t
 
 `app/core/hindi.js` turns long spoken sentences, in Hindi letters or Hinglish, into words the commands know. It keeps the person's own words for messages, titles and tasks. Add new phrases there, with a test in `tests/hindi.test.js`.
 
-`app/core/tiny.js` is XO's own small brain, trained from scratch, for loose sentences the commands miss. It works offline and is loaded only when needed. When it is unsure, XO asks "Did you mean this?" first.
+`app/core/tiny.js` is XO's own small brain, trained from scratch, for loose sentences the commands miss. It works offline and is loaded only when needed. When it is unsure about a message or a call, XO asks "Did you mean this?" first. An unsure search becomes a "Google it" button.

@@ -43,7 +43,11 @@ test('PERMISSION: only the card files can start an action: a tap on it, or the p
   assert.deepEqual(filesWith(/runCommand\(/), ['core/gate.js', 'ui/card.js']);
   // One allow is the yes button, the other is Copy, which can only copy the text beside it.
   assert.equal(code('ui/card.js').match(/gate\.allow\(/g).length, 2);
-  assert.match(code('ui/card.js'), /allow\.addEventListener\('click', \(\) => \{\s*const \{ action \} = current;\s*let running;\s*try \{ running = gate\.allow\(current\.id, current\.print\)/);
+  assert.match(code('ui/card.js'), /function decide\(\) \{\s*const \{ action \} = current;\s*let running;\s*try \{ running = gate\.allow\(current\.id, current\.print\)/);
+  // It runs from the yes button, or when the person picks a contact for the number XO asked for.
+  assert.equal(code('ui/card.js').match(/\bdecide\b/g).length, 3);
+  assert.match(code('ui/card.js'), /allow\.addEventListener\('click', decide\)/);
+  assert.match(code('ui/card.js'), /const number = await pick\(\);[\s\S]{0,120}if \(valid && request\.asks\) decide\(\);/);
   assert.match(code('ui/card.js'), /button\.addEventListener\('click', \(\) => \{\s*try \{\s*const request = gate\.suggest\(\{ kind: 'copy', params: \{ text: getText\(\) \} \}\);\s*gate\.allow\(request\.id, request\.print\)/);
   // Only the start-up file decides that something was commanded. Everything else asks through it.
   assert.deepEqual(filesWith(/\bdoneCard\(/), ['ui/card.js', 'ui/main.js']);

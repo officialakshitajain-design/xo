@@ -296,7 +296,8 @@ test('open an app: Apple apps on the iPad, and a plain answer for the rest', asy
   for (const text of ['Open Notes', 'open the notes app', 'notes kholo', 'open Files', 'open reminders']) assert.equal((await ipad.handle(text)).type, 'request', text);
   assert.equal((await ipad.handle('Open Notes')).requests[0].action.params.app, 'notes');
   for (const text of ['open camera', 'launch calculator', 'camera kholo']) assert.match((await ipad.handle(text)).text, /can't open .* on an iPad/, text);
-  assert.match((await make('desktop').handle('open Notes')).text, /only open it on your iPad/);
+  for (const [say, app] of [['open Notes', 'keep'], ['gallery kholo', 'photos'], ['open reminders', 'calendar']]) assert.equal((await make('android').handle(say)).requests[0].action.params.app, app, say);
+  assert.match((await make('android').handle('open Shortcuts')).text, /only open it on your iPad/);
   assert.match((await make('desktop').handle('open camera')).text, /from a browser/);
   assert.ok(!/can't open/.test((await ipad.handle('open a savings account')).text));
 });
@@ -438,7 +439,7 @@ test('the small brain sorts loose sentences, says when it is guessing, and leave
 
   const guess = (form) => () => ({ name: '', text: '', when: '', sure: 0.4, ...form });
   const card = await make(null, guess({ kind: 'search', text: 'blue lamps' })).handle('blue lamps hmm');
-  assert.equal(card.unsure, true);
+  assert.deepEqual([card.type, card.offerSearch, card.unsure], ['answer', 'blue lamps hmm', undefined], 'a button to search, not a question');
   assert.equal((await make(null, guess({ kind: 'whatsapp', name: 'Riya', text: 'lamps', sure: 1 })).handle('riya lamps hmm')).unsure ?? true, true, 'a guess about a person is always checked');
   assert.equal((await make(null, guess({ kind: 'task', text: 'blue lamps' })).handle('blue lamps hmm')).type, 'answer');
   assert.equal((await make(null, guess({ kind: 'remember', text: 'my lamps' })).handle('my lamps hmm')).type, 'answer');

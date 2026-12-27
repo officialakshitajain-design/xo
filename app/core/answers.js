@@ -120,6 +120,11 @@ function dates(text, now) {
   if (/^(?:whats?(?: is)? (?:the |todays )?(?:date|day)(?: is it)?(?: today)?|(?:what|which) day is (?:it|today)(?: today)?|todays date|date|aaj (?:kya|kaunsa|konsa) (?:din|date|tarikh|tareekh) hai|aaj ki (?:date|tarikh|tareekh)(?: kya hai)?)$/i.test(s)) {
     return `Today is ${long(now)}.`;
   }
+  const next = s.match(/^(?:what(?:s| is)?|which) (?:is )?(?:the )?(?:date|day)(?: (?:is|will))?(?: it| be)?(?: on)? (tomorrow|yesterday)$|^kal (?:kya|kaunsa|kaunsi|konsa|kaun ?s[ai]) (?:din|date|tarikh|tareekh|day) (?:hai|hoga|hogi)$/i);
+  if (next) {
+    const back = /yesterday/i.test(next[1] ?? '');
+    return `${back ? 'Yesterday was' : 'Tomorrow is'} ${long(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (back ? -1 : 1)))}.`;
+  }
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const find = (words) => {
     const day = FESTIVALS[words.toLowerCase().replace(/^the\s+/, '')];
