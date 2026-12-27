@@ -4,6 +4,7 @@ import { createConnectorAgent } from '../core/connector-agent.js';
 import { CONNECTORS } from '../core/connectors.js';
 import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { ACTIONS, showTime } from '../core/actions.js';
+import { createDeducer } from '../core/deduce.js';
 import { createGate } from '../core/gate.js';
 import { checkSkill } from '../core/skills.js';
 import { cleanWriting } from '../core/writer.js';
@@ -27,6 +28,7 @@ import { copyButton, doneCard, pastCard, permissionCard } from './card.js';
 import { connectorResult, connectorSettings } from './connectors.js';
 import { el, icon } from './dom.js';
 import { metaSettings } from './meta.js';
+import { createNotes } from './notes.js';
 import { posterSettings } from './poster.js';
 import { createPosts } from './posts.js';
 import { createPrototypes } from './prototypes.js';
@@ -82,7 +84,16 @@ const paper = createPaper({
   addPlan: ({ title, when, allDay }) => store.put('tasks', newRow({ title, done: false, ...(when && { when, allDay }) })),
   waiting: () => (phone ? phone.upcoming() : null),
 });
+// What XO notices. It reads what is saved on this device and nothing else.
+const getTrail = async () => {
+  const [log, messages, tasks, facts, skills] = await Promise.all([store.all('log'), store.all('messages'), store.all('tasks'), memory('fact'), memory('skill')]);
+  return { log, messages, tasks, facts: facts.map((f) => f.text), skills };
+};
+const noticing = () => store.get('noticing', true);
+const deducer = createDeducer({ getTrail, enabled: noticing });
+const notes = createNotes({ store, getTrail, enabled: noticing, because: deducer.because, command: (text) => command(text), onError: (error) => oops(error) });
 const agent = createAgent({
+  deduce: deducer.read,
   bulletins: { ...bulletins, allowed: alerts.allowed, check: alerts.check },
   gate, getBrain, env,
   browser: phone ? null : link,
@@ -265,7 +276,18 @@ async function submit() {
   grow();
   feed.querySelector('.welcome')?.remove();
   const live = bubble('assistant thinking', 'Thinking…');
+  notes.hide();
   await reply(text, live, true);
+  await notes.next();
+}
+
+// A tap on a suggestion counts as typing it. Words waiting in the message box stay there.
+async function command(text) {
+  if (stopReply) return;
+  notes.hide();
+  feed.querySelector('.welcome')?.remove();
+  await reply(text, bubble('assistant thinking', 'Thinking…'), true);
+  await notes.next();
 }
 
 async function reply(text, live, isNew, options = {}) {
@@ -337,7 +359,7 @@ const AGAIN = ['skill_draft', 'skill_delete', 'post_draft', 'post_list', 'ads', 
 const viewOf = (result, text) => {
   if (result.type === 'skill_draft' && result.name) return null; // already saved
   if (result.type === 'write') return { type: 'write', writing: result.writing };
-  if (AGAIN.includes(result.type) || result.offerBulletins || result.offerSite || result.offerConnect || result.items?.length) return { type: 'again', text };
+  if (AGAIN.includes(result.type) || result.offerBulletins || result.offerSite || result.offerConnect || result.tries?.length || result.items?.length) return { type: 'again', text };
   if (result.type === 'screen') return { type: 'screen', screen: result.screen, words: result.words };
   if (result.type === 'build') return { type: 'build', words: result.words };
   if (result.offerSearch || result.offerApps || result.source || result.offerOpen) return { type: 'more', open: result.offerOpen, search: result.offerSearch, apps: result.offerApps, source: result.source, link: result.link };
@@ -446,9 +468,11 @@ async function showResult(result, live, asked, step = false) {
     if (result.items?.length && result.type !== 'linked') feed.append(itemList(result.items));
     if (result.offerBulletins) feed.append(alerts.turnOn(() => again(result.offerBulletins, { step: true })));
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
+    if (result.type === 'noticing') await store.set('noticing', result.on);
+    if (result.tries?.length) feed.append(notes.tries(result.tries));
   }
-  const view = viewOf(result, asked);
-  const row = newRow({ role: 'assistant', content: result.remember ?? live.textContent, ...(view && { view }) });
+  const view = viewOf(result, asked) ?? (result.private ? { type: 'again', text: asked } : null);
+  const row = newRow({ role: 'assistant', content: result.remember ?? (result.private ? '(I said what I had noticed.)' : live.textContent), ...(view && { view }) });
   if (view && view.type !== 'again') feed.append(viewPart(view, row) ?? '');
   // These are built above, with buttons of their own, so only the search is still missing.
   if (view?.type === 'again' && (result.offerSearch || result.offerOpen)) feed.append(viewPart({ type: 'more', search: result.offerSearch, open: result.offerOpen }, row));
@@ -465,7 +489,7 @@ async function chatScreen() {
     const last = old.findLastIndex((m) => m.role === 'user');
     feed.append(...(old.length ? old.flatMap((m, i) => bringBack(m, old.slice(0, i).findLast((x) => x.role === 'user')?.content, i > last)).filter(Boolean) : [welcome()]));
   }
-  return el('div', { class: 'chat' }, alerts.banner, paper.bar, el('div', { class: 'scroll' }, feed), composer);
+  return el('div', { class: 'chat' }, alerts.banner, paper.bar, el('div', { class: 'scroll' }, feed), notes.strip, composer);
 }
 
 // ---------- tasks ----------
@@ -557,6 +581,7 @@ async function memoryScreen() {
     rows.length ? el('ul', { class: 'list' }, rows.map((m) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, m.type === 'contact' ? `${m.text}: ${m.phone}` : m.type === 'city' ? `City for weather: ${m.text}` : m.type === 'look' ? `Look: ${m.text}` : m.text),
       el('button', { type: 'button', class: 'quiet', 'aria-label': `Forget ${m.text}`, onclick: async () => { await store.remove('memory', m.id); show('memory'); } }, 'Forget')))))
       : el('p', { class: 'empty' }, 'Nothing yet. Try "remember that I prefer short answers".'),
+    ...await notes.section(() => show('memory')),
     el('h2', {}, 'Skills'),
     skills.length ? el('ul', { class: 'list' }, skills.map((s) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, el('strong', {}, s.text), el('small', { class: 'steps' }, s.steps.join(' · '))),
       el('button', { type: 'button', class: 'quiet', 'aria-label': `Change ${s.text}`, onclick: () => openSkill({ id: s.id, name: s.text, steps: s.steps }) }, 'Change'),
@@ -733,6 +758,7 @@ document.documentElement.dataset.ready = 'yes';
 setTimeout(() => getSorter().catch(() => {}), 1500); // ready before the first command, so acting on it needs no wait
 alerts.autoCheck();
 paper.morning();
+notes.open();
 
 // The Android app can bring words in: spoken, or shared from another app.
 function fromPhone({ heard, shared, talk, problem }) {

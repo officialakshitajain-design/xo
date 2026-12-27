@@ -234,3 +234,18 @@ test('OFFLINE: every file the app needs is saved on the device', () => {
 test('UPDATES: the version people see is the version that is installed', () => {
   assert.equal(`xo-${read('core/version.js').match(/VERSION = '(\d+)'/)[1]}`, read('sw.js').match(/VERSION = '([^']+)'/)[1]);
 });
+
+test('INSIGHT: what XO notices is only words, and never leaves the device', () => {
+  // Noticing reads what it is given. It cannot act, store, go online or reach a brain.
+  for (const f of ['core/observe.js', 'core/deduce.js']) assert.ok(!imports(f).some((i) => /gate|actions|brain|agent|tiny/.test(i)), f);
+  assert.deepEqual(usedBy('core/observe.js'), ['core/deduce.js', 'ui/notes.js']);
+  assert.ok(!imports('ui/notes.js').some((i) => /gate|actions|runner|brain|adapters/.test(i)));
+  // A suggestion is sent from exactly one place, by a tap.
+  const notes = code('ui/notes.js');
+  assert.equal(notes.match(/command\(/g).length, 1);
+  assert.match(notes, /const send = \(say\) => \(\) => command\(say\)/);
+  for (const use of notes.match(/.*\bsend\(.*/g).filter((l) => !/const send/.test(l))) assert.match(use, /onclick: send\(/);
+  // The report is not saved in the chat, which is what a brain is given.
+  assert.match(code('ui/main.js'), /result\.private \? '\(I said what I had noticed\.\)' : live\.textContent/);
+  assert.equal(code('core/observe.js').match(/\bkind: '/g).length, code('core/observe.js').match(/\bbecause: /g).length, 'every remark carries its evidence');
+});

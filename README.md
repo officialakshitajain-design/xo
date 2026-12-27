@@ -57,6 +57,10 @@ needed for the next fair comparison.
 
 Known: in WebKitGTK the on-device model loads but does not answer. It is untested on a real iPad.
 
+## What XO notices
+
+XO counts habits and works out vague requests ("same for Vivek", "call her", "the usual") from the history on the device. Rules and limits are in `docs/insight.md`.
+
 ## Graphic design
 
 The Edit screen also makes graphics from words and a photo, and checks finished ones. See `docs/graphic-design.md`.
