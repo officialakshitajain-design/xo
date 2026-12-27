@@ -6,6 +6,7 @@ import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { ACTIONS, showTime } from '../core/actions.js';
 import { findContact } from '../core/names.js';
 import { createDeducer } from '../core/deduce.js';
+import { createTeacher } from '../core/teach.js';
 import { createGate } from '../core/gate.js';
 import { checkSkill } from '../core/skills.js';
 import { cleanWriting } from '../core/writer.js';
@@ -95,7 +96,19 @@ const getTrail = async () => {
 const noticing = () => store.get('noticing', true);
 const deducer = createDeducer({ getTrail, enabled: noticing });
 const notes = createNotes({ store, getTrail, enabled: noticing, because: deducer.because, command: (text) => command(text), onError: (error) => oops(error) });
+const teacher = createTeacher({
+  load: () => store.get('lesson', null),
+  save: (lesson) => store.set('lesson', lesson),
+  // Longer articles when the look-up can give them, or else the short fact, one sentence for each step.
+  article: async (topic) => {
+    if (!(await store.get('lookups', true))) return null;
+    if (lookup.article) return lookup.article({ topic, simple: true });
+    const fact = await lookup.fact({ topic });
+    return fact && { title: fact.source.replace(/^Wikipedia: /, ''), points: fact.text.split(/(?<=[.!?])\s+(?=\p{Lu})/u), source: fact.source, link: fact.link };
+  },
+});
 const agent = createAgent({
+  teacher,
   deduce: deducer.read,
   bulletins: { ...bulletins, allowed: alerts.allowed, check: alerts.check },
   gate, getBrain, env,
@@ -365,6 +378,7 @@ const AGAIN = ['skill_draft', 'skill_delete', 'post_draft', 'post_list', 'ads', 
 const viewOf = (result, text) => {
   if (result.type === 'skill_draft' && result.name) return null; // already saved
   if (result.type === 'write') return { type: 'write', writing: result.writing };
+  if (result.type === 'lesson') return { type: 'lesson', tries: result.tries, search: result.offerSearch, source: result.source, link: result.link };
   if (AGAIN.includes(result.type) || result.offerBulletins || result.offerSite || result.offerProfile || result.offerConnect || result.tries?.length || result.items?.length) return { type: 'again', text };
   if (result.type === 'screen') return { type: 'screen', screen: result.screen, words: result.words };
   if (result.type === 'build') return { type: 'build', words: result.words };
@@ -392,10 +406,13 @@ function viewPart(view, row) {
     const part = el('div', { class: 'offer' }, button('Show it again', () => { part.remove(); again(view.text, {}).catch(oops); }, false));
     return part;
   }
-  const part = el('div', { class: 'offer more' });
+  // Only the newest part of a lesson keeps its buttons, so an old answer cannot be tapped for a new question.
+  if (view.type === 'lesson') for (const old of feed.querySelectorAll('.offer.lesson')) old.remove();
+  const part = el('div', { class: view.type === 'lesson' ? 'offer more lesson' : 'offer more' });
   const now = (raw) => () => { try { part.after(act(raw)); } catch (error) { oops(error); } };
   if (view.source) part.append(el('p', { class: 'source' }, el('a', { href: /^https:\/\//.test(view.link) ? view.link : null, target: '_blank', rel: 'noopener' }, view.source)));
   if (Object.hasOwn(APPS, view.open ?? '')) part.append(button(`Open ${APPS[view.open].name}`, now({ kind: 'open_app', params: { app: view.open } }), false));
+  if (view.type === 'lesson') part.append(...(view.tries ?? []).slice(0, 8).map((t) => button(String(t.label), () => { command(t.say).catch(oops); }, false)));
   if (view.search) part.append(button('Google it', now({ kind: 'search', params: { query: view.search } }), false));
   if (view.apps) part.append(...['chatgpt', 'gemini', 'claude'].map((app) => button(`Ask ${APPS[app].name}`, now({ kind: 'hand_off', params: { app, task: view.apps } }), false)));
   return part;
@@ -476,7 +493,7 @@ async function showResult(result, live, asked, step = false) {
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
     if (result.offerProfile) feed.append(await profileCheck.card(result.offerProfile));
     if (result.type === 'noticing') await store.set('noticing', result.on);
-    if (result.tries?.length) feed.append(notes.tries(result.tries));
+    if (result.tries?.length && result.type !== 'lesson') feed.append(notes.tries(result.tries));
   }
   const view = viewOf(result, asked) ?? (result.private ? { type: 'again', text: asked } : null);
   const row = newRow({ role: 'assistant', content: result.remember ?? (result.private ? '(I said what I had noticed.)' : live.textContent), ...(view && { view }) });

@@ -18,10 +18,11 @@ import { readPostCommand } from './posts.js';
 import { readProfileCheck } from './profile.js';
 import { readSiteCheck } from './site.js';
 import { findSkill, readSkill } from './skills.js';
-import { acknowledges, asksWhatXoKnows, smallTalk } from './smalltalk.js';
+import { acknowledges, asksWhatXoKnows, inDanger, smallTalk } from './smalltalk.js';
 import { readDesign, rulesText } from './design-words.js';
 import { kindFor, readBuild } from './prototype.js';
 import { readStudio } from './studio.js';
+import { teaches } from './teach.js';
 import { needsTopic, readWriting } from './writer.js';
 import { readVideoCheck } from './video-findings.js';
 
@@ -52,13 +53,13 @@ const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do
 
 // True when only a brain such as Gemini could handle this message.
 export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
-const unknown = (text, sort, now) => !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+const unknown = (text, sort, now) => !teaches(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 // What the chat says above a piece of writing.
 const wrote = (writing) => ({ type: 'write', writing, by: 'commands', text: needsTopic(writing) ? 'Yes. What is it about? Pick one, or type it.' : 'Here you go. You can change any word.' });
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, deduce = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, deduce = null, teacher = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Puts back the person's own words where another person or app will read them.
   const inOwnWords = ({ kind, params }, heard) => {
     const next = { ...params };
@@ -146,6 +147,12 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const waitingTopic = step ? null : askedTopic;
       if (!step) askedTopic = null;
       const chat = smallTalk(text, now());
+      // While a lesson is open, an answer such as "danke" or a word such as "next" is for the teacher. Danger always comes first.
+      if (!step && !inDanger(text)) {
+        const isCommand = (t) => [t, heard.text].some((x) => readCommand(x, now()).type !== 'chat' || readLookup(x)?.kind === 'weather' || MY_TASKS.test(x.trim()));
+        const taught = await teacher?.follow(sentence, history, isCommand);
+        if (taught) return taught;
+      }
       if (chat) return { type: 'answer', text: chat, by: 'commands' };
       text = heard.text;
       const asked = /[\u0900-\u097f]/.test(sentence) ? sentence : text;
@@ -232,6 +239,9 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       let brain = null;
       let unsure = false;
       if (command.type === 'chat') {
+        // A strong brain, if the person added one, teaches more freely.
+        const lesson = !step && teacher && !(await getBrain().catch(() => null))?.canSuggest && (await teacher.start(sentence) ?? await teacher.start(text));
+        if (lesson) return lesson;
         const bulletin = bulletins && readBulletin(text);
         if (bulletin) return tell(text, bulletin, signal);
         if (waitingTopic && text.trim().split(/\s+/).length <= 12 && !isPlainQuestion(text)) return wrote({ ...waitingTopic, topic: text.trim().replace(/^(?:it(?:'s| is) )?(?:about|on)\s+/i, '').replace(/[.!]+$/, '') });
