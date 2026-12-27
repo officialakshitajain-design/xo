@@ -29,7 +29,7 @@ function covered({ canvas, lines }) {
   return out;
 }
 
-// opinion: { brain, setup, log }. openEditor(plan) opens the video tab with the settings filled in.
+// opinion: { brain, log }. openEditor(plan) opens the video tab with the settings filled in.
 export function createVideoCheck({ opinion, openEditor }) {
   return function check(file) {
     let stop = () => {};
@@ -43,7 +43,9 @@ export function createVideoCheck({ opinion, openEditor }) {
 
     const row = (f) => el('li', { class: f.level }, el('small', { class: 'level' }, LEVELS[f.level]), el('strong', {}, f.title), el('span', {}, f.why), el('span', {}, el('b', {}, 'Do this: '), f.fix));
 
-    function show(facts) {
+    async function show(facts) {
+      const hasBrain = Boolean(await opinion.brain().catch(() => null)); // offered only to a person who already added one
+      if (left) return;
       const { findings, good, measured, unchecked } = auditVideo(facts);
       const faults = findings.filter((f) => f.level !== 'maybe');
       const maybes = findings.filter((f) => f.level === 'maybe');
@@ -62,7 +64,7 @@ export function createVideoCheck({ opinion, openEditor }) {
         good.length > 0 && el('details', {}, el('summary', {}, `Already fine (${good.length})`), el('ul', { class: 'where' }, good.map((g) => el('li', {}, g)))),
         el('details', {}, el('summary', {}, 'What I measured'), el('dl', { class: 'measured' }, measured.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
         el('h2', {}, 'Not checked'), el('ul', { class: 'where' }, unchecked.map((u) => el('li', {}, u))),
-        facts.pictures && el('h2', {}, 'A second opinion'), facts.pictures && second].filter(Boolean));
+        hasBrain && facts.pictures && el('h2', {}, 'A second opinion'), hasBrain && facts.pictures && second].filter(Boolean));
       node.querySelector('h2').setAttribute('tabindex', '-1');
     }
 
@@ -72,11 +74,10 @@ export function createVideoCheck({ opinion, openEditor }) {
       const open = el('button', { type: 'button', onclick: async () => {
         open.disabled = true;
         try {
-          if (await opinion.brain()) await card(area, facts);
-          else area.replaceChildren(el('p', {}, 'This needs the free Gemini key.'), ...await opinion.setup(() => card(area, facts)));
+          await card(area, facts);
         } catch (error) { area.replaceChildren(problem(error.message)); }
       } }, 'Ask Gemini about the start and the story');
-      area.replaceChildren(el('p', { class: 'note' }, 'Gemini can say what it thinks of the start and the story. That is an opinion, not a measurement. Nothing is sent until you allow it.'), open);
+      area.replaceChildren(el('p', { class: 'note' }, 'Gemini can say what it thinks of the start and the story. That is an opinion, not a measurement. You see what is sent first.'), open);
     }
 
     async function card(area, facts) {
@@ -89,14 +90,14 @@ export function createVideoCheck({ opinion, openEditor }) {
       const about = el('input', { type: 'text', maxLength: 200, placeholder: 'A quick recipe for busy mothers' });
       const sound = el('input', { type: 'checkbox' });
       const size = pictures.reduce((s, p) => s + p.blob.size, 0);
-      const box = el('section', { class: 'permission', 'aria-label': 'Permission needed' },
-        el('p', { class: 'asks' }, 'XO needs your permission'), el('h3', {}, `Send these ${pictures.length} pictures to Google's Gemini?`),
+      const box = el('section', { class: 'permission', 'aria-label': 'What Gemini gets' },
+        el('p', { class: 'asks' }, 'You choose what is sent'), el('h3', {}, `Send these ${pictures.length} pictures to Google's Gemini?`),
         el('div', { class: 'sent' }, pictures.map((p) => el('img', { src: link(p.blob), alt: `Your video at ${clock(p.time)}` }))),
         el('label', {}, el('span', {}, 'What is it about, and for whom? (optional, also sent)'), about),
         hears && el('label', { class: 'check' }, sound, el('span', {}, `Also send the first ${seconds} seconds of sound, so Gemini can hear what is said`)),
         el('p', { class: 'note' }, `Only these small pictures (${Math.max(1, Math.round(size / 1000))} KB) and the length of the video are sent. The video itself, its name and this report are not. On the free tier Google may use what it gets to improve its products, and people may look at it. Do not send private videos, or people who would not want this.`),
-        el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => allow() }, 'Allow and send'),
-          el('button', { type: 'button', onclick: () => { opinion.log({ decision: 'refused', title: 'Ask Gemini about a video', worked: true }).catch(() => {}); askArea(area, facts); } }, "Don't allow")));
+        el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', onclick: () => allow() }, 'Send'),
+          el('button', { type: 'button', onclick: () => { opinion.log({ decision: 'refused', title: 'Ask Gemini about a video', worked: true }).catch(() => {}); askArea(area, facts); } }, 'Cancel')));
       area.replaceChildren(box);
       box.scrollIntoView({ block: 'nearest' });
 
@@ -109,7 +110,7 @@ export function createVideoCheck({ opinion, openEditor }) {
         let sent = false;
         try {
           const brain = await opinion.brain();
-          if (!brain) throw new Error('The Gemini key is missing. Add it in Settings.');
+          if (!brain) throw new Error('The optional Gemini brain is switched off.');
           const media = await Promise.all(pictures.map(async (p) => ({ type: 'image/jpeg', data: await toBase64(p.blob) })));
           const heard = withSound ? (await sampleVideo(file, { times: [], longest: 32, soundSeconds: SOUND_SECONDS })).sound : null;
           if (heard) media.push({ type: 'audio/wav', data: await toBase64(heard) });

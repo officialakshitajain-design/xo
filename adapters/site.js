@@ -82,8 +82,8 @@ export function createSiteReader({ fetch = (...a) => globalThis.fetch(...a) } = 
       const { status, body } = await ask(`${SPEED}?${query}`, { signal, seconds: 150, headers: { 'x-goog-api-key': key } });
       if (status === 200 && body?.lighthouseResult) return body.lighthouseResult;
       const said = JSON.stringify(body?.error ?? '');
-      if (/API_KEY_INVALID|API key not valid|API key expired/i.test(said)) throw Object.assign(new Error('Google did not accept that key. Copy it again and paste it here.'), { badKey: true });
-      if (status === 403) throw Object.assign(new Error('That key is not allowed to use PageSpeed Insights. Make one with the steps here.'), { badKey: true });
+      if (/API_KEY_INVALID|API key not valid|API key expired/i.test(said)) throw Object.assign(new Error('Google did not accept the saved speed key. You can change or remove it in Settings.'), { badKey: true });
+      if (status === 403) throw Object.assign(new Error('The saved speed key is not allowed to test pages. You can change or remove it in Settings.'), { badKey: true });
       if (status === 429) throw new Error('Google\'s free test limit is used up for now. Try again later.');
       if (status === 0) throw new Error('Google\'s speed test did not answer. Check your internet connection and try again.');
       throw new Error('Google could not test that page. Try again in a few minutes.');

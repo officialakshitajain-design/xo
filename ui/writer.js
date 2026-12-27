@@ -2,8 +2,8 @@
 import { KINDS, LENGTHS, needsTopic, TOPICS, versions, writeIt } from '../core/writer.js';
 import { el } from './dom.js';
 
-// copy(text) gives a Copy button. ask(raw) gives a permission card. onChange keeps the choices with the chat.
-export function writingCard(start, { copy, ask, onChange = () => {} }) {
+// copy(text) gives a Copy button. act(raw) does something at once and gives the card that says so. onChange keeps the choices with the chat.
+export function writingCard(start, { copy, act, onChange = () => {} }) {
   let w = { ...start };
   const box = el('section', { class: 'writing', 'aria-label': KINDS[w.kind] });
   const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
@@ -28,7 +28,7 @@ export function writingCard(start, { copy, ask, onChange = () => {} }) {
       el('div', { class: 'buttons' }, copy(() => text.value),
         versions(w) > 1 && button('Another version', () => change({ version: (w.version ?? 0) + 1 })),
         !['hashtags', 'bio'].includes(w.kind) && button(w.hi ? 'In English' : 'In Hinglish', () => change({ hi: !w.hi })),
-        w.kind === 'note' && button('Send on WhatsApp', () => { try { sending.replaceChildren(ask({ kind: 'whatsapp', params: { to: '', message: text.value } })); sending.scrollIntoView({ block: 'nearest' }); } catch (error) { sending.replaceChildren(el('p', { class: 'problem', role: 'alert' }, error.message)); } }),
+        w.kind === 'note' && button('Send on WhatsApp', () => { try { sending.replaceChildren(act({ kind: 'whatsapp', params: { to: '', message: text.value } })); sending.scrollIntoView({ block: 'nearest' }); } catch (error) { sending.replaceChildren(el('p', { class: 'problem', role: 'alert' }, error.message)); } }),
         w.kind === 'script' && el('select', { 'aria-label': 'Length', onchange: (e) => change({ seconds: Number(e.target.value) }) }, LENGTHS.map((s) => el('option', { value: s, selected: s === w.seconds }, `${s} seconds`)))),
       /\[[^\]]+\]/.test(text.value) && el('p', { class: 'note' }, 'Fill in the parts in [brackets].'),
       points && el('details', { open: Boolean(w.points) }, el('summary', {}, 'Use my own points'), points, button('Write it with these', () => change({ points: points.value, version: 0 }))),

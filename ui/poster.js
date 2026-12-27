@@ -21,7 +21,7 @@ async function setup(poster, refresh) {
   return el('details', { class: 'steps' }, el('summary', {}, 'Set up the posting script'),
     el('p', {}, el('strong', {}, 'Know this first. '), 'The script holds a Meta key that can post on Instagram in your name. Anyone who can open your Google account or this script could use it. With the permissions below it cannot spend money on ads, read your messages or change your password. To stop it at any time, delete the system user in Meta Business settings.'),
     el('ol', {},
-      el('li', {}, 'First do steps 1 to 3 of "Set up Meta ads" above. They link your account and make your app. Then, in ', away('https://business.facebook.com/settings', 'Meta Business settings'), ', add a system user only for this, called XO posting. Assign it your Page, your Instagram account and your app. Generate a token that never expires, with only: ', el('code', {}, PERMISSIONS)),
+      el('li', {}, 'In the Instagram app, switch to a Creator or Business account and link it to your Facebook Page. Create an app at ', away('https://developers.facebook.com/apps/creation/', 'Meta for Developers'), ' and connect it to your business. Then, in ', away('https://business.facebook.com/settings', 'Meta Business settings'), ', add a system user only for this, called XO posting. Assign it your Page, your Instagram account and your app. Generate a token that never expires, with only: ', el('code', {}, PERMISSIONS)),
       el('li', {}, 'Open ', away('https://script.google.com/home/projects/create', 'a new Google script'), ', delete what is there, and paste this:', copyBox('Script', code)),
       el('li', {}, 'In Project Settings, tick "Show appsscript.json". Open that file in the editor and replace everything with this:', copyBox('Settings file', manifest)),
       el('li', {}, 'In Project Settings, under Script properties, add ', el('code', {}, 'META_KEY'), ' with the token from step 1.'),
@@ -35,7 +35,7 @@ export async function posterSettings(poster, { refresh, notice }) {
   const now = await poster.status();
   const box = el('div', { class: 'connectors' }, el('h3', {}, 'Post reels at a set time'));
   if (!now.on) {
-    box.append(el('p', {}, 'Optional, free and new: not yet tried with a real account. A small script in your own Google account can post a reel at the time you choose, even with every device off. You allow each reel first. It takes reels up to 45 MB. Photos need Instagram\'s own scheduler.'), await setup(poster, refresh));
+    box.append(el('p', {}, 'Optional, free and new: not yet tried with a real account. A small script in your own Google account can post a reel at the time you choose, even with every device off. Only reels you schedule go out. It takes reels up to 45 MB. Photos need Instagram\'s own scheduler.'), await setup(poster, refresh));
     return box;
   }
   const code = el('div');
@@ -46,7 +46,7 @@ export async function posterSettings(poster, { refresh, notice }) {
 }
 
 // The reels in the script, from any device. `sync` tells the plan how each one ended.
-export function waitingPart(poster, { ask, sync, onError, refresh }) {
+export function waitingPart(poster, { act, sync, onError, refresh }) {
   const stop = new AbortController();
   const list = el('div', { class: 'linked' }, el('p', { class: 'note' }, 'Asking your script…'));
   poster.read.posts({}, stop.signal).then(async (posts) => {
@@ -55,7 +55,7 @@ export function waitingPart(poster, { ask, sync, onError, refresh }) {
       const area = el('div');
       const title = p.caption.split('\n')[0].slice(0, 80) || p.name;
       return el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, el('strong', {}, title), el('small', {}, `${WAITING[p.state] ?? 'Unknown'} · ${showTime(p.when)} · @${p.username}`), p.note && el('small', {}, p.note)),
-        ['waiting', 'preparing', 'ready'].includes(p.state) && el('button', { type: 'button', class: 'quiet', 'aria-label': `Cancel ${title}`, onclick: () => { try { area.replaceChildren(ask({ kind: 'post_cancel', params: { id: p.id, what: title, when: p.when } }, null, refresh)); } catch (error) { onError(error); } } }, 'Cancel')), area);
+        ['waiting', 'preparing', 'ready'].includes(p.state) && el('button', { type: 'button', class: 'quiet', 'aria-label': `Cancel ${title}`, onclick: () => { try { area.replaceChildren(act({ kind: 'post_cancel', params: { id: p.id, what: title, when: p.when } }, null, refresh)); } catch (error) { onError(error); } } }, 'Cancel')), area);
     })) : el('p', { class: 'empty' }, 'No reel is waiting.'));
   }).catch((error) => { if (error.name !== 'AbortError') list.replaceChildren(el('p', { class: 'problem', role: 'alert' }, `${error.message} Reels already scheduled still go out.`)); });
   list.leave = () => stop.abort();

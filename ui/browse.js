@@ -26,7 +26,7 @@ export function createBrowse({ link, getBrain, platform }) {
     };
     try {
       const brain = plan.mode === 'goal' ? await getBrain() : null;
-      if (plan.mode === 'goal' && !brain?.canSuggest) throw new Error('This task needs the Gemini or Ollama brain.');
+      if (plan.mode === 'goal' && !brain?.canSuggest) throw new Error('I can\'t plan an open task like that by myself. Give me exact steps, such as "open example.com and click Contact".');
       const result = await link.use({ brain: plan.mode === 'goal', sites: plan.sites, signal: control.signal }, (hands) => runBrowse(plan, { hands, onStep, brain, signal: control.signal }));
       finish('XO has finished in your browser', result.text);
     } catch (error) {

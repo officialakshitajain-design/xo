@@ -1,5 +1,5 @@
 // Sharing to Instagram, and the changes XO can make in Meta ads. Merged into the list in actions.js.
-// None has an `always`: sharing and anything about ad money must ask every time.
+// The person's tap is the go-ahead. Ads are switched off, because XO must never cost money.
 // `internal` keeps them from brains. Only the Posts screen suggests them.
 
 import { money, readAmount } from './ads.js';
@@ -32,6 +32,8 @@ export function metaActions({ clean, need, toDate, showTime }) {
       note: () => 'XO copies the caption and your device asks where to send the file. Choose Instagram and paste the caption. Nothing is public until you press Share there.',
     },
     post_schedule: {
+      asks: (p, now) => { const minutes = (new Date(p.when) - now) / 60000; return minutes < 30 || minutes > 30 * 1440; },
+      yes: 'Post it then',
       about: 'Post a reel at a set time.', args: {}, required: ['when'], internal: true, connector: 'instagram',
       check: (p) => {
         if (!/^[\w-]{8,64}$/.test(p.id ?? '') || !/^[0-9a-f]{64}$/.test(p.sha256 ?? '') || !(p.size > 0)) throw new Error('Choose the reel again.');
@@ -55,6 +57,7 @@ export function metaActions({ clean, need, toDate, showTime }) {
       done: 'Cancelled. It will not be posted',
     },
     ad_draft: {
+      asks: true,
       about: 'Prepare a paused ad.', args: {}, required: ['budget'], internal: true, connector: 'ads',
       check: (p) => {
         if (p.special === 'yes') throw new Error('Meta has special rules for these ads. Please make this one in Ads Manager.');
@@ -76,6 +79,7 @@ export function metaActions({ clean, need, toDate, showTime }) {
       done: 'The ad is ready and paused',
     },
     ad_start: {
+      asks: true,
       about: 'Start an ad.', args: {}, required: ['campaign'], internal: true, connector: 'ads',
       check: (p) => ({
         campaign: number(p.campaign, 'That ad'), adset: number(p.adset, 'That ad'), ads: need(String(p.ads ?? '').split(',').filter((id) => /^\d{3,40}$/.test(id)).join(','), 'The ad inside this campaign'),
@@ -99,6 +103,7 @@ export function metaActions({ clean, need, toDate, showTime }) {
       done: 'Paused',
     },
     ad_budget: {
+      asks: true,
       about: 'Change the budget of an ad.', args: {}, required: ['campaign', 'budget'], internal: true, connector: 'ads',
       check: (p) => ({
         campaign: number(p.campaign, 'That ad'), holder: number(p.holder, 'That budget'), name: line(p.name, 120), currency: currency(p.currency),

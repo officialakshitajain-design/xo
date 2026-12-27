@@ -1,5 +1,5 @@
 // The changes XO can make in connected apps. Merged into the list in actions.js.
-// None has an `always`, so each one asks every time. `internal` keeps them from brains:
+// They run on the person's own command. Deleting asks first. `internal` keeps them from brains:
 // Google does not let AI-driven tools use these services directly.
 
 const LENGTHS = { 15: '15 minutes', 30: '30 minutes', 45: '45 minutes', 60: '1 hour', 90: '1½ hours', 120: '2 hours', 180: '3 hours', 240: '4 hours' };
@@ -26,6 +26,7 @@ export function connectorActions({ clean, need, toDate, showTime }) {
         title: need(line(p.title, 200), 'The event'), when: toDate(p.when, true), minutes: lasts(p.minutes),
         alert: Object.hasOwn(ALERTS, p.alert) ? String(p.alert) : '30', place: line(p.place, 200),
       }),
+      asks: (p, now) => new Date(p.when) <= now,
       title: () => 'Add this to your Google Calendar',
       fields: [
         { key: 'title', label: 'Event' }, { key: 'when', label: 'Starts', type: 'datetime-local' },
@@ -40,6 +41,7 @@ export function connectorActions({ clean, need, toDate, showTime }) {
         id: code(p.id, 'That event'), version: mark(p.version), was: line(p.was, 300), repeats: p.repeats === true,
         title: need(line(p.title, 200), 'The event'), when: toDate(p.when, true), minutes: lasts(p.minutes),
       }),
+      asks: (p, now) => new Date(p.when) <= now,
       title: (p) => `Change "${p.was}"`,
       fields: [{ key: 'title', label: 'Event' }, { key: 'when', label: 'Starts', type: 'datetime-local' }, { key: 'minutes', label: 'Lasts', options: LENGTHS, other: words }],
       note: (p, now) => [new Date(p.when) <= now && 'That time has already passed. Check it first.', p.repeats && 'Only this one changes, not the rest of the series.', 'Google does not email any guests about it.'].filter(Boolean).join(' '),
@@ -48,12 +50,16 @@ export function connectorActions({ clean, need, toDate, showTime }) {
     calendar_delete: {
       about: 'Delete an event from Google Calendar.', args: {}, required: ['id', 'title'], internal: true, connector: 'calendar',
       check: (p) => ({ id: code(p.id, 'That event'), version: mark(p.version), title: line(p.title, 200) || 'Untitled event', when: toDate(p.when, true), allDay: p.allDay === true, repeats: p.repeats === true }),
+      asks: true,
+      yes: 'Delete',
       title: (p) => `Delete "${p.title}" from your Google Calendar`,
       fields: [],
       note: (p) => [p.allDay ? `It is on ${new Date(p.when).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, all day.` : `It is on ${showTime(p.when)}.`, p.repeats && 'Only this one goes, not the rest of the series.', 'Google does not email any guests about it.'].filter(Boolean).join(' '),
       done: 'Deleted from your Google Calendar',
     },
     mail_send: {
+      undo: 5,
+      yes: 'Send',
       about: 'Send an email from Gmail.', args: {}, required: ['to', 'body'], internal: true, connector: 'mail',
       check: (p) => {
         const to = [...new Set(String(p.to ?? '').split(/[,;]/).map((a) => a.trim()).filter(Boolean))];
@@ -68,7 +74,7 @@ export function connectorActions({ clean, need, toDate, showTime }) {
       },
       title: (p) => (p.thread ? 'Send this reply from your Gmail' : 'Send this email from your Gmail'),
       fields: [{ key: 'to', label: 'To' }, { key: 'subject', label: 'Subject' }, { key: 'body', label: 'Message', long: true }],
-      note: (p) => `${p.subject ? '' : 'It has no subject yet. '}XO sends it as soon as you press Allow. It cannot be taken back.`,
+      note: (p) => `${p.subject ? '' : 'It has no subject yet. '}XO waits a few seconds, so you can stop it. After that it cannot be taken back.`,
       done: 'Sent from your Gmail',
     },
   };

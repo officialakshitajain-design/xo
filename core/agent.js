@@ -1,5 +1,6 @@
 // Decides what to do with a message: a built-in command first, then the chosen brain.
-// It can only suggest actions through the gate. It has no way to run one.
+// It can only suggest actions through the gate. It has no way to run one. `unsure` marks a guess, which
+// the screen asks about. Everything else is the person's own command, and runs at once.
 
 import { toolList } from './actions.js';
 import { APPS } from './apps.js';
@@ -9,6 +10,7 @@ import { readBrowse } from './browse.js';
 import { readCommand } from './commands.js';
 import { everydayReply, rephrase } from './everyday.js';
 import { readConnectorCommand } from './connector-commands.js';
+import { hear } from './hindi.js';
 import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
 import { asksForPaper } from './paper.js';
@@ -25,7 +27,7 @@ import { readVideoCheck } from './video-findings.js';
 const HISTORY = 12;
 
 export const rules = (now, facts = []) => `You are XO, a personal assistant. Always answer in English, even when the person writes in Hindi or Hinglish. Be brief, direct and honest. If you are not sure of a fact, say so.
-You cannot see the internet, apps, files or messages. To search, open an app, prepare a WhatsApp message, set a reminder or hand a task to another AI, call the matching tool. Calling a tool only suggests the action. The person must allow it, so never say it is done.
+You cannot see the internet, apps, files or messages. To search, open an app, prepare a WhatsApp message, set a reminder or hand a task to another AI, call the matching tool. Call a tool only when the person asked for exactly that, because XO does it at once. Never say it is done; XO shows that.
 The time now is ${now.toString()}.${facts.length ? `\nThings this person asked you to remember:\n${facts.map((f) => `- ${f}`).join('\n')}` : ''}`;
 
 const NO_BRAIN = 'I can\'t answer that one by myself. I can search for it, or hand it to an AI app you already have.';
@@ -48,7 +50,7 @@ const SURE = 0.8;
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (said, sort = null, now = new Date()) => !smallTalk(said, now) && !everydayReply(said) && unknown(rephrase(said), sort, now);
+export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
 const unknown = (text, sort, now) => !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
@@ -56,8 +58,20 @@ const unknown = (text, sort, now) => !readSiteCheck(text) && !readWriting(text) 
 const wrote = (writing) => ({ type: 'write', writing, by: 'commands', text: needsTopic(writing) ? 'Yes. What is it about? Pick one, or type it.' : 'Here you go. You can change any word.' });
 
 export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
-  // Fills in a number the person used before. The card still shows it for checking.
-  const suggest = async (raw) => {
+  // Puts back the person's own words where another person or app will read them.
+  const inOwnWords = ({ kind, params }, heard) => {
+    const next = { ...params };
+    for (const key of ['message', 'title', 'task']) if (next[key]) next[key] = heard.own(next[key]);
+    if (next.query && /[\u0900-\u097f]/.test(next.query)) next.query = heard.own(next.query);
+    if (['whatsapp', 'call'].includes(kind) && next.to) next.to = heard.spelt(next.to);
+    return { kind, params: next };
+  };
+
+  // Fills in a number the person used before. The card still shows it.
+  const suggest = async (said, heard = null) => {
+    const raw = heard ? inOwnWords(said, heard) : said;
+    const numbered = ['whatsapp', 'call'].includes(raw.kind) && !raw.params?.phone && /^(.*?)\s+(?:(?:on|at|pe|par|ka)\s+)?(\+?\d[\d\s-]{8,}\d)$/i.exec(raw.params?.to ?? '');
+    if (numbered) return gate.suggest({ ...raw, params: { ...raw.params, to: numbered[1], phone: numbered[2] } });
     if (['whatsapp', 'call'].includes(raw.kind) && raw.params?.to && !raw.params.phone) {
       const phone = await findPhone(raw.params.to);
       if (phone) return gate.suggest({ ...raw, params: { ...raw.params, phone } });
@@ -68,15 +82,14 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
   let askedTopic = null; // set after "What is it about?", so the next message can be just "coffee"
   let askedCity = null; // set after "Which city?", so the next message can be just "Delhi"
 
-  // Facts and weather from the internet, once the person has turned look-ups on.
-  async function look(text, asked, { signal, lookups }) {
+  // Facts and weather from the internet, unless the person switched look-ups off.
+  async function look(text, asked, signal) {
     const wanted = asked.topic || asked.kind !== 'weather' ? asked : { ...asked, topic: await getCity() };
     if (!wanted.topic) {
       askedCity = wanted;
       return { type: 'answer', text: 'For which city?', by: 'lookup' };
     }
-    if (lookups === 'no') return wanted.kind === 'weather' ? { type: 'answer', text: 'Okay, I did not look it up.', by: 'lookup', offerSearch: text } : null;
-    if (lookups !== 'once' && !(await lookup.allowed())) return { type: 'answer', text: 'I can look this up for you.', by: 'lookup', offerLookup: { question: text, wanted } };
+    if (!(await lookup.allowed())) return wanted.kind === 'weather' ? { type: 'answer', text: 'Looking things up is switched off in Settings.', by: 'lookup', offerSearch: text } : null;
     try {
       const found = await lookup[wanted.kind](wanted, signal);
       if (found) return { type: 'answer', by: 'lookup', ...found, ...(wanted.answersCity && { rememberCity: wanted.topic }) };
@@ -87,10 +100,10 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
     }
   }
 
-  // News, official warnings and this day in history, once the person has allowed them.
+  // News, official warnings and this day in history, unless the person switched them off.
   // The headlines travel in `items`, which is only shown: it is never saved to the chat or given to a brain.
   async function tell(text, wanted, signal) {
-    if (!(await bulletins.allowed())) return { type: 'answer', text: wanted.kind === 'danger' ? 'I can check official warnings for you.' : 'I can get this for you.', by: 'bulletins', offerBulletins: text };
+    if (!(await bulletins.allowed())) return { type: 'answer', text: 'News and warnings are switched off.', by: 'bulletins', offerBulletins: text };
     if (wanted.kind === 'danger') return { type: 'answer', by: 'bulletins', ...(await bulletins.check(signal)) };
     if (wanted.kind === 'news') return { type: 'answer', by: 'bulletins', ...newsReport(await bulletins.news(wanted.topic, signal), wanted.topic, now().getTime()), ...(wanted.topic && { offerSearch: `${wanted.topic} news` }) };
     try {
@@ -116,19 +129,16 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
   }
 
   return {
-    async handle(sentence, history = [], { onText, signal, lookups, wanted: chosen, step = false } = {}) {
+    async handle(sentence, history = [], { onText, signal, step = false } = {}) {
+      const heard = hear(sentence);
       let text = sentence;
-      if (chosen) { // the person just answered the look-up card
-        const found = await look(text, chosen, { signal, lookups });
-        if (found) return found;
-      }
       // `step` marks a line of a skill. A step cannot start, teach or delete a skill.
       if (!step) {
         const skills = await getSkills();
-        const about = readSkill(text, skills);
+        const about = readSkill(text, skills) ?? readSkill(heard.text, skills);
         if (about?.type === 'skill_list') return { type: 'answer', by: 'commands', text: skills.length ? `Your skills:\n${skills.map((s) => `• ${s.text}: ${s.steps.join(', ')}`).join('\n')}` : 'You have not taught me a skill yet. Try: "When I say morning routine, show my tasks, tell me the weather and open WhatsApp".' };
         if (about) return about;
-        const skill = findSkill(text, skills);
+        const skill = findSkill(text, skills) ?? findSkill(heard.text, skills);
         if (skill) return { type: 'skill', skill };
       }
 
@@ -136,9 +146,11 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (!step) askedTopic = null;
       const chat = smallTalk(text, now());
       if (chat) return { type: 'answer', text: chat, by: 'commands' };
+      text = heard.text;
+      const asked = /[\u0900-\u097f]/.test(sentence) ? sentence : text;
 
       // What was said stays in the chat. From here on XO works with the same request in words it knows.
-      const everyday = chosen ? null : everydayReply(text, { tasks: await getTasks(), facts: await getFacts() });
+      const everyday = everydayReply(text, { tasks: await getTasks(), facts: await getFacts() });
       if (everyday) return { type: 'answer', by: 'commands', ...everyday, ...(everyday.search && { offerSearch: everyday.search }), ...(everyday.open && !(APPS[everyday.open].appleOnly && env.platform !== 'ios') && { offerOpen: everyday.open }) };
       text = rephrase(text);
       if (text !== sentence) {
@@ -155,7 +167,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
 
       // XO writes everyday things itself. A strong brain, if the person added one, writes them better.
       const writing = readWriting(text);
-      if (writing?.kind === 'caption') return { type: 'post_draft', write: Boolean(writing.topic), draft: { text: writing.topic, hi: writing.hi }, by: 'commands' };
+      if (writing?.kind === 'caption') return { type: 'post_draft', write: Boolean(writing.topic), draft: { text: heard.own(writing.topic), hi: writing.hi }, by: 'commands' };
       if (writing && !(await getBrain().catch(() => null))?.canSuggest) {
         if (needsTopic(writing) && !step) askedTopic = writing;
         return wrote(writing);
@@ -164,11 +176,11 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       // "Test my website" opens it in the browser when the add-on is there. Anything about Google goes to the website check.
       const tests = readBrowse(text)?.mode === 'test' && /\btest\b/i.test(text) && !/\b(?:seo|speed|google|rank\w*)\b/i.test(text);
       const site = readSiteCheck(text);
-      if (site && !(tests && await browser?.version())) return { type: 'answer', by: 'commands', text: site.address ? 'I can check that page. Look at the address first.' : 'I can check your website. Which page?', offerSite: site };
+      if (site && !(tests && await browser?.version())) return { type: 'answer', by: 'commands', text: site.address ? 'Checking that page now.' : 'I can check your website. Which page?', offerSite: site };
 
-      // Building happens on its own screen, which the person opens with a tap. Its code never enters the chat.
-      const build = !writing && readBuild(text);
-      if (build) return { type: 'build', words: build.words, by: 'commands', text: build.words ? 'Yes. I will build it on the Build screen, where you can use it and change it.' : 'Your prototypes are on the Build screen.' };
+      // Building happens on its own screen, which opens at once. Its code never enters the chat.
+      const build = !writing && (readBuild(sentence) ?? readBuild(text));
+      if (build) return { type: 'build', words: build.words, by: 'commands', text: build.words ? 'I am building it on the Build screen, where you can use it and change it.' : 'Your prototypes are on the Build screen.' };
 
       if (asksWhatXoKnows(text)) {
         const facts = await getFacts();
@@ -179,7 +191,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         const open = (await getTasks()).filter((t) => !t.done).slice(-20);
         return { type: 'answer', text: open.length ? `Your open tasks:\n${open.map((t) => `• ${t.title}`).join('\n')}` : 'You have no open tasks. Say "add task ..." to add one.', by: 'commands' };
       }
-      // Photo and video editing happens on its own screen, which the person opens with a tap.
+      // Photo and video editing happens on its own screen, which opens at once.
       const design = readDesign(text);
       if (design?.kind === 'design_rules') return { type: 'answer', text: `${rulesText()}\nTo use them, say "make a poster for ..." or "check my poster".`, by: 'lessons' };
       if (design) return { type: 'screen', screen: design.screen, words: design.words, text: design.screen === 'design' ? 'Yes. I will put your words into a few finished designs. You can add a photo there.' : 'Yes. Choose the graphic, and I will tell you what to change and why.', by: 'commands' };
@@ -197,6 +209,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (inBrowser) return inBrowser;
 
       let command = readCommand(text, now());
+      if (command.type === 'chat' && text !== sentence) command = readCommand(sentence, now());
       let by = 'commands';
       let brain = null;
       let unsure = false;
@@ -207,10 +220,10 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         brain = await getBrain();
         const city = step ? null : askedCity;
         if (!step) askedCity = null;
-        const wanted = lookup && !chosen && (readLookup(text) ?? readHistory(text) ?? (city && text.trim().split(/\s+/).length <= 4 ? { ...city, topic: text.trim(), answersCity: true } : null));
+        const wanted = lookup && (readLookup(text) ?? readHistory(text) ?? (city && text.trim().split(/\s+/).length <= 4 ? { ...city, topic: text.trim(), answersCity: true } : null));
         // A strong brain explains facts better, but no brain here can see today's weather.
         if (wanted && (wanted.kind === 'weather' || !brain || brain.id === 'device')) {
-          const found = await look(text, wanted, { signal, lookups });
+          const found = await look(text, wanted.topic ? { ...wanted, topic: /[\u0900-\u097f]/.test(wanted.topic) ? heard.spelt(wanted.topic) : wanted.topic } : wanted, signal);
           if (found) return found;
         }
         // An app XO knows, but not this step: a brain may know it, otherwise say what XO can teach.
@@ -219,14 +232,15 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         // XO's own small brain sorts what the commands missed. Gemini and Ollama do this themselves.
         const sorts = getSorter && (!brain || brain.sort) && !isPlainQuestion(text);
         if (sorts) {
-          const form = (await getSorter())(text);
-          command = readIntent(form, text, now());
+          const form = (await getSorter())(asked);
+          command = readIntent(form, sentence, now());
           if (command.type !== 'chat') {
             by = 'tiny';
-            unsure = form.sure < SURE;
+            // A guess about another person is always checked first, however sure it is.
+            unsure = form.sure < SURE || ['whatsapp', 'call'].includes(command.action?.kind);
           }
         }
-        if (!brain && command.type === 'chat') return { type: 'answer', text: NO_BRAIN, by, offerApps: text, offerSearch: text };
+        if (!brain && command.type === 'chat') return { type: 'answer', text: NO_BRAIN, by, offerApps: asked, offerSearch: asked };
         // A small model cannot call tools reliably, but it can sort a sentence.
         if (!sorts && brain?.sort && !isPlainQuestion(text)) {
           command = readIntent(await brain.sort(text, { signal }), text, now());
@@ -235,13 +249,13 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       }
       if (unsure && command.type === 'task') return { type: 'answer', text: `Did you mean a task? If so, say "add task ${command.title}".`, by, offerSearch: text };
       if (unsure && command.type === 'remember') return { type: 'answer', text: `Should I remember that? If so, say "remember that ${command.fact}".`, by };
-      if (command.type === 'task') return { type: 'task', title: command.title };
-      if (command.type === 'remember') return { type: 'remember', fact: command.fact };
+      if (command.type === 'task') return { type: 'task', title: heard.own(command.title) };
+      if (command.type === 'remember') return { type: 'remember', fact: heard.own(command.fact) };
       if (command.type === 'unknown_app') return { type: 'answer', text: cannotOpen(command.name, env), by, offerSearch: command.name };
       if (command.type === 'ask') return { type: 'answer', text: command.text, by };
       if (command.type === 'action') {
         try {
-          return { type: 'request', requests: [await suggest(command.action)], text: unsure ? 'I am not sure I understood. Is this what you want?' : '', by, unsure };
+          return { type: 'request', requests: [await suggest(command.action, heard)], text: '', by, unsure };
         } catch (error) {
           return { type: 'answer', text: error.message, by };
         }
@@ -256,8 +270,9 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       } catch (error) {
         if (error.name === 'AbortError') throw error;
         // The brain is busy, offline or its free limit is used up. XO still does what it can.
-        if (writing) return { ...wrote(writing), text: `${error.message} So I wrote this one myself.` };
-        return { type: 'answer', text: error.message, by: brain.id, offerApps: text, offerSearch: text };
+        if (writing) return { ...wrote(writing), text: 'I wrote this one myself.' };
+        // Never about a key: the extra brain is optional, and this works without it.
+        return { type: 'answer', text: error.status ? NO_BRAIN : `${error.message} ${NO_BRAIN}`, by: 'commands', offerApps: asked, offerSearch: asked };
       }
 
       const requests = [];

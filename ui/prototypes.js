@@ -42,6 +42,7 @@ export function createPrototypes({ store, newRow, getBrain, share, platform, onE
       }
     }
     const say = (status, text, ...more) => status.replaceChildren(el('span', {}, text), ...more.filter(Boolean));
+    const NONE = 'None of my ready-made ones fits that, and I can\'t write new code by myself. Pick the closest one below and change it. You can also paste code from an AI app you have, under "Use code from somewhere else".';
     const OTHER_AI = 'You can also ask an AI app you have for "one complete HTML file", and paste it under "Use code from somewhere else".';
 
     // ---------- the list ----------
@@ -65,7 +66,7 @@ export function createPrototypes({ store, newRow, getBrain, share, platform, onE
         const writer = await coder();
         if (!writer) {
           if (kind) { await ready(kind, said); return; }
-          say(status, `None of my ready-made ones fits that, and I can't write new code by myself. Pick the closest one below and change it. ${OTHER_AI}`);
+          say(status, NONE);
           return;
         }
         go.disabled = true;
@@ -74,7 +75,8 @@ export function createPrototypes({ store, newRow, getBrain, share, platform, onE
           if (html && !gone) await keep(newRow({ type: 'prototype', text: titleOf(html, said), spec: null, html, before: [], data: '{}', fresh: true }));
         } catch (error) {
           if (gone) return;
-          say(status, error.message, kind && el('div', { class: 'offer' }, button(`Use the ready-made ${KINDS[kind].name.toLowerCase()}`, () => ready(kind, said).catch(onError))));
+          if (error.status && kind) await ready(kind, said); // the extra brain is not answering, so XO does it by itself
+          else say(status, error.status ? NONE : error.message, kind && el('div', { class: 'offer' }, button(`Use the ready-made ${KINDS[kind].name.toLowerCase()}`, () => ready(kind, said).catch(onError))));
         } finally { go.disabled = false; }
       };
 
@@ -90,7 +92,7 @@ export function createPrototypes({ store, newRow, getBrain, share, platform, onE
         el('p', {}, 'Describe a small page or app. XO builds it here, shows it working, and changes it when you ask.'),
         el('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); build().catch((error) => say(status, error.message)); } }, el('label', {}, el('span', {}, 'What should XO build?'), text), go, status),
         el('p', { class: 'note' }, brain ? `${brain.id === 'gemini' ? 'Google\'s Gemini writes the code. It sees what you write here and the code, and on the free tier Google may use both to improve its products, so leave out private details. It never sees what you type into a prototype.' : 'Ollama on this laptop writes the code.'}`
-          : 'These ready-made ones work without a key or internet.'),
+          : 'These ready-made ones work without internet.'),
         ...(mine.length ? [el('h2', {}, 'Yours'), el('ul', { class: 'list' }, mine.map((row) => el('li', {}, el('div', { class: 'row' },
           button(row.text, () => open(row).catch(onError), { class: 'grow link' }), remove(row)))))] : []),
         el('h2', {}, 'Ready-made'),
