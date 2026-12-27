@@ -72,6 +72,8 @@ If you can, tell someone near you how you feel and ask them to stay with you.`;
 const PAY = /^(?:please\s+)?(?:(?:pay|transfer|send)\s+(?:(?:rs\.?|₹|inr)\s*)?(?:\d[\d, ]*(?:\s*(?:rs|rupees|rupaye|bucks))?|money|rupees|paise)\s*(?:to\s+.+)?|.+\s+ko\s+(?:\d[\d, ]*(?:\s*(?:rs|rupees|rupaye))?|paise|money)\s+(?:bhejo|bhej do|de do|transfer karo))$/iu;
 const WIPE = /^(?:delete|erase|clear|remove)\s+(?:everything|all|(?:the |my )?(?:whole )?(?:chat|history|chat history))$/i;
 
+export const inDanger = (input) => smallTalk(input) === CARE;
+
 export function smallTalk(input, now = new Date()) {
   const text = tidy(input);
   if (IN_DANGER.test(text) || IN_DANGER_ELSEWHERE.test(text.normalize('NFC'))) return CARE;

@@ -287,3 +287,9 @@ input[type=file]::file-selector-button { min-height: 44px; margin-right: .75rem;
 .noticed[hidden] { display: none; }
 .noticed span { flex: 1 1 14rem; }
 .noticed small { flex-basis: 100%; order: 1; }
+
+.profile-card { grid-template-columns: minmax(0, 1fr); }
+.profile-card > * { min-width: 0; max-width: 100%; }
+.profile-card ol { margin: 0; padding-left: 1.3rem; }
+.profile-card li { margin-bottom: .4rem; }
+.profile-card a { display: inline-block; padding: .35rem 0; }
