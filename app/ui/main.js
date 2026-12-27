@@ -188,7 +188,7 @@ function welcome() {
 // What the person can choose to speak, and how long a pause ends the listening.
 const SPEECH = { 'hi-IN': ['हि', 'Hindi and Hinglish'], 'en-IN': ['EN', 'English'] };
 const PAUSE = 2200; // long sentences have pauses in them
-const ask = el('textarea', { rows: 1, placeholder: 'Ask XO, or give it a task', 'aria-label': 'Message to XO', enterKeyHint: 'send' });
+const ask = el('textarea', { rows: 1, placeholder: 'Tell XO what to do', 'aria-label': 'Message to XO', enterKeyHint: 'send' });
 const send = el('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, icon('send'));
 const grow = () => { ask.style.height = 'auto'; ask.style.height = `${Math.min(ask.scrollHeight, 160)}px`; };
 ask.addEventListener('input', grow);
@@ -215,7 +215,7 @@ async function talkButtons() {
   const name = () => { choose.textContent = SPEECH[lang][0]; choose.setAttribute('aria-label', `Listening for ${SPEECH[lang][1]}. Tap to change.`); };
   name();
   const button = el('button', { class: 'talk', type: 'button', 'aria-label': 'Talk', 'aria-pressed': 'false' }, icon('mic'));
-  const mark = (on) => { button.setAttribute('aria-pressed', String(on)); ask.placeholder = on ? 'Listening…' : 'Ask XO, or give it a task'; };
+  const mark = (on) => { button.setAttribute('aria-pressed', String(on)); ask.placeholder = on ? 'Listening…' : 'Tell XO what to do'; };
   // Some browsers never say that they stopped. Then XO goes on by itself.
   const end = () => {
     listening?.stop();

@@ -9,7 +9,7 @@
 import { readCommand } from './commands.js';
 import { readBulletin } from './bulletins.js';
 import { rephrase } from './everyday.js';
-import { hear } from './hindi.js';
+import { hear, spell } from './hindi.js';
 import { readLookup } from './lookup.js';
 import { dueNow, habits, isPrivate, moments, report } from './observe.js';
 
@@ -43,9 +43,9 @@ const TOO = [
 const WHO = '(?:usko|use|usse|unko|unhe|unhein|isko|उसको|उसे|उनको|उन्हें|इसको)';
 const TELL_EN = /^(?:tell|text|message|msg|whatsapp) (?:him|her|them)(?: (?:that|saying))? (.+)$/iu;
 const SEND_EN = /^send (?:him|her|them) (?:a |another )?(?:message|msg|text|whatsapp)(?: (?:that|saying))? (.+)$/iu;
-const TELL_HI = new RegExp(`^${WHO} (?:(?:whatsapp|message|msg|व्हाट्सएप|मैसेज) (?:karo|kar do|bhejo|bhej do|करो|कर दो|भेजो|भेज दो)|bolo|bol do|bata do|batao|kaho|keh do|बोलो|बोल दो|बता दो|बताओ|कहो|कह दो)${E}(?: (?:ki|कि)${E})? (.+)$`, 'iu');
+const TELL_HI = new RegExp(`^${WHO} (?:(?:whatsapp|व्हाट्सएप|व्हाट्सऐप) (?:pe|par|पर|पे) )?(?:(?:whatsapp|message|msg|व्हाट्सएप|मैसेज) (?:karo|kar do|bhejo|bhej do|करो|कर दो|भेजो|भेज दो)|bolo|bol do|bata do|batao|kaho|keh do|बोलो|बोल दो|बता दो|बताओ|कहो|कह दो)${E}(?: (?:ki|कि)${E})? (.+)$`, 'iu');
 const CALL_ONE = rx(`(?:call|phone|ring) (?:him|her|them)(?: (?:up|back|now|again))*|${WHO} (?:call|phone|कॉल|फोन|फ़ोन) (?:karo|kar do|lagao|laga do|milao|करो|कर दो|लगाओ|लगा दो|मिलाओ)`);
-const ABOUT = [/^(?:what about|how about|and what about) (.{2,60})$/i, /^and (?:in |for )?(.{2,40})$/i, /^(.{2,40}?) (?:ka|ki|mein|me) (?:kya|bhi)(?: (?:hai|haal hai|batao))?$/i, /^(.{2,40}?) (?:का|की|में) (?:क्या|भी)(?: (?:है|बताओ))?$/u];
+const ABOUT = [/^(?:aur|और) (?!.*(?:batao|bata do|sunao|kuch|kya|बताओ|बता दो|सुनाओ|कुछ|क्या))(.{2,40}?)(?: (?:ka|ki|mein|me|का|की|में))?$/iu, /^(?:what about|how about|and what about) (.{2,60})$/i, /^and (?:in |for )?(.{2,40})$/i, /^(.{2,40}?) (?:ka|ki|mein|me) (?:kya|bhi)(?: (?:hai|haal hai|batao))?$/i, /^(.{2,40}?) (?:का|की|में) (?:क्या|भी)(?: (?:है|बताओ))?$/u];
 
 const ago = (ms) => { const m = Math.round(ms / 6e4); if (m < 1) return 'just now'; if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`; const h = Math.round(m / 60); return h < 24 ? `${h} hour${h === 1 ? '' : 's'} ago` : 'yesterday'; };
 const answer = (text, more = {}) => ({ result: { type: 'answer', text, by: 'noticed', ...more } });
@@ -83,8 +83,8 @@ export function createDeducer({ getTrail, enabled = async () => true, now = () =
     const joined = String(input).trim().replace(/[\s?.!।]+$/u, '');
     if (!text || text.length > 400) return null;
 
-    const picked = open?.people.find((p) => p.to.toLowerCase() === hear(text).spelt(text).toLowerCase());
-    if (picked) return { action: open.act(picked), took: '' };
+    const picked = open?.people.find((p) => p.to.toLowerCase() === spell(text).toLowerCase());
+    if (picked) return { action: open.request(picked), took: '' };
 
     if (STOP.test(text)) { basis = ''; return { result: { type: 'noticing', on: false, text: 'Fair. I will keep my eyes to myself. Say "start noticing" if you change your mind.', by: 'noticed' } }; }
     if (START.test(text)) return { result: { type: 'noticing', on: true, text: 'Eyes open. I will speak up only when I have something.', by: 'noticed' } };
@@ -118,16 +118,16 @@ export function createDeducer({ getTrail, enabled = async () => true, now = () =
       const { log } = await getTrail();
       const people = lately(log, at);
       if (!people.length) return answer('Who do you mean? I have not seen you message or call anyone from here in the last day. Say it with the name.');
-      const act = ({ to, phone }) => ({ kind: calls ? 'call' : 'whatsapp', params: { to, ...(phone && { phone }), ...(tell && { message: tell[1] }) } });
+      const request = (person) => ({ kind: calls ? 'call' : 'whatsapp', params: { to: person.to, ...(person.phone && { phone: person.phone }), ...(tell && { message: tell[1] }) } });
       if (people.length > 1) {
         const names = people.map((r) => r.params.to);
-        waiting = { people: people.map((r) => r.params), act };
+        waiting = { people: people.map((r) => r.params), request };
         basis = `You were in touch with ${names.join(' and ')} within the same hour.`;
         return answer(`Who do you mean, ${names.join(' or ')}?`, { tries: names.map((name) => ({ label: name, say: name })) });
       }
       const [last] = people;
       basis = `${last.params.to} is the last person you ${last.kind === 'call' ? 'called' : 'wrote to'} from here, ${ago(at - new Date(last.at))}.`;
-      return { action: act(last.params), took: `I take that to mean ${last.params.to}.` };
+      return { action: request(last.params), took: `I take that to mean ${last.params.to}.` };
     }
 
     const too = TOO.map((re) => text.match(re)?.[1]).find(Boolean);
@@ -135,7 +135,7 @@ export function createDeducer({ getTrail, enabled = async () => true, now = () =
       const { log } = await getTrail();
       const last = log.findLast((r) => r.worked && r.decision !== 'refused');
       if (last && ['whatsapp', 'call'].includes(last.kind) && last.params && at - new Date(last.at) < 36e5) {
-        const to = /^[a-z]/.test(too) ? too[0].toUpperCase() + too.slice(1) : too;
+        const to = /^[a-z]/.test(too) ? too[0].toUpperCase() + too.slice(1) : spell(too).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
         const { message, when } = last.params;
         basis = `The last thing you did was ${last.kind === 'call' ? `call ${last.params.to || 'someone'}` : `write to ${last.params.to || 'someone'}`}, ${ago(at - new Date(last.at))}.`;
         return { action: last.kind === 'call' ? { kind: 'call', params: { to } } : { kind: 'whatsapp', params: { to, message, ...(when && new Date(when) > at && { when }) } }, took: last.kind === 'call' ? `Now ${to}.` : `The same message, now for ${to}.` };

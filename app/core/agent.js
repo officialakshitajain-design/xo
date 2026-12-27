@@ -150,7 +150,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const asked = /[\u0900-\u097f]/.test(sentence) ? sentence : text;
 
       // A vague request is worked out from what came before, then handled as the full one. See docs/insight.md.
-      const meant = step ? null : await deduce?.(text, sentence);
+      const meant = step ? null : await deduce?.(sentence) ?? (text === sentence ? null : await deduce?.(text, sentence));
       if (meant?.result) return meant.result;
       if (meant?.action) {
         try {

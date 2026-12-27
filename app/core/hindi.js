@@ -227,6 +227,7 @@ const RULES = [
   [/^(?:mujhe )?(?:ek )?(happy birthday|birthday|anniversary|good morning|diwali|holi|eid|new year|christmas)(?: ka| ki| wala)? (?:message|wish|msg) (?:likho|likh do|bana do|do|chahiye)(?: (?:meri |mere |apni |apne )?(.+?) ke liye)?$/i, (m) => `write a ${m[1].replace('happy ', '')} message${m[2] ? ` for my ${{ behen: 'sister', bhai: 'brother', bhaiya: 'brother', dost: 'friend', pati: 'husband', patni: 'wife' }[m[2].toLowerCase()] ?? m[2]}` : ''} in hinglish`],
   // reminders, alarms and the calendar
   [/^(.*?) ?(?:mujhe )?(?:yaad (?:dila\w*|karwa\w*)|remind (?:kar\w*|karwa\w*))(?: (?:do|dena|dijiye))? (?:ki|ke) (.+)$/i, (m) => { const when = strip(m[1].replace(/\bmujhe\b/gi, ' ')); return when && findWhen(when, new Date()).date ? `yaad dilana ki ${m[2]} ${when}` : null; }],
+  [/^(?:mujhe )?(.+?) (?:yaad dila\w*|remind kar\w*)(?: (?:do|dena|dijiye))? (?!ki\b|ke\b)(.+)$/i, (m) => (!strip(findWhen(m[2], new Date()).rest ?? m[2]) ? `yaad dilana ki ${m[1]} ${m[2]}` : null)],
   [/^(?:(?:is baat ka|yeh|ye|mera|iska) )*(?:dhyan|yaad) (?:rakhna|rakho|rakh lo) (?:ki )?(.+)$/i, (m) => `remember that ${m[1]}`],
   [/^(?:mujhe )?(.*?)(\d{1,2}(?::\d\d)?) baje ka alarm (?:laga do|lagao|set karo|set kar do|laga)$/i, (m) => `set an alarm for ${/\bkal\b/.test(m[1]) ? 'kal ' : ''}${m[1].match(/\b(?:subah|shaam|raat|dopahar)\b/)?.[0] ?? (Number.parseInt(m[2], 10) >= 4 && Number.parseInt(m[2], 10) <= 11 ? 'subah' : '')} ${m[2]} baje`],
   [/^(?:mujhe )?(\d{1,3}) (minute|ghante|ghanta) ka (?:timer|alarm) (?:laga do|lagao|set karo|set kar do|start karo)$/i, (m) => `set a timer in ${m[1]} ${/^m/i.test(m[2]) ? 'minutes' : 'hours'}`],
@@ -269,11 +270,12 @@ export function hear(input) {
   if (!hindi) return { ...same, text: understand(heard.text) };
   // The same run of words as it was said. Words that were moved are looked up one by one.
   const own = (t) => {
-    const want = t.replace(/([।!?,.])(?=\s|$)/g, ' $1').split(/\s+/).flatMap((w) => w.toLowerCase()).filter(Boolean);
+    const given = t.replace(/([।!?,.])(?=\s|$)/g, ' $1').split(/\s+/).filter(Boolean);
+    const want = given.map((w) => w.toLowerCase());
     const flat = heard.words.flatMap(([w, was]) => w.toLowerCase().split(' ').map((x, i) => [x, i ? '' : was]));
     const join = (list) => list.filter(Boolean).join(' ').replace(/ ([।!?,.])/g, '$1');
     for (let at = flat.length - want.length; at >= 0; at--) if (want.every((w, i) => flat[at + i][0] === w)) return join(flat.slice(at, at + want.length).map(([, was]) => was));
-    return join(want.map((w) => flat.find(([x]) => x === w)?.[1] ?? w));
+    return join(want.map((w, i) => flat.find(([x]) => x === w)?.[1] ?? given[i]));
   };
   // A name for a lookup or a contact, in English letters: रिया becomes Riya.
   const spelt = (t) => spell(t).replace(/^\p{Ll}/u, (c) => c.toUpperCase());

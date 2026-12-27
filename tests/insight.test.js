@@ -152,7 +152,16 @@ test('"same for Vivek" repeats the message for someone else, without the old num
     const { params } = asked(await xo({ log: [riya] }).ask(t));
     assert.deepEqual([params.to, params.phone, params.message], ['Vivek', '', 'I will be late'], t);
   }
-  assert.equal(asked(await xo({ log: [riya] }).ask('विवेक को भी भेज दो')).params.to, 'विवेक');
+  assert.equal(asked(await xo({ log: [riya] }).ask('विवेक को भी भेज दो')).params.to, 'Vivek');
+});
+
+test('spoken Hindi: the words reach the other person as they were said', async () => {
+  for (const t of ['उसको बोलो कि मैं पहुंच गई हूं', 'उसको व्हाट्सएप पर मैसेज भेज दो कि मैं पहुंच गई हूं']) assert.equal(asked(await xo({ log: [riya] }).ask(t)).params.message, 'मैं पहुंच गई हूं', t);
+  const same = asked(await xo({ log: [riya] }).ask('विवेक को भी भेज दो')).params;
+  assert.deepEqual([same.to, same.message], ['Vivek', 'I will be late']);
+  const place = async (text) => (await createDeducer({ getTrail: async () => trail({ messages: [said('दिल्ली का मौसम बताओ', at(0, 20, 57)), said(text, at(0, 21))] }), now: () => NOW }).read(text))?.text;
+  assert.match(await place('और पुणे का?'), /^weather in /);
+  assert.equal(await place('और बताओ'), undefined);
 });
 
 test('"again" repeats the last thing, but never adds a task twice', async () => {

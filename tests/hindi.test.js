@@ -57,6 +57,11 @@ test('HINDI: questions about the calendar and email', () => {
   assert.equal(readConnectorCommand(hear('मेरे अनरेड ईमेल दिखाओ').text, NOW)?.query, 'in:inbox is:unread');
 });
 
+test('HINDI: a reminder with the time said last', async () => {
+  const { action } = (await make().handle('दूध लाना याद दिलाना कल सुबह')).requests[0];
+  assert.deepEqual([action.kind, action.params.title], ['reminder', 'दूध लाना']);
+});
+
 test('HINDI: plain English is left alone', () => {
   for (const say of ['are you real', 'open youtube', 'What is photosynthesis?', 'remind me to call Riya tomorrow at 5 pm']) assert.equal(hear(say).text, say);
 });
