@@ -2,7 +2,7 @@
 // asks a brain for code when nothing ready-made fits. It never runs anything.
 
 import { POLITE, TAIL } from './commands.js';
-import { inventGame, KNOWN } from './game-ideas.js';
+import { inventGame, KNOWN, undrawn } from './game-ideas.js';
 import { COLOURS, EXTRAS, KINDS, writePage } from './prototype-kinds.js';
 import { TOOLS } from './prototype-tools.js';
 import { findThings } from './things.js';
@@ -91,7 +91,8 @@ export function madeNote(spec, words) {
   if (!words) return '';
   if (spec.kind === 'invented') {
     const known = String(words).match(KNOWN)?.[0];
-    return `${known ? `I can't make ${known.toLowerCase()}, so I made a new game instead. ` : ''}I put its rules together myself, from ones I know. Say "another one" for different rules, or "make it harder".`;
+    const none = known ? [] : undrawn(words);
+    return `${known ? `I can't make ${known.toLowerCase()}, so I made a new game instead. ` : ''}${none.length ? `I have no drawing of ${none.join(' or ')}, so I used something else. ` : ''}I put its rules together myself, from ones I know. Say "another one" for different rules, or "make it harder".`;
   }
   if (/\b(?:food|grocery|medicine)?\s*(?:delivery|e-?commerce|online (?:shop|store))\b|\b(?:swiggy|zomato|amazon|flipkart|uber|ola)\b/i.test(words)) return 'People can pick things here and send you the order on WhatsApp. Live tracking and payments need a server, so I left them out.';
   if (VAGUE.test(tidy(words))) return `You did not say what it should do, so I started with a ${KINDS[spec.kind].name.toLowerCase()}. Go back to pick another, or tell me what you need.`;

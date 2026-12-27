@@ -100,3 +100,8 @@ test('CREATE: the next message can change the picture, and other commands stay c
   await other.handle('draw a cat');
   assert.equal((await other.handle('add task buy milk')).type, 'task');
 });
+
+test('a word that is not a thing, such as a trip, is not listed as missing', () => {
+  assert.deepEqual(planStory({ about: 'our trip to the mountains', seed: 3 }).missing, []);
+  assert.deepEqual(planStory({ about: 'a zebra-print spaceship trip', seed: 3 }).missing.includes('trip'), false);
+});

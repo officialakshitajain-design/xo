@@ -86,7 +86,8 @@ for (const device of Object.keys(SIZES)) {
       const { context, page, frame, errors, outside, ready, shot } = await start(device);
       for (const id of TIED.filter((_, i) => i % 4 === half)) {
         await ready(id);
-        await USE[id](frame, page).catch((e) => { throw new Error(`${id}: ${e.message}`); });
+        // It has failed now and then on a busy machine, for a reason not found yet, so a failure says what was on the screen.
+        await USE[id](frame, page).catch(async (e) => { throw new Error(`${id}: ${e.message}\nOn the screen: ${await frame.locator('body').innerText({ timeout: 1500 }).catch(String)}`); });
         assert.equal(await frame.locator('html').evaluate((h) => h.scrollWidth - h.clientWidth), 0, `${id} is too wide`);
         const small = await frame.locator('button:visible, a.button:visible, input:visible, select:visible').evaluateAll((all) => all.filter((b) => { const r = (b.closest('label') || b).getBoundingClientRect(); return r.height < 40 || r.width < 30; }).map((b) => b.outerHTML.slice(0, 80)));
         assert.deepEqual(small, [], `${id} has small buttons`);

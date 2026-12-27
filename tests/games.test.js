@@ -1,7 +1,7 @@
 // The games XO invents: every set of rules is played by the test player, so none is impossible, and none plays itself.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COMBINATIONS, gamePlan, inventGame, MOVES, TWISTS } from '../app/core/game-ideas.js';
+import { COMBINATIONS, gamePlan, inventGame, MOVES, TWISTS, undrawn } from '../app/core/game-ideas.js';
 import { changeSpec, fillIn, madeNote, pageFor } from '../app/core/prototype.js';
 import { play } from './game-player.js';
 
@@ -34,6 +34,18 @@ test('the person\'s words decide who is in it and how it feels', () => {
   const kinds = new Set(Array.from({ length: 200 }, (_, i) => { const x = g('unique game', i * 7919); return `${x.move} ${x.twists}`; }));
   assert.ok(kinds.size > 90, `only ${kinds.size} different games in 200`);
   for (const id of COMBINATIONS) { assert.ok(MOVES[id.move]); for (const t of id.twists) assert.ok(TWISTS[t].on.includes(id.move)); }
+});
+
+test('XO says which things in a game it has no drawing of', () => {
+  for (const [said, none] of [
+    ['make a game where a dog catches bones', ['bones']], ['a game where a wizard collects potions and avoids bats', ['potions', 'wizard']],
+    ['a game where a hungry tiger collects golden coins', ['coins']],
+    ['a game about a ninja', ['ninja']], ['make a game where a girl eats cakes and gets bigger', []], ['game where robin hood collects gifts', ['hood']], ['game where santa collects gifts', []], ['a game with a tiger', []], ['a game where you run from zombies', ['zombies']],
+    ['ek game banao jisme kutta haddi khata hai', ['haddi']], ['code a unique game where a tiger catches mangoes and avoids bees', []],
+    ['game jisme bandar kela khata hai aur magarmach se bachta hai', []], ['make a game where a cat catches fish in the sea to win points', []], ['a car racing game', []], ['code a unique game', []],
+  ]) assert.deepEqual(undrawn(said).sort(), none, said);
+  const s = fillIn('make a game where a dog catches bones', { key: 'k', seed: 9 });
+  assert.match(madeNote(s, 'make a game where a dog catches bones'), /no drawing of bones/);
 });
 
 test('games change by words, and XO says what it did not make', () => {
