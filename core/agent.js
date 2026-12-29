@@ -5,6 +5,7 @@
 import { toolList } from './actions.js';
 import { APPS } from './apps.js';
 import { quickAnswer } from './answers.js';
+import { looksLikeStory, solveMaths, solveStory } from './maths.js';
 import { newsReport, readBulletin, readHistory } from './bulletins.js';
 import { readBook } from './book-words.js';
 import { readBrowse } from './browse.js';
@@ -64,7 +65,7 @@ const planTime = (d, day) => new Date(d).toLocaleString('en-IN', { ...(day && { 
 
 // True when only a brain such as Gemini could handle this message.
 export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !readPlanning(said, now) && readMyPlan(hear(said).text) === null && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
-const unknown = (text, sort, now) => !readBook(text)?.clear && !teaches(text) && !readVoice(text) && !readCreate(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+const unknown = (text, sort, now) => !solveMaths(text) && !readBook(text)?.clear && !teaches(text) && !readVoice(text) && !readCreate(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 const CHANGES = /^(?:please |now |and |also )*(?:make|turn|change|add|put|remove|draw)\s|\s(?:kar do|karo|bana do|banao|hatao|hata do|jodo|jod do|कर दो|करो|बना दो|बनाओ|हटाओ|हटा दो|जोड़ो|जोड़ दो)$/iu;
@@ -290,6 +291,11 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const quick = quickAnswer(text, now());
       if (quick) return { type: 'answer', text: quick, by: 'commands' };
 
+      // Exact maths. A command stays a command: "add task solve 2x = 4" is a task.
+      const free = [sentence, text].every((t) => ['chat', 'action'].includes(readCommand(t, now()).type) && [undefined, 'search'].includes(readCommand(t, now()).action?.kind));
+      const solved = free ? solveMaths(sentence) ?? (text === sentence ? null : solveMaths(text)) : null;
+      if (solved) return { type: 'answer', text: solved.text, by: 'maths' };
+
       const inBrowser = await browse(text);
       if (inBrowser) return inBrowser;
 
@@ -299,6 +305,9 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       let brain = null;
       let unsure = false;
       if (command.type === 'chat') {
+        // A short story with a sum in it. A strong brain, if the person added one, reads those itself.
+        const story = !step && looksLikeStory(sentence) && !(await getBrain().catch(() => null))?.canSuggest && await solveStory(sentence);
+        if (story) return { type: 'answer', text: story.text, by: 'maths' };
         // While a book is open, a question it really covers is answered from it.
         const page = !step && ASKS_BOOK.test(text.trim()) && !LIVE.test(text) && !readLookup(text)?.kind?.startsWith('weather') && await books?.maybe(text);
         if (page) return page;

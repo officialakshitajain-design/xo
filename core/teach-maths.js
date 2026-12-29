@@ -1,5 +1,7 @@
 // Maths that XO can teach, ask and mark by itself. Every question is made with random numbers and worked out exactly.
 
+import { MORE } from './teach-more-maths.js';
+
 const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
 export const fraction = (n, d) => { const g = gcd(n, d) * Math.sign(d); return { n: n / g, d: d / g }; };
 export const show = (v) => (v?.d ? (v.d === 1 ? `${v.n}` : `${v.n}/${v.d}`) : Number(v.toFixed(2)).toLocaleString('en-IN', { maximumFractionDigits: 2 }));
@@ -122,6 +124,7 @@ export const SKILLS = [
     simple: 'One bus comes every 4 minutes, another every 6. They come together every 12 minutes. That is the LCM.', example: '8 and 12. Both can be divided by 4, so the HCF is 4. The LCM is 8 × 12 ÷ 4 = 24.',
     make: (r, l) => { const g = between(r, 2, 3 + l); const a = g * between(r, 2, 4 + l); let b = g * between(r, 2, 4 + l); if (a === b) b += g; const h = gcd(a, b); return r() < 0.5 ? q(`What is the HCF of ${a} and ${b}?`, h, 'Find the biggest number that divides both.', `${a} ÷ ${h} = ${a / h} and ${b} ÷ ${h} = ${b / h}, and nothing bigger divides both. The HCF is ${h}`) : q(`What is the LCM of ${a} and ${b}?`, (a * b) / h, `Count up in steps of ${Math.max(a, b)} until ${Math.min(a, b)} divides it.`, `The HCF is ${h}, and ${a} × ${b} ÷ ${h} = ${(a * b) / h}`); },
   },
+  ...MORE,
 ];
 
 // Reads "2/4", "0.5", "50%", "₹1,200", "x = 5", "it is 5 cm", "1 1/2" and Hindi digits. Gives null when there is not exactly one number.
