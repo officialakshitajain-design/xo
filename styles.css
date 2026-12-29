@@ -278,7 +278,7 @@ input[type=range] { width: 100%; min-height: 44px; padding: 0 !important; border
 .writing details button { margin-top: .5rem; }
 .examples.chips { display: flex; flex-wrap: wrap; margin-bottom: .75rem; }
 .offer.more { display: flex; flex-wrap: wrap; gap: .5rem; }
-.offer.more .source { flex-basis: 100%; margin: 0; }
+.offer.more .source { flex-basis: 100%; max-width: none; margin: 0; }
 .inline button { white-space: nowrap; }
 .permission.finished > button { min-height: 40px; }
 .row.title { margin-bottom: .75rem; }
@@ -314,3 +314,15 @@ input[type=file]::file-selector-button { min-height: 44px; margin-right: .75rem;
 .create summary { min-height: 44px; display: list-item; padding: .6rem 0; cursor: pointer; }
 /* Five short names fit in one row on a phone. */
 @media (max-width: 480px) { .create .tabs { gap: .35rem; } .create .tabs button { flex: 1 1 auto; padding-inline: .3rem; } }
+
+/* Books */
+.books .reading { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 1rem; margin: 1rem 0; display: grid; gap: .5rem; justify-items: start; overflow-wrap: anywhere; }
+.books .reading p { margin: 0; }
+.shelf > li { padding: 1rem 0; overflow-wrap: anywhere; }
+.shelf strong, .shelf small { display: block; } .shelf small { color: var(--soft); font-size: .875rem; }
+.shelf .wrap { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.chapters { margin-top: .75rem; } .chapters li { display: flex; gap: .75rem; align-items: center; justify-content: space-between; } .chapters small { flex: none; }
+.chapters .link { text-align: left; border: 0; background: none; padding-inline: 0; }
+.book-page { font-family: Georgia, "Times New Roman", serif; font-size: 1.0625rem; line-height: 1.65; overflow-wrap: anywhere; }
+.book-page p { margin: 0 0 .75rem; } .book-page .note { font-family: system-ui, sans-serif; }
+.book-page mark { background: var(--gate); color: var(--button-ink); padding: 0 .1em; }

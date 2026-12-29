@@ -16,6 +16,7 @@ const HELP = `You can say things like:
 • My newspaper, for your plans, news and weather on one page
 • Any warnings for me?
 • What have you noticed about me?
+• Read a book, even 1,000 pages, then ask it anything, or say summarise chapter 3 or quiz me on the book
 • Write a reel script about coffee, or a birthday message for my sister
 • Give me hooks, reel ideas or hashtags for travel
 • When I say good morning, show my tasks and tell me the weather

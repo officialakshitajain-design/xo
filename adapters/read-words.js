@@ -6,10 +6,10 @@ const at = (file) => new URL(`../vendor/${file}`, import.meta.url).href;
 const WIDTH = 1300; // enough for small grey letters on a phone's screenshot
 let ready = null;
 
-async function start() {
+async function start(mode = '11') {
   const { default: tesseract } = await import('../vendor/tesseract.js');
   const worker = await tesseract.createWorker('eng', 1, { langPath: at(''), gzip: false, workerPath: at('tesseract-worker.js'), corePath: at('tesseract-core-simd-lstm.wasm.js'), workerBlobURL: false, cacheMethod: 'none', errorHandler: () => {} });
-  await worker.setParameters({ tessedit_pageseg_mode: '11', user_defined_dpi: '200' }); // 11: find words anywhere, as an app screen is not a page of text
+  await worker.setParameters({ tessedit_pageseg_mode: mode, user_defined_dpi: '200' }); // 11: find words anywhere, as an app screen is not a page of text
   return worker;
 }
 
@@ -53,4 +53,19 @@ export async function stopReading() {
   const old = ready;
   ready = null;
   await (await old?.catch(() => null))?.terminate();
+}
+
+// Reads whole pages of scanned books. More than one at a time where the device has the room for it.
+export async function createPageReader() {
+  const many = (navigator.hardwareConcurrency ?? 4) >= 6 && (navigator.deviceMemory ?? 4) >= 4 ? 2 : 1;
+  const workers = await Promise.all(Array.from({ length: many }, () => start('3'))).catch(() => { throw new Error('XO could not load its reader for scanned pages. Connect to the internet once and try again.'); });
+  return {
+    many,
+    // Lines as in core/book-text.js: words, letter size, and whether a new block starts.
+    async read(picture, i) {
+      const { data } = await workers[i % many].recognize(picture, {}, { blocks: true, text: false });
+      return (data.blocks ?? []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines.map((l, n) => [l.words.filter((w) => w.confidence > 25).map((w) => w.text).join(' ').trim(), Math.round((l.bbox.y1 - l.bbox.y0) / 4), n ? 0 : 1])).filter(([t]) => t);
+    },
+    close: () => Promise.all(workers.map((w) => w.terminate())),
+  };
 }

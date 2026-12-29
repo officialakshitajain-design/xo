@@ -8,6 +8,7 @@ import { ACTIONS, showTime } from '../core/actions.js';
 import { findContact } from '../core/names.js';
 import { createDeducer } from '../core/deduce.js';
 import { createTeacher, lessonFor } from '../core/teach.js';
+import { createLibrarian } from '../core/book.js';
 import { createGate } from '../core/gate.js';
 import { checkSkill } from '../core/skills.js';
 import { cleanWriting, writeIt } from '../core/writer.js';
@@ -26,6 +27,7 @@ import { createSiteReader } from '../adapters/site.js';
 import { openStore } from '../adapters/store.js';
 import { createAlerts, itemList } from './alerts.js';
 import { createPaper } from './paper.js';
+import { createBooks } from './books.js';
 import { createBrowse } from './browse.js';
 import { canPick, pickNumber } from '../adapters/contacts.js';
 import { copyButton, doneCard, pastCard, permissionCard } from './card.js';
@@ -110,12 +112,19 @@ const teacher = createTeacher({
     return fact && { title: fact.source.replace(/^Wikipedia: /, ''), points: fact.text.split(/(?<=[.!?])\s+(?=\p{Lu})/u), source: fact.source, link: fact.link };
   },
 });
+const books = createBooks({
+  settings: store, onError: (error) => oops(error), log: (entry) => store.put('log', newRow(entry)),
+  command: async (text) => { await show('chat'); if (text) await command(text); else ask.focus(); },
+  tell: async (result) => { const live = bubble('assistant', ''); feed.querySelector('.welcome')?.remove(); feed.append(live); await showResult(result, live, ''); toEnd(); notice(result.text.split('. ')[0] + '.'); },
+});
+books.setOpener((options) => show('books', options));
 const agent = createAgent({
   teacher,
   planner: createPlanAgent({
     isConnected: connectors.isConnected, read: connectors.read, getTasks: () => store.all('tasks'), getLog: () => store.all('log'),
     waiting: () => (phone ? phone.upcoming() : null),
   }),
+  books: createLibrarian({ shelf: books.shelf, teacher }),
   deduce: deducer.read,
   bulletins: { ...bulletins, allowed: alerts.allowed, check: alerts.check },
   gate, getBrain, env,
@@ -321,7 +330,7 @@ async function reply(text, live, isNew, options = {}) {
   const controller = new AbortController();
   busy(controller);
   try {
-    const history = (await store.all('messages')).slice(-12).map(({ role, content }) => ({ role, content }));
+    const history = (await store.all('messages')).slice(-12).map(({ role, content, book }) => ({ role, content, ...(book && { book }) }));
     if (isNew) {
       feed.append(bubble('user', text), live);
       remember('user', text).catch(oops); // not awaited: a browser lets XO open an app only right after the tap
@@ -389,6 +398,7 @@ const AGAIN = ['skill_draft', 'skill_delete', 'post_draft', 'post_list', 'ads', 
 const viewOf = (result, text) => {
   if (result.type === 'plan') return result.plan.items.length ? { type: 'plan', ...result.plan } : null;
   if (result.type === 'skill_draft' && result.name) return null; // already saved
+  if (result.type === 'book') return { type: 'book', book: result.book, pages: result.pages, mark: result.mark, tries: result.tries, source: result.source, search: result.offerSearch, choose: result.openBooks };
   if (result.type === 'write') return { type: 'write', writing: result.writing };
   if (result.type === 'lesson') return { type: 'lesson', tries: result.tries, search: result.offerSearch, source: result.source, link: result.link };
   if (AGAIN.includes(result.type) || result.offerBulletins || result.offerSite || result.offerProfile || result.offerConnect || result.tries?.length || result.items?.length) return { type: 'again', text };
@@ -415,6 +425,15 @@ function viewPart(view, row) {
   if (view.type === 'screen') {
     const { screen, words } = view;
     return el('div', { class: 'offer' }, button({ photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: words === 'video' ? 'Choose the video' : 'Choose the graphic' }[screen], () => show('edit', { tab: screen, words })));
+  }
+  if (view.type === 'book') {
+    const part = el('div', { class: 'offer more' });
+    if (view.source) part.append(el('p', { class: 'source' }, view.source));
+    if (view.choose) part.append(button('Open Books', () => show('books')));
+    part.append(...(view.pages ?? []).map((p) => button(`See page ${p.name}`, () => show('books', { book: view.book, page: p.index, mark: view.mark }), false)),
+      ...(view.tries ?? []).map((t) => button(t.label, () => { command(t.say).catch(oops); }, false)));
+    if (view.search) part.append(button('Google it', () => { try { part.after(act({ kind: 'search', params: { query: view.search } })); } catch (error) { oops(error); } }, false));
+    return part;
   }
   if (view.type === 'create') return el('div', { class: 'offer' }, button({ picture: 'See the picture', video: 'Make the video', notes: 'See the notes', logo: 'See the logos', voice: 'Open the voiceover' }[view.wish?.make] ?? 'Open Create', () => show('create', { ...view.wish, start: true })));
   if (view.type === 'build') return el('div', { class: 'offer' }, button(view.words ? 'Build it' : 'Open Build', () => show('build', { words: view.words })));
@@ -515,10 +534,10 @@ async function showResult(result, live, asked, step = false) {
     if (result.offerSite) feed.append(await siteCheck.card(result.offerSite));
     if (result.offerProfile) feed.append(await profileCheck.card(result.offerProfile));
     if (result.type === 'noticing') await store.set('noticing', result.on);
-    if (result.tries?.length && result.type !== 'lesson') feed.append(notes.tries(result.tries));
+    if (result.tries?.length && !['lesson', 'book'].includes(result.type)) feed.append(notes.tries(result.tries));
   }
   const view = viewOf(result, asked) ?? (result.private ? { type: 'again', text: asked } : null);
-  const row = newRow({ role: 'assistant', content: result.remember ?? (result.private ? '(I said what I had noticed.)' : live.textContent), ...(view && { view }) });
+  const row = newRow({ role: 'assistant', content: result.remember ?? (result.private ? '(I said what I had noticed.)' : live.textContent), ...(view && { view }), ...((result.type === 'book' || result.fromBook) && { book: true }) });
   if (view && view.type !== 'again') feed.append(viewPart(view, row) ?? '');
   if (inCalendar) feed.append(act({ kind: 'calendar_plan', params: inCalendar }));
   // These are built above, with buttons of their own, so only the search is still missing.
@@ -527,6 +546,7 @@ async function showResult(result, live, asked, step = false) {
   if (result.openScreen) await show(result.openScreen);
   // The person asked for it, so the screen opens by itself. The button stays in the chat for coming back.
   if (!step && result.type === 'screen') await show('edit', { tab: result.screen, words: result.words });
+  if (!step && result.type === 'book' && (result.openBooks || result.show !== undefined)) await show('books', result.openBooks ? {} : { book: result.book, page: result.show });
   if (!step && result.type === 'create') await show('create', { ...result.wish, start: true });
   if (!step && result.type === 'build') await show('build', { words: result.words });
 }
@@ -647,6 +667,7 @@ async function memoryScreen() {
       el('button', { type: 'button', class: 'quiet', 'aria-label': `Forget ${m.text}`, onclick: async () => { await store.remove('memory', m.id); show('memory'); } }, 'Forget')))))
       : el('p', { class: 'empty' }, 'Nothing yet. Try "remember that I prefer short answers".'),
     ...await notes.section(() => show('memory')),
+    el('h2', {}, 'Books'), el('p', {}, 'Give me a book, even one of 1,000 pages, and ask me about it.'), el('button', { type: 'button', onclick: () => show('books') }, 'Open Books'),
     el('h2', {}, 'Skills'),
     skills.length ? el('ul', { class: 'list' }, skills.map((s) => el('li', {}, el('div', { class: 'row' }, el('span', { class: 'grow' }, el('strong', {}, s.text), el('small', { class: 'steps' }, s.steps.join(' · '))),
       el('button', { type: 'button', class: 'quiet', 'aria-label': `Change ${s.text}`, onclick: () => openSkill({ id: s.id, name: s.text, steps: s.steps }) }, 'Change'),
@@ -790,7 +811,7 @@ async function settingsScreen() {
 
 const SCREENS = { chat: ['Chat', chatScreen], tasks: ['Tasks', tasksScreen], paper: ['Paper', paper.screen], alerts: ['Alerts', alerts.screen], edit: ['Edit', editScreen], posts: ['Posts', posts.screen], memory: ['Memory', memoryScreen], settings: ['Settings', settingsScreen] };
 // Screens without a place in the menu, and the menu item they belong to.
-const INNER = { build: ['edit', prototypes.screen], create: ['edit', createScreen] };
+const INNER = { build: ['edit', prototypes.screen], create: ['edit', createScreen], books: ['memory', books.screen] };
 let currentScreen = null;
 let currentScreenId = '';
 
@@ -845,7 +866,7 @@ if (phone) {
   let updated = false;
   let touched = 0;
   for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { touched = Date.now(); }, true);
-  const idle = () => !ask.value && !stopReply && !connectors.poster.busy()
+  const idle = () => !ask.value && !stopReply && !connectors.poster.busy() && !books.busy()
     && (document.hidden ? ['chat', 'tasks', 'paper', 'memory'].includes(currentScreenId) : currentScreenId === 'chat' && Date.now() - touched > 4000 && !feed.contains(document.activeElement?.closest('input, textarea, select')))
     && !main.querySelector('.permission:not(.finished, .restored), button.wait, .mail textarea, .post-editor, .site-report') && ![...main.querySelectorAll('.page input[type="text"], .page textarea')].some((i) => i.value);
   const refresh = () => { if (updated && idle()) location.reload(); };

@@ -6,6 +6,7 @@ import { toolList } from './actions.js';
 import { APPS } from './apps.js';
 import { quickAnswer } from './answers.js';
 import { newsReport, readBulletin, readHistory } from './bulletins.js';
+import { readBook } from './book-words.js';
 import { readBrowse } from './browse.js';
 import { readCommand } from './commands.js';
 import { everydayReply, rephrase } from './everyday.js';
@@ -47,6 +48,7 @@ function cannotOpen(name, env) {
 // Questions and writing requests need no sorting, which saves a small model's time.
 // Anything that may need today's information is still sorted.
 const ASKS = /^(?:why|how (?:do|does|did|can|could|should|to|are|is|much|many)|what(?:'s| is| are| does| do| should| if)|who|explain|define|write|draft|suggest|give me|help me|tell me|(?:can|could) you (?:give|help|write|explain|suggest|draft|polish|translate|summari[sz]e)|please (?:write|suggest|explain)|thanks?|thank you|hi|hello)\b/i;
+const ASKS_BOOK = /^(?:what|who|whom|whose|which|when|where|why|how|did|does|is|are|was|were|explain|define|describe|tell me (?:about|why|how|what|who))\b|\b(?:kya|kaun|kab|kyu?o?n|kahan|kaise|kisne)\b|क्या|कौन|कब|क्यों|कहाँ|कहां|कैसे|किसने/iu;
 const LIVE = /\b(?:today|tonight|tomorrow|now|near|nearby|nearest|weather|prices?|score|traffic|latest|current|news|route|tickets?|aaj|abhi|kal|whatsapp|remind|calendar)\b/i;
 export const isPlainQuestion = (text) => ASKS.test(text.trim()) && !LIVE.test(text);
 
@@ -62,7 +64,7 @@ const planTime = (d, day) => new Date(d).toLocaleString('en-IN', { ...(day && { 
 
 // True when only a brain such as Gemini could handle this message.
 export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !readPlanning(said, now) && readMyPlan(hear(said).text) === null && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
-const unknown = (text, sort, now) => !teaches(text) && !readVoice(text) && !readCreate(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+const unknown = (text, sort, now) => !readBook(text)?.clear && !teaches(text) && !readVoice(text) && !readCreate(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 const CHANGES = /^(?:please |now |and |also )*(?:make|turn|change|add|put|remove|draw)\s|\s(?:kar do|karo|bana do|banao|hatao|hata do|jodo|jod do|कर दो|करो|बना दो|बनाओ|हटाओ|हटा दो|जोड़ो|जोड़ दो)$/iu;
@@ -79,7 +81,7 @@ const CREATING = {
 // What the chat says above a piece of writing.
 const wrote = (writing) => ({ type: 'write', writing, by: 'commands', text: needsTopic(writing) ? 'Yes. What is it about? Pick one, or type it.' : 'Here you go. You can change any word.' });
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, deduce = null, teacher = null, planner = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, deduce = null, teacher = null, planner = null, books = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Puts back the person's own words where another person or app will read them.
   const inOwnWords = ({ kind, params }, heard) => {
     const next = { ...params };
@@ -166,7 +168,7 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       }
 
       // A script to read aloud can hold any words, so it is noticed before they are taken for a request. Danger comes first.
-      const voiceover = inDanger(text) ? null : readVoice(sentence);
+      const voiceover = inDanger(text) || (books && readBook(sentence)?.do === 'open') ? null : readVoice(sentence);
       if (voiceover) return { type: 'create', wish: voiceover, by: 'commands', text: CREATING.voice(voiceover) };
 
       const before = step ? '' : drawn;
@@ -174,11 +176,16 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const waitingTopic = step ? null : askedTopic;
       if (!step) askedTopic = null;
       const chat = smallTalk(text, now());
-      const isCommand = (t) => [t, heard.text].some((x) => readCommand(x, now()).type !== 'chat' || readLookup(x)?.kind === 'weather' || MY_TASKS.test(x.trim()) || readMyPlan(x) !== null);
+      const isCommand = (t) => [t, heard.text].some((x) => readCommand(x, now()).type !== 'chat' || readLookup(x)?.kind === 'weather' || MY_TASKS.test(x.trim()) || readMyPlan(x) !== null || books?.isCommand(x));
       // Planning a day comes early, because its list of things to do can hold any words. Danger still comes first.
       if (!chat && readMyPlan(heard.text) === null && !inDanger(text) && !inDanger(heard.text)) {
         const planned = await planner?.handle(sentence, (t) => isCommand(t) || isPlainQuestion(heard.text), signal);
         if (planned) return planned;
+      }
+      // A book on this device: "summarise chapter 3", "what does the book say about ...". See docs/books.md.
+      if (books && !inDanger(text)) {
+        const read = await books.command(sentence, heard.spelt) ?? (heard.text === sentence ? null : await books.command(heard.text));
+        if (read) return read;
       }
       // While a lesson is open, an answer such as "danke" or a word such as "next" is for the teacher. Danger always comes first.
       if (!step && !inDanger(text)) {
@@ -292,6 +299,9 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       let brain = null;
       let unsure = false;
       if (command.type === 'chat') {
+        // While a book is open, a question it really covers is answered from it.
+        const page = !step && ASKS_BOOK.test(text.trim()) && !LIVE.test(text) && !readLookup(text)?.kind?.startsWith('weather') && await books?.maybe(text);
+        if (page) return page;
         // A strong brain, if the person added one, teaches more freely.
         const lesson = !step && teacher && !(await getBrain().catch(() => null))?.canSuggest && (await teacher.start(sentence) ?? await teacher.start(text));
         if (lesson) return lesson;
@@ -326,7 +336,10 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
             else unsure = person || form.sure < SURE;
           }
         }
-        if (!brain && command.type === 'chat') return { type: 'answer', text: NO_BRAIN, by, offerApps: asked, offerSearch: asked };
+        if (!brain && command.type === 'chat') {
+          const book = !step && ASKS_BOOK.test(text.trim()) && await books?.openTitle();
+          return { type: 'answer', text: book ? `${NO_BRAIN} I was not sure that ${book} answers it either, but I can show the closest pages.` : NO_BRAIN, by, offerApps: asked, offerSearch: asked, ...(book && { tries: [{ label: 'Look in the book', say: `In the book, ${asked}` }] }) };
+        }
         // A small model cannot call tools reliably, but it can sort a sentence.
         if (!sorts && brain?.sort && !isPlainQuestion(text)) {
           command = readIntent(await brain.sort(text, { signal }), text, now());
@@ -347,7 +360,8 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         }
       }
 
-      const recent = history.slice(-HISTORY);
+      // Words from the person's own books stay on the device.
+      const recent = history.slice(-HISTORY).map(({ role, content, book }) => ({ role, content: book ? '(I answered from a book that stays on this device.)' : content }));
       while (recent.length && recent[0].role !== 'user') recent.shift();
       const messages = [{ role: 'system', content: rules(now(), (await getFacts()).slice(-40)) }, ...recent, { role: 'user', content: sentence }];
       let reply;

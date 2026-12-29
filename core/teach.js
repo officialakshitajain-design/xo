@@ -203,7 +203,7 @@ const answer = (text, tries = [], more = {}) => ({ type: 'lesson', by: 'lessons'
 
 export function createTeacher({ article = null, load = async () => null, save = async () => {}, random = Math.random, now = () => Date.now() } = {}) {
   const keep = async (s) => { await save({ ...s, when: now() }); };
-  const credit = (s) => (s.link ? { source: s.source, link: s.link } : {});
+  const credit = (s) => (s.link || s.src === 'book' ? { source: s.source, link: s.link } : {});
 
   const step = (s) => {
     const end = s.at === s.points.length - 1;
@@ -214,6 +214,7 @@ export function createTeacher({ article = null, load = async () => null, save = 
   const questions = (s, count) => {
     if (s.src === 'lesson') return LESSONS.find((l) => l.id === s.id).qs;
     if (s.src === 'words') return wordQuestions(s.id, random);
+    if (s.src === 'book') return s.qs;
     if (s.src === 'maths') return Array.from({ length: Math.min(count || 5, 20) }, () => null); // made one at a time, as hard as the last answers allow
     return gaps(s.points, s.title, random);
   };
@@ -315,70 +316,84 @@ export function createTeacher({ article = null, load = async () => null, save = 
     return best && best.n >= 2 ? best.l : null;
   }
 
+  async function go(input, history, isCommand) {
+    const said = plain(input);
+    if (!said || said.length > 200) return null;
+    const saved = await load();
+    const s = saved && structuredClone(saved);
+    const open = Boolean(s) && now() - s.when < HOURS;
+    const done = async (out) => { await keep(s); return out; };
+    // In a language quiz "hallo" is an answer, not a greeting.
+    const talk = !(open && s.mode === 'quiz' && s.src === 'words' && s.id !== 'english') && smallTalk(input);
+
+    if (open && s.mode === 'quiz' && s.asked) {
+      const q = s.asked;
+      const verdict = judge(q, input);
+      if (verdict === true && !(q.kind === 'number' && ABOUT_IT.test(said))) return done(mark(s, true));
+      if (PASS.test(said)) return done(mark(s, false, true));
+      if (STOP.test(said)) { s.mode = 'done'; s.asked = null; return done(answer(`Okay, we stop here. You got ${s.first} right. Say "quiz me" to go on another time.`)); }
+      if (HINT.test(said) || NOT_CLEAR.test(said) || EASIER.test(said)) return done(answer(`${hint(s)}\n\n${q.ask}`, q.shown ? [...q.shown.map((o) => button(o)), SKIP_B] : [SKIP_B]));
+      if (AGAIN.test(said)) return answer(q.shown ? `${q.ask}\n${q.shown.map((o, i) => `${'ABC'[i]}. ${o}`).join('\n')}` : q.ask, q.shown ? q.shown.map((o) => button(o)) : [HINT_B, SKIP_B]);
+      if (RIGHT_ASK.test(said)) return answer(`I have not marked an answer to this one yet. ${q.ask}`, q.shown ? q.shown.map((o) => button(o)) : [HINT_B, SKIP_B]);
+      if (EXAMPLE.test(said) && s.example) return answer(`${s.example}\n\nNow back to the question: ${q.ask}`, [HINT_B, SKIP_B]);
+      if (NEXT.test(said) && /next|agla|aage/i.test(said)) return done(mark(s, false, true));
+      const sum = quickAnswer(said) && !/^[-−\d\s./%]+$/.test(said);
+      const other = talk || sum || COMMANDY.test(said) || readTeach(input) || isCommand(input);
+      if (verdict === false && !other) return done(mark(s, false));
+      if (verdict === null && !other && said.split(' ').length <= 4) return answer(q.kind === 'number' ? `I need one number for this. ${q.ask}` : `Please pick one of these.\n${q.ask}`, q.shown ? q.shown.map((o) => button(o)) : [HINT_B, SKIP_B]);
+    }
+
+    if (SCORE.test(said) && s?.count) return answer(`In ${s.title} you got ${s.first} of ${s.mode === 'quiz' ? s.number - 1 : s.count} right without help.`, [QUIZ_B]);
+    if (open && STOP.test(said) && s.mode !== 'done') { s.mode = 'done'; return done(answer('Okay, the lesson stops here. Say "continue my lesson" when you want to go on.')); }
+    if (s && RESUME.test(said)) { s.mode = 'teach'; return done(step(s)); }
+    if (open && REVISE.test(said)) return done(quiz(s));
+    if (open && TEST.test(said)) return done(quiz(s));
+    if (open && RIGHT_ASK.test(said) && s.mode === 'teach') return answer('I have not asked you a question yet. Shall I?', [QUIZ_B]);
+    if (open && (NOT_CLEAR.test(said) || EASIER.test(said))) return done(stuck(s));
+    if (open && EXAMPLE.test(said)) {
+      s.shownExample = true;
+      if (s.src === 'maths') { const q = fresh(s); return done(answer(`${s.example}\n\nAnother one: ${q.ask}\n${q.why}`, [NEXT_B, STUCK, QUIZ_B])); }
+      return done(s.example ? answer(`Example: ${s.example}`, [s.at < s.points.length - 1 ? NEXT_B : QUIZ_B, STUCK]) : answer('My source gives no example for this, and I will not make one up.', [NEXT_B, QUIZ_B], { offerSearch: `${s.title} example` }));
+    }
+    if (open && IN_HINDI.test(said)) return s.hi ? answer(s.hi, [NEXT_B, QUIZ_B]) : answer('I have this one only in English, sorry. I can say it more simply.', [button('Simpler', 'Explain it more simply'), NEXT_B]);
+    if (open && AGAIN.test(said)) { if (/start|beginning/i.test(said)) s.at = 0; s.mode = 'teach'; return done(step(s)); }
+    if (open && s.mode === 'teach' && NEXT.test(said)) {
+      if (s.at >= s.points.length - 1) return done(quiz(s));
+      s.at += 1; s.help = 0;
+      return done(step(s));
+    }
+    if (open && s.mode !== 'done' && s.src !== 'book' && ABOUT_IT.test(said) && !readLookup(input) && !isCommand(input) && !quickAnswer(said)) {
+      const line = inLesson(s, said);
+      if (line) return answer(`The lesson says: ${line}`, [NEXT_B, STUCK, QUIZ_B], credit(s));
+      if (/\b(?:it|this|that|they|them)\b/i.test(said) || /^(?:why|how|kyun|kaise)\b/i.test(said)) return answer('Good question. My lesson does not answer that, and I would be guessing. I can search for it.', [NEXT_B, QUIZ_B], { offerSearch: `${s.title}: ${said}` });
+    }
+
+    const checked = checkSum(said, history);
+    if (checked) return answer(checked);
+    if (open) return null;
+    // No lesson is open, so "I don't understand" is about the last fact XO looked up.
+    if (NOT_CLEAR.test(said) && !/^(?:what|huh)$/i.test(said) || EASIER.test(said) && /explain|samjhao/i.test(said)) {
+      const topic = readLookup(last(history))?.topic;
+      return topic ? begin({ topic, easy: true }) : answer('Which topic is it? Say "teach me" and the topic, such as "teach me fractions".', [button('What can you teach?')]);
+    }
+    if (TEST.test(said) && /me|test|quiz|sawaal|mujh/i.test(said)) return answer('Yes. On what?', ['Fractions', 'Percentages', 'The solar system', "India's independence", 'The past tense'].map((t) => button(t, `Quiz me on ${t.toLowerCase()}`)));
+    return null;
+  }
+
   return {
+    // A lesson made elsewhere, such as from a chapter of a book: { title, points, qs, source }.
+    async open(lesson, asQuiz = false) {
+      const s = { ...structuredClone(lesson), src: 'book', at: 0, mode: 'teach', help: 0 };
+      const out = asQuiz ? quiz(s) : step(s);
+      await keep(s);
+      return { ...out, fromBook: true };
+    },
+
     // An answer, or a word such as "next", while a lesson is open. Null when this is about something else.
+    // What comes from the person's own book is marked, so that it is not shown to a brain later.
     async follow(input, history = [], isCommand = () => false) {
-      const said = plain(input);
-      if (!said || said.length > 200) return null;
-      const saved = await load();
-      const s = saved && structuredClone(saved);
-      const open = Boolean(s) && now() - s.when < HOURS;
-      const done = async (out) => { await keep(s); return out; };
-      // In a language quiz "hallo" is an answer, not a greeting.
-      const talk = !(open && s.mode === 'quiz' && s.src === 'words' && s.id !== 'english') && smallTalk(input);
-
-      if (open && s.mode === 'quiz' && s.asked) {
-        const q = s.asked;
-        const verdict = judge(q, input);
-        if (verdict === true && !(q.kind === 'number' && ABOUT_IT.test(said))) return done(mark(s, true));
-        if (PASS.test(said)) return done(mark(s, false, true));
-        if (STOP.test(said)) { s.mode = 'done'; s.asked = null; return done(answer(`Okay, we stop here. You got ${s.first} right. Say "quiz me" to go on another time.`)); }
-        if (HINT.test(said) || NOT_CLEAR.test(said) || EASIER.test(said)) return done(answer(`${hint(s)}\n\n${q.ask}`, q.shown ? [...q.shown.map((o) => button(o)), SKIP_B] : [SKIP_B]));
-        if (AGAIN.test(said)) return answer(q.shown ? `${q.ask}\n${q.shown.map((o, i) => `${'ABC'[i]}. ${o}`).join('\n')}` : q.ask, q.shown ? q.shown.map((o) => button(o)) : [HINT_B, SKIP_B]);
-        if (RIGHT_ASK.test(said)) return answer(`I have not marked an answer to this one yet. ${q.ask}`, q.shown ? q.shown.map((o) => button(o)) : [HINT_B, SKIP_B]);
-        if (EXAMPLE.test(said) && s.example) return answer(`${s.example}\n\nNow back to the question: ${q.ask}`, [HINT_B, SKIP_B]);
-        if (NEXT.test(said) && /next|agla|aage/i.test(said)) return done(mark(s, false, true));
-        const sum = quickAnswer(said) && !/^[-−\d\s./%]+$/.test(said);
-        const other = talk || sum || COMMANDY.test(said) || readTeach(input) || isCommand(input);
-        if (verdict === false && !other) return done(mark(s, false));
-        if (verdict === null && !other && said.split(' ').length <= 4) return answer(q.kind === 'number' ? `I need one number for this. ${q.ask}` : `Please pick one of these.\n${q.ask}`, q.shown ? q.shown.map((o) => button(o)) : [HINT_B, SKIP_B]);
-      }
-
-      if (SCORE.test(said) && s?.count) return answer(`In ${s.title} you got ${s.first} of ${s.mode === 'quiz' ? s.number - 1 : s.count} right without help.`, [QUIZ_B]);
-      if (open && STOP.test(said) && s.mode !== 'done') { s.mode = 'done'; return done(answer('Okay, the lesson stops here. Say "continue my lesson" when you want to go on.')); }
-      if (s && RESUME.test(said)) { s.mode = 'teach'; return done(step(s)); }
-      if (open && REVISE.test(said)) return done(quiz(s));
-      if (open && TEST.test(said)) return done(quiz(s));
-      if (open && RIGHT_ASK.test(said) && s.mode === 'teach') return answer('I have not asked you a question yet. Shall I?', [QUIZ_B]);
-      if (open && (NOT_CLEAR.test(said) || EASIER.test(said))) return done(stuck(s));
-      if (open && EXAMPLE.test(said)) {
-        s.shownExample = true;
-        if (s.src === 'maths') { const q = fresh(s); return done(answer(`${s.example}\n\nAnother one: ${q.ask}\n${q.why}`, [NEXT_B, STUCK, QUIZ_B])); }
-        return done(s.example ? answer(`Example: ${s.example}`, [s.at < s.points.length - 1 ? NEXT_B : QUIZ_B, STUCK]) : answer('My source gives no example for this, and I will not make one up.', [NEXT_B, QUIZ_B], { offerSearch: `${s.title} example` }));
-      }
-      if (open && IN_HINDI.test(said)) return s.hi ? answer(s.hi, [NEXT_B, QUIZ_B]) : answer('I have this one only in English, sorry. I can say it more simply.', [button('Simpler', 'Explain it more simply'), NEXT_B]);
-      if (open && AGAIN.test(said)) { if (/start|beginning/i.test(said)) s.at = 0; s.mode = 'teach'; return done(step(s)); }
-      if (open && s.mode === 'teach' && NEXT.test(said)) {
-        if (s.at >= s.points.length - 1) return done(quiz(s));
-        s.at += 1; s.help = 0;
-        return done(step(s));
-      }
-      if (open && s.mode !== 'done' && ABOUT_IT.test(said) && !readLookup(input) && !isCommand(input) && !quickAnswer(said)) {
-        const line = inLesson(s, said);
-        if (line) return answer(`The lesson says: ${line}`, [NEXT_B, STUCK, QUIZ_B], credit(s));
-        if (/\b(?:it|this|that|they|them)\b/i.test(said) || /^(?:why|how|kyun|kaise)\b/i.test(said)) return answer('Good question. My lesson does not answer that, and I would be guessing. I can search for it.', [NEXT_B, QUIZ_B], { offerSearch: `${s.title}: ${said}` });
-      }
-
-      const checked = checkSum(said, history);
-      if (checked) return answer(checked);
-      if (open) return null;
-      // No lesson is open, so "I don't understand" is about the last fact XO looked up.
-      if (NOT_CLEAR.test(said) && !/^(?:what|huh)$/i.test(said) || EASIER.test(said) && /explain|samjhao/i.test(said)) {
-        const topic = readLookup(last(history))?.topic;
-        return topic ? begin({ topic, easy: true }) : answer('Which topic is it? Say "teach me" and the topic, such as "teach me fractions".', [button('What can you teach?')]);
-      }
-      if (TEST.test(said) && /me|test|quiz|sawaal|mujh/i.test(said)) return answer('Yes. On what?', ['Fractions', 'Percentages', 'The solar system', "India's independence", 'The past tense'].map((t) => button(t, `Quiz me on ${t.toLowerCase()}`)));
-      return null;
+      const out = await go(input, history, isCommand);
+      return out && (await load())?.src === 'book' ? { ...out, fromBook: true } : out;
     },
 
     // A new lesson, a sum worked out in steps, or a short meaning for a topic XO has a lesson on.
