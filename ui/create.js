@@ -1,4 +1,6 @@
 // The Create screen: a picture, a video or handwritten notes from a few words. It starts by itself when XO was asked in the chat.
+import { missingBytes, readAloud, removeVoice, restVoice } from '../adapters/voice.js';
+import { soundAsVideo, soundFile, wavFile } from '../adapters/sound-file.js';
 import { saveFilm } from '../adapters/film.js';
 import { notesPdf, pageFile, writeByHand } from '../adapters/hand.js';
 import { drawLogo } from '../adapters/logo.js';
@@ -6,20 +8,121 @@ import { openScene } from '../adapters/scene.js';
 import { notesText, PENS, readOwnNotes } from '../core/hand.js';
 import { planLogos, readLogo } from '../core/logo.js';
 import { changeWords, drewNothing, readScene, seedFrom } from '../core/scene.js';
-import { MOODS, planStory } from '../core/story.js';
+import { fitToVoice, MOODS, planStory, VOICE_IN } from '../core/story.js';
+import { RATE } from '../core/mix.js';
+import { toLatin } from '../core/hinglish.js';
+import { atRate, joinPieces, underVoice } from '../core/narration.js';
+import { cannotRead, guessSeconds, readScript, spokenLines } from '../core/spoken.js';
+import { writeTune } from '../core/tune.js';
+import { SPEEDS, VOICE_RATE, VOICES } from '../core/voices.js';
+import { writeIt } from '../core/writer.js';
 import { el } from './dom.js';
 
-const TABS = { picture: 'Picture', video: 'Video', notes: 'Notes', logo: 'Logo' };
+const TABS = { picture: 'Picture', video: 'Video', voice: 'Voice', notes: 'Notes', logo: 'Logo' };
 const SIZES = { post: ['Post 4:5', 1080, 1350], square: ['Square 1:1', 1080, 1080], story: ['Story 9:16', 1080, 1920], wide: ['Wide 16:9', 1920, 1080] };
 const QUICK = ['Morning', 'Daytime', 'Sunset', 'Night', 'Rain', 'Snow'];
 const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 const fileName = (words, start) => `${start}-${String(words).toLowerCase().normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'new'}`;
 
-export function createCreate({ share, lookup, lesson, openBuild }) {
+const MOST_LETTERS = 9000; // about ten minutes
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const megabytes = (n) => Math.round(n / 1e6);
+
+export function createCreate({ share, lookup, lesson, openBuild, choices = { get: async (_, other) => other, set: async () => {} }, lastScript = async () => '' }) {
   const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
   const field = (label, input) => el('label', {}, el('span', {}, label), input);
   const problem = (text) => el('p', { class: 'problem', role: 'alert' }, text);
   const choice = (options, value) => el('select', {}, Object.entries(options).map(([id, name]) => el('option', { value: id, selected: id === value }, name)));
+
+  // Says what the voice is doing, for the voiceover and the video. The time left comes from what it has done so far.
+  function voiceStage(status, bar) {
+    let began = 0;
+    return ({ stage, done, of }) => {
+      bar.hidden = false;
+      bar.value = stage === 'open' ? 1 : done / of;
+      if (stage === 'download') status.textContent = `Getting the voice: ${megabytes(done)} of ${megabytes(of)} MB. Only this first time. After that it works without internet.`;
+      else if (stage === 'open') status.textContent = 'Waking the voice up…';
+      else {
+        if (!done) began = performance.now();
+        const left = done ? Math.round(((performance.now() - began) / done) * (of - done) / 1000) : 0;
+        status.textContent = `Reading it now. Keep XO open.${left > 4 ? ` About ${left > 90 ? `${Math.round(left / 60)} minutes` : `${left} seconds`} left.` : ''}`;
+      }
+    };
+  }
+
+  // ---------- a voiceover ----------
+
+  function voicePart({ script = '', about = '', hi = false, voice: wanted = '', speed: pace = 1, start }) {
+    let stop = null;
+    let url = '';
+    let take = 1;
+    let made = null;
+    const text = el('textarea', { rows: 7, value: script, placeholder: 'Paste or type your script here, in English, Hindi or Hinglish.' });
+    const voice = choice(VOICES, wanted || 'F3');
+    const speed = choice(SPEEDS, String(pace));
+    const music = choice({ none: 'No music', calm: 'Calm', happy: 'Happy', festive: 'Festive' }, 'none');
+    const status = el('div', { class: 'note', role: 'status' });
+    const bar = el('progress', { max: 1, value: 0, hidden: true });
+    const result = el('div');
+    const make = el('button', { class: 'primary' }, 'Make the voiceover');
+    const fit = () => { text.style.height = 'auto'; text.style.height = `${Math.min(text.scrollHeight + 4, 420)}px`; };
+    const ready = choices.get('voice', '').then((v) => { if (!wanted && VOICES[v]) voice.value = v; }).catch(() => {});
+    voice.addEventListener('change', () => { choices.set('voice', voice.value).catch(() => {}); });
+
+    const channels = () => (made.music === 'none' ? [made.sound] : (made.mixed ??= underVoice(made.sound, writeTune({ mood: made.music, seconds: made.sound.length / VOICE_RATE + 0.6, seed: seedFrom(made.words), rate: VOICE_RATE }), VOICE_RATE)));
+    function show() {
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(wavFile(channels(), VOICE_RATE, 'play'));
+      const player = el('audio', { src: url, controls: true, 'aria-label': 'Your voiceover' });
+      const area = el('div');
+      const name = fileName(made.words.slice(0, 60).replace(/[\u0900-\u097f]+/g, toLatin), 'xo-voiceover'); // some browsers drop Hindi letters from a file's name
+      const save = (label, get, props) => { const b = button(label, async () => { b.disabled = true; try { area.replaceChildren(share(await get())); area.scrollIntoView({ block: 'nearest' }); } catch (error) { area.replaceChildren(problem(error.message)); } finally { b.disabled = false; } }, props); return b; };
+      result.replaceChildren(player,
+        el('div', { class: 'row wrap' }, save('Share or save', () => soundFile(channels(), VOICE_RATE, name), { class: 'primary' }), button('Say it another way', () => { take += 1; read(); })),
+        area,
+        made.marks.length > 1 ? el('details', {}, el('summary', {}, 'When each line starts'), el('ol', { class: 'times' }, made.marks.map((m, i) => el('li', {}, button(`${clock(m.start)}  ${made.lines[i] ?? ''}`, () => { player.currentTime = m.start; player.play().catch(() => {}); }, { class: 'quiet' }))))) : '',
+        el('details', {}, el('summary', {}, 'Other files'), el('div', { class: 'row wrap' }, save('WAV, full quality', async () => wavFile(channels(), VOICE_RATE, name)), save('As a video', () => soundAsVideo(channels(), VOICE_RATE, name)))),
+        el('p', { class: 'note' }, 'In Edits: Audio, then Import, then your file. If Edits only shows videos there, save it "As a video" first. This voice is made by a computer, so say "AI voice" in your caption. Its makers ask for that.'));
+    }
+    async function read() {
+      if (stop) { stop(); return; }
+      await ready;
+      const strange = cannotRead(text.value);
+      const pieces = readScript(text.value);
+      const say = (words) => { status.textContent = words; text.focus(); };
+      if (strange) { say(`I can read English, Hindi and Hinglish, but not ${strange} yet.`); return; }
+      if (!pieces.length) { say('Write or paste what I should say, then press the button.'); return; }
+      const letters = pieces.reduce((sum, p) => sum + p.text.length, 0);
+      if (letters > MOST_LETTERS) { say(`That is about ${Math.round(guessSeconds(pieces) / 60)} minutes of talking. I can do about ten at a time, so make it in parts.`); return; }
+      const stopper = new AbortController();
+      stop = () => stopper.abort();
+      make.textContent = 'Stop';
+      result.replaceChildren();
+      try {
+        const sounds = await readAloud(pieces, { voice: voice.value, speed: Number(speed.value), seed: take, signal: stopper.signal, onStage: voiceStage(status, bar) });
+        made = { ...joinPieces(pieces, sounds, VOICE_RATE), words: spokenLines(text.value).filter(Boolean).join(' '), lines: spokenLines(text.value).filter(Boolean), music: music.value };
+        show();
+        const seconds = made.sound.length / VOICE_RATE;
+        status.textContent = `Done: ${seconds < 90 ? `${Math.round(seconds)} seconds` : `${clock(seconds)} minutes`}.`;
+        result.scrollIntoView({ block: 'nearest' });
+      } catch (error) { if (error.name === 'AbortError') status.textContent = 'Stopped.'; else status.replaceChildren(problem(error.message)); } finally { stop = null; bar.hidden = true; make.textContent = 'Make the voiceover'; drawStorage(); }
+    }
+    music.addEventListener('change', () => { if (made) { made.music = music.value; made.mixed = null; show(); } });
+    text.addEventListener('input', fit);
+    const storage = el('div');
+    async function drawStorage() {
+      const missing = await missingBytes(voice.value).catch(() => 1);
+      storage.replaceChildren(...(missing ? [el('p', { class: 'note' }, `The first time, XO downloads the voice, about ${megabytes(missing)} MB. Wi-Fi is best. After that it works without internet.`)]
+        : [el('p', { class: 'note' }, 'The voice is on this device and works without internet.'), button('Remove the voice from this device', async () => { await removeVoice(); drawStorage(); }, { class: 'quiet' })]));
+    }
+    drawStorage();
+    const node = el('div', {}, el('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); read(); } }, field('What should I say?', text), el('div', { class: 'two wide' }, field('Voice', voice), field('Speed', speed), field('Music', music)), make), status, bar, result,
+      el('p', { class: 'note' }, 'Your script stays on this device. XO skips hashtags, links and notes in [brackets], and says prices, dates and times in full.'), storage);
+    const begin = (words) => { if (words) { text.value = words; requestAnimationFrame(fit); } if (start && text.value.trim()) read(); else if (start) { status.textContent = 'Paste your script here, and I will read it.'; } };
+    if (script) begin(script);
+    else if (about) { begin(spokenLines(writeIt({ kind: 'script', topic: about, hi, seconds: 30, version: 0 })).join('\n')); } else if (start) lastScript().then((last) => { if (!text.value.trim()) begin(spokenLines(last).filter(Boolean).join('\n')); }, () => begin(''));
+    return { node, leave: () => { stop?.(); restVoice(); if (url) URL.revokeObjectURL(url); } };
+  }
 
   // ---------- a picture ----------
 
@@ -88,7 +191,7 @@ export function createCreate({ share, lookup, lesson, openBuild }) {
 
   // ---------- a video ----------
 
-  function videoPart({ about = '', words = '', photos: wantsPhotos = false, start }) {
+  function videoPart({ about = '', words = '', photos: wantsPhotos = false, voice: wantedVoice = '', start }) {
     let stop = null;
     let url = '';
     let story = null;
@@ -98,6 +201,7 @@ export function createCreate({ share, lookup, lesson, openBuild }) {
     const photos = el('input', { type: 'file', accept: 'image/*', multiple: true });
     const shape = choice({ vertical: 'Vertical 9:16, for Reels', square: 'Square 1:1', wide: 'Wide 16:9' }, 'vertical');
     const mood = choice(MOODS, 'calm');
+    const voice = choice({ none: 'No voice', ...VOICES }, wantedVoice || 'none');
     const status = el('div', { class: 'note', role: 'status' });
     const bar = el('progress', { max: 1, value: 0, hidden: true });
     const result = el('div', { class: 'sheets' });
@@ -115,11 +219,23 @@ export function createCreate({ share, lookup, lesson, openBuild }) {
       story = plan(lines.value.split('\n'));
       status.textContent = `Making a ${Math.round(story.total)} second video. Keep XO open.`;
       try {
-        const out = await saveFilm(story, { shape: shape.value, photos: [...photos.files], mood: mood.value, signal: stopper.signal, onProgress: (p) => { bar.value = p; } });
+        let spoken = null;
+        const pieces = voice.value === 'none' ? [] : story.shots.flatMap((shot, i) => readScript('', { lines: [shot.words] }).map((p) => ({ ...p, pause: p.pause || 0.4, line: i })));
+        if (pieces.length) {
+          const strange = cannotRead(story.words.join(' '));
+          if (strange) throw new Error(`I can read English, Hindi and Hinglish aloud, but not ${strange} yet. Choose "No voice" to make the video without one.`);
+          const { sound, marks } = joinPieces(pieces, await readAloud(pieces, { voice: voice.value, signal: stopper.signal, onStage: voiceStage(status, bar) }), VOICE_RATE);
+          story = fitToVoice(story, story.shots.map((_, i) => { const m = marks.find((x) => x.line === i); return m ? m.end - m.start : 0; }));
+          restVoice(); // the video needs the memory
+          spoken = new Float32Array(Math.ceil(story.total * RATE));
+          for (const m of marks) spoken.set(atRate(sound.subarray(Math.round(m.start * VOICE_RATE), Math.round(m.end * VOICE_RATE)), VOICE_RATE, RATE), Math.round((story.shots[m.line].at + VOICE_IN) * RATE));
+          status.textContent = `Making a ${Math.round(story.total)} second video with the voice. Keep XO open.`;
+        }
+        const out = await saveFilm(story, { shape: shape.value, photos: [...photos.files], mood: mood.value, voice: spoken, signal: stopper.signal, onProgress: (p) => { bar.value = p; } });
         if (url) URL.revokeObjectURL(url);
         url = URL.createObjectURL(out.file);
         const area = el('div');
-        result.replaceChildren(el('video', { src: url, controls: true, playsInline: true, loop: true, class: 'made' }), el('p', { class: 'note' }, `${out.seconds.toFixed(0)} seconds, ${out.width} × ${out.height}, ${(out.file.size / 1e6).toFixed(1)} MB.${out.music ? ' XO wrote the music, so nobody else owns it.' : ''}`),
+        result.replaceChildren(el('video', { src: url, controls: true, playsInline: true, loop: true, class: 'made' }), el('p', { class: 'note' }, `${out.seconds.toFixed(0)} seconds, ${out.width} × ${out.height}, ${(out.file.size / 1e6).toFixed(1)} MB.${out.music ? ' XO wrote the music, so nobody else owns it.' : ''}${out.voice ? ' The voice is made by a computer, so say "AI voice" in your caption.' : voice.value !== 'none' && pieces.length ? ' This browser could not add the sound.' : ''}`),
           button('Share or save', () => area.replaceChildren(share(new File([out.file], `${fileName(text.value, 'xo-video')}.${out.file.name.split('.').pop()}`, { type: out.file.type }))), { class: 'primary' }), area);
         status.textContent = story.missing.length && !photos.files.length ? `I could not draw: ${list(story.missing.slice(0, 6))}.` : 'Done. Change the words, music or shape above and make it again.';
         result.scrollIntoView({ block: 'start' });
@@ -129,7 +245,7 @@ export function createCreate({ share, lookup, lesson, openBuild }) {
     photos.addEventListener('change', () => { if (!photos.files.length) return; const own = lines.value; fill(); if (own.trim()) lines.value = own; film(); });
     const pick = el('label', { class: 'file' }, el('span', {}, 'Photos to use (optional)'), photos);
     if (wantsPhotos) pick.classList.add('first');
-    const node = el('div', {}, el('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); if (!story) fill(); film(); } }, wantsPhotos && pick, field('What is the video about?', text), field('Words on the screen', lines), !wantsPhotos && pick, el('div', { class: 'two' }, field('Shape', shape), field('Music', mood)), make), status, bar, result,
+    const node = el('div', {}, el('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); if (!story) fill(); film(); } }, wantsPhotos && pick, field('What is the video about?', text), field('Words on the screen', lines), !wantsPhotos && pick, el('div', { class: 'two wide' }, field('Shape', shape), field('Music', mood), field('Voice', voice)), make), status, bar, result,
       el('p', { class: 'note' }, 'XO films its own moving drawings, or your photos, on your device. It cannot film real scenes. To cut or join clips you recorded, use Edit, Video.'));
     if (about || start) fill();
     if (start && wantsPhotos) status.textContent = 'Choose your photos, and I will make the video straight away.';
@@ -239,7 +355,7 @@ export function createCreate({ share, lookup, lesson, openBuild }) {
   // ---------- the screen ----------
 
   let open = () => {};
-  const PARTS = { picture: picturePart, video: videoPart, notes: notesPart, logo: logoPart };
+  const PARTS = { picture: picturePart, video: videoPart, voice: voicePart, notes: notesPart, logo: logoPart };
   return async function createScreen({ make = 'picture', ...wish } = {}) {
     let part = null;
     const area = el('div');

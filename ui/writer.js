@@ -3,7 +3,7 @@ import { KINDS, LENGTHS, needsTopic, TOPICS, versions, writeIt } from '../core/w
 import { el } from './dom.js';
 
 // copy(text) gives a Copy button. act(raw) does something at once and gives the card that says so. onChange keeps the choices with the chat.
-export function writingCard(start, { copy, act, onChange = () => {} }) {
+export function writingCard(start, { copy, act, readAloud, onChange = () => {} }) {
   let w = { ...start };
   const box = el('section', { class: 'writing', 'aria-label': KINDS[w.kind] });
   const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
@@ -26,6 +26,7 @@ export function writingCard(start, { copy, act, onChange = () => {} }) {
     const points = w.kind === 'script' && el('textarea', { rows: 4, value: w.points ?? '', placeholder: 'One point on each line' });
     box.replaceChildren(...[text,
       el('div', { class: 'buttons' }, copy(() => text.value),
+        w.kind === 'script' && readAloud && button('Make the voiceover', () => readAloud(text.value)),
         versions(w) > 1 && button('Another version', () => change({ version: (w.version ?? 0) + 1 })),
         !['hashtags', 'bio'].includes(w.kind) && button(w.hi ? 'In English' : 'In Hinglish', () => change({ hi: !w.hi })),
         w.kind === 'note' && button('Send on WhatsApp', () => { try { sending.replaceChildren(act({ kind: 'whatsapp', params: { to: '', message: text.value } })); sending.scrollIntoView({ block: 'nearest' }); } catch (error) { sending.replaceChildren(el('p', { class: 'problem', role: 'alert' }, error.message)); } }),

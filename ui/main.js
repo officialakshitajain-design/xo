@@ -10,7 +10,7 @@ import { createDeducer } from '../core/deduce.js';
 import { createTeacher, lessonFor } from '../core/teach.js';
 import { createGate } from '../core/gate.js';
 import { checkSkill } from '../core/skills.js';
-import { cleanWriting } from '../core/writer.js';
+import { cleanWriting, writeIt } from '../core/writer.js';
 import { VERSION } from '../core/version.js';
 import { createDeviceBrain, DEVICE_MODELS, removeDeviceModel, testDeviceModel } from '../adapters/brain-device.js';
 import { createGeminiBrain, GEMINI_MODEL } from '../adapters/brain-gemini.js';
@@ -408,6 +408,7 @@ function viewPart(view, row) {
     return writing && writingCard(writing, {
       copy: (getText) => copyButton(getText, gate, { onError: oops }),
       act: (raw) => act(raw),
+      readAloud: (script) => { show('create', { make: 'voice', script, start: true }).catch(oops); },
       onChange: (w) => { row.view = { type: 'write', writing: w }; store.put('messages', row).catch(oops); },
     });
   }
@@ -415,7 +416,7 @@ function viewPart(view, row) {
     const { screen, words } = view;
     return el('div', { class: 'offer' }, button({ photo: 'Choose a photo', video: 'Choose a video', design: 'See the designs', check: words === 'video' ? 'Choose the video' : 'Choose the graphic' }[screen], () => show('edit', { tab: screen, words })));
   }
-  if (view.type === 'create') return el('div', { class: 'offer' }, button({ picture: 'See the picture', video: 'Make the video', notes: 'See the notes', logo: 'See the logos' }[view.wish?.make] ?? 'Open Create', () => show('create', { ...view.wish, start: true })));
+  if (view.type === 'create') return el('div', { class: 'offer' }, button({ picture: 'See the picture', video: 'Make the video', notes: 'See the notes', logo: 'See the logos', voice: 'Open the voiceover' }[view.wish?.make] ?? 'Open Create', () => show('create', { ...view.wish, start: true })));
   if (view.type === 'build') return el('div', { class: 'offer' }, button(view.words ? 'Build it' : 'Open Build', () => show('build', { words: view.words })));
   if (view.type === 'again') {
     const part = el('div', { class: 'offer' }, button('Show it again', () => { part.remove(); again(view.text, {}).catch(oops); }, false));
@@ -615,6 +616,13 @@ const createScreen = createCreate({
   lookup: { article: lookup.article, allowed: () => store.get('lookups', true) },
   lesson: async (topic) => lessonFor(topic),
   openBuild: () => show('build'),
+  choices: store,
+  // "Make a voiceover" on its own means the script XO wrote last, if there is one from today.
+  lastScript: async () => {
+    const last = (await store.all('messages')).slice(-12).findLast((m) => m.view?.type === 'write' && m.view.writing?.kind === 'script');
+    const writing = last && cleanWriting(last.view.writing);
+    return writing?.topic ? writing.edited ?? writeIt(writing) : '';
+  },
 });
 
 // ---------- memory and log ----------

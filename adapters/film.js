@@ -1,5 +1,6 @@
 // Films a story from core/story.js on this device: drawn scenes or the person's photos, words, and XO's own music.
 import { RATE } from '../core/mix.js';
+import { underVoice } from '../core/narration.js';
 import { readScene } from '../core/scene.js';
 import { writeTune } from '../core/tune.js';
 import { loadFonts } from './graphic.js';
@@ -106,7 +107,7 @@ export async function openFilm(story, { shape = 'vertical', photos = [], scale =
   };
 }
 
-export async function saveFilm(story, { shape, photos, mood = story.mood, signal, onProgress } = {}) {
+export async function saveFilm(story, { shape, photos, mood = story.mood, voice: spoken = null, signal, onProgress } = {}) {
   const lib = await library();
   // Phones that cannot make full HD get the next smaller size, not an error.
   let scale = 1;
@@ -116,7 +117,7 @@ export async function saveFilm(story, { shape, photos, mood = story.mood, signal
   const film = await openFilm(story, { shape, photos, scale, signal });
   const sound = { numberOfChannels: 2, sampleRate: RATE, bitrate: 128000 };
   const mp4 = codec === 'avc';
-  const voice = mood === 'none' ? null : mp4 && await lib.canEncodeAudio('aac', sound) ? 'aac' : await lib.canEncodeAudio('opus', sound) ? 'opus' : null;
+  const voice = mood === 'none' && !spoken ? null : mp4 && await lib.canEncodeAudio('aac', sound) ? 'aac' : await lib.canEncodeAudio('opus', sound) ? 'opus' : null;
   const output = new lib.Output({ format: mp4 ? new lib.Mp4OutputFormat({ fastStart: 'in-memory' }) : new lib.WebMOutputFormat(), target: new lib.BufferTarget() });
   const canvas = new OffscreenCanvas(film.width, film.height);
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -128,7 +129,9 @@ export async function saveFilm(story, { shape, photos, mood = story.mood, signal
   let done = false;
   try {
     await output.start();
-    const tune = track && writeTune({ mood, seconds: film.total, seed: story.seed, rate: RATE });
+    // `spoken` is a voice reading the words, already at RATE and in step with the shots.
+    const music = track && writeTune({ mood, seconds: film.total, seed: story.seed, rate: RATE });
+    const tune = music && spoken ? underVoice(spoken, music, RATE) : music;
     const frames = Math.round(film.total * PER_SECOND);
     for (let f = 0; f < frames; f += 1) {
       signal?.throwIfAborted();
@@ -148,7 +151,7 @@ export async function saveFilm(story, { shape, photos, mood = story.mood, signal
     await output.finalize();
     done = true;
     const type = mp4 ? 'video/mp4' : 'video/webm';
-    return { file: new File([output.target.buffer], `xo-video.${mp4 ? 'mp4' : 'webm'}`, { type }), seconds: film.total, width: film.width, height: film.height, music: Boolean(track) };
+    return { file: new File([output.target.buffer], `xo-video.${mp4 ? 'mp4' : 'webm'}`, { type }), seconds: film.total, width: film.width, height: film.height, music: Boolean(track) && mood !== 'none', voice: Boolean(track && spoken) };
   } finally {
     if (!done) await output.cancel().catch(() => {});
     awake?.release().catch(() => {});
