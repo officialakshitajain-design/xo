@@ -1,6 +1,7 @@
 // Puts the parts together: storage, brains, the permission gate and the screens.
 import { createAgent, needsBrain } from '../core/agent.js';
 import { createConnectorAgent } from '../core/connector-agent.js';
+import { createPlanAgent } from '../core/plan-agent.js';
 import { CONNECTORS } from '../core/connectors.js';
 import { addInstalledApps, AI_APPS, APPS } from '../core/apps.js';
 import { ACTIONS, showTime } from '../core/actions.js';
@@ -34,6 +35,7 @@ import { metaSettings } from './meta.js';
 import { createNotes } from './notes.js';
 import { posterSettings } from './poster.js';
 import { createPosts } from './posts.js';
+import { createPlans } from './planner.js';
 import { createCreate } from './create.js';
 import { createPrototypes } from './prototypes.js';
 import { createProfileCheck } from './profile.js';
@@ -110,6 +112,10 @@ const teacher = createTeacher({
 });
 const agent = createAgent({
   teacher,
+  planner: createPlanAgent({
+    isConnected: connectors.isConnected, read: connectors.read, getTasks: () => store.all('tasks'), getLog: () => store.all('log'),
+    waiting: () => (phone ? phone.upcoming() : null),
+  }),
   deduce: deducer.read,
   bulletins: { ...bulletins, allowed: alerts.allowed, check: alerts.check },
   gate, getBrain, env,
@@ -169,6 +175,10 @@ const posts = createPosts({
   remindMe: async (title, when) => ({ kind: await connectors.isConnected('calendar') ? 'calendar_add' : 'reminder', params: { title, when } }),
   show: (id) => show(id),
 });
+
+// ---------- plans ----------
+
+const plans = createPlans({ store, newRow, onError: oops, calendar: (add, remove) => act({ kind: 'calendar_plan', params: { add, remove } }), isConnected: () => connectors.isConnected('calendar') });
 
 // ---------- skills ----------
 
@@ -377,6 +387,7 @@ async function again(question, options) {
 
 const AGAIN = ['skill_draft', 'skill_delete', 'post_draft', 'post_list', 'ads', 'linked'];
 const viewOf = (result, text) => {
+  if (result.type === 'plan') return result.plan.items.length ? { type: 'plan', ...result.plan } : null;
   if (result.type === 'skill_draft' && result.name) return null; // already saved
   if (result.type === 'write') return { type: 'write', writing: result.writing };
   if (result.type === 'lesson') return { type: 'lesson', tries: result.tries, search: result.offerSearch, source: result.source, link: result.link };
@@ -391,6 +402,7 @@ const viewOf = (result, text) => {
 // The part under a reply that can be built from saved facts. `row` is where changes are kept.
 function viewPart(view, row) {
   const button = (label, onclick, primary = true) => el('button', { type: 'button', class: primary ? 'primary' : '', onclick }, label);
+  if (view.type === 'plan') return plans.card(view, () => store.put('messages', row).catch(oops));
   if (view.type === 'write') {
     const writing = cleanWriting(view.writing);
     return writing && writingCard(writing, {
@@ -449,6 +461,7 @@ function bringBack(row, before, newest) {
 
 async function showResult(result, live, asked, step = false) {
   live.className = 'message assistant';
+  let inCalendar = null; // what a new plan still has to change in Google Calendar
   if (result.type === 'task') {
     await store.put('tasks', newRow({ title: result.title, done: false }));
     live.textContent = `Added to your tasks: ${result.title}`;
@@ -467,6 +480,11 @@ async function showResult(result, live, asked, step = false) {
     return;
   } else if (result.type === 'skill') {
     live.textContent = `Starting "${result.skill.text}".`;
+  } else if (result.type === 'plan') {
+    live.textContent = result.text;
+    // Birthdays and holidays come from the calendar, so they are only shown, never saved.
+    if (result.allDay.length) feed.append(el('p', { class: 'note' }, `All day in your calendar: ${result.allDay.join(', ')}.`));
+    if (result.plan.items.length) inCalendar = await plans.save(result.plan);
   } else if (result.type === 'skill_draft') {
     // A sentence that says it all is saved at once. Anything missing or not allowed opens the form.
     const learned = result.name && result.steps.length ? await learnSkill(result).catch((error) => { live.textContent = error.message; return ''; }) : '';
@@ -501,6 +519,7 @@ async function showResult(result, live, asked, step = false) {
   const view = viewOf(result, asked) ?? (result.private ? { type: 'again', text: asked } : null);
   const row = newRow({ role: 'assistant', content: result.remember ?? (result.private ? '(I said what I had noticed.)' : live.textContent), ...(view && { view }) });
   if (view && view.type !== 'again') feed.append(viewPart(view, row) ?? '');
+  if (inCalendar) feed.append(act({ kind: 'calendar_plan', params: inCalendar }));
   // These are built above, with buttons of their own, so only the search is still missing.
   if (view?.type === 'again' && (result.offerSearch || result.offerOpen)) feed.append(viewPart({ type: 'more', search: result.offerSearch, open: result.offerOpen }, row));
   await store.put('messages', row);

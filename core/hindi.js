@@ -10,6 +10,7 @@ const WORDS = {
   // small words
   main: 'मैं', mujhe: 'मुझे|मुझको|मेरेको', mera: 'मेरा', meri: 'मेरी', mere: 'मेरे', tum: 'तुम|तू', aap: 'आप', hum: 'हम', hume: 'हमें', yeh: 'यह|ये', woh: 'वह|वो', is: 'इस', us: 'उस', usme: 'उसमें', isme: 'इसमें',
   ka: 'का', ki: 'की|कि', ke: 'के', ko: 'को', se: 'से', pe: 'पे|पर', me: 'में|मे', aur: 'और|एंड', ya: 'या', bhi: 'भी', to: 'तो|टू', na: 'ना|न', nahi: 'नहीं|नही', liye: 'लिए|लिये', baare: 'बारे', upar: 'ऊपर', paas: 'पास', wala: 'वाला', wali: 'वाली', wale: 'वाले', sabse: 'सबसे', acche: 'अच्छे', accha: 'अच्छा', acchi: 'अच्छी', sa: 'सा', si: 'सी', koi: 'कोई', kuch: 'कुछ', sab: 'सब', saare: 'सारे|सभी', saari: 'सारी', ek: 'एक', hai: 'है', hain: 'हैं', ho: 'हो', hu: 'हूं|हूँ', tha: 'था', thi: 'थी', the: 'थे', kal: 'कल', aaj: 'आज', abhi: 'अभी', parso: 'परसों', subah: 'सुबह|सवेरे', dopahar: 'दोपहर', shaam: 'शाम', raat: 'रात', roz: 'रोज', har: 'हर', baje: 'बजे', baad: 'बाद', minute: 'मिनट|मिनिट', ghante: 'घंटे|घंटा', din: 'दिन', saal: 'साल', mahine: 'महीने', hafte: 'हफ्ते', tarikh: 'तारीख',
+  free: 'फ्री|फ्रि', khali: 'खाली', phir: 'फिर', uske: 'उसके', iske: 'इसके', pehle: 'पहले', tak: 'तक', beech: 'बीच', hafta: 'हफ्ता', agle: 'अगले', pura: 'पूरा', poore: 'पूरे', apna: 'अपना', apne: 'अपने', apni: 'अपनी', dobara: 'दोबारा|दुबारा', baar: 'बार', aadha: 'आधा|आधे', pauna: 'पौना', week: 'वीक', weekend: 'वीकेंड|वीकएंड', day: 'डे', month: 'मंथ', hour: 'आवर|ऑवर', hours: 'आवर्स|ऑवर्स', minutes: 'मिनट्स', routine: 'रूटीन|रुटीन', timetable: 'टाइमटेबल|टाइम टेबल', organise: 'ऑर्गनाइज|ऑर्गेनाइज', slot: 'स्लॉट', urgent: 'अर्जेंट|अर्जेन्ट', zaroori: 'जरूरी', milega: 'मिलेगा', karwani: 'करवानी',
   // questions
   kya: 'क्या', kaun: 'कौन', kaunsa: 'कौनसा', kaunsi: 'कौनसी', kahan: 'कहां|कहाँ', kab: 'कब', kaise: 'कैसे', kaisa: 'कैसा', kaisi: 'कैसी', kitna: 'कितना', kitne: 'कितने', kitni: 'कितनी', kyu: 'क्यों', jab: 'जब',
   // fluff
@@ -47,7 +48,7 @@ for (const [id, app] of Object.entries(APPS)) for (const a of app.aliases ?? [])
 const FIGURES = new Map(NUMBERS.split('|').flatMap((list, n) => list.split(',').map((w) => [plain(w), n])));
 const LONGEST = Math.max(...[...LATIN.keys()].map((w) => w.split(' ').length));
 const HINDI = /[\u0900-\u097f]/;
-const COUNTED = /^(?:बजे|मिनट|मिनिट|घंटे|घंटा|दिन|परसेंट|प्रतिशत|गुना|प्लस|माइनस|डॉलर|रुपए|रुपये|फीट|फुट|किलो|मीटर|किलोमीटर|सेंटीमीटर|सौ|हजार|लाख|तारीख)$/;
+const COUNTED = /^(?:बजे|आवर|ऑवर|आवर्स|मिनट्स|घंटों|बार|मिनट|मिनिट|घंटे|घंटा|दिन|परसेंट|प्रतिशत|गुना|प्लस|माइनस|डॉलर|रुपए|रुपये|फीट|फुट|किलो|मीटर|किलोमीटर|सेंटीमीटर|सौ|हजार|लाख|तारीख)$/;
 
 // Hindi letters in English ones, for names no list can hold: नरेंद्र becomes narendra.
 const LETTERS = { अ: 'a', आ: 'aa', इ: 'i', ई: 'i', उ: 'u', ऊ: 'u', ऋ: 'ri', ए: 'e', ऐ: 'ai', ओ: 'o', औ: 'au', ऑ: 'o', ऍ: 'e', क: 'k', ख: 'kh', ग: 'g', घ: 'gh', ङ: 'n', च: 'ch', छ: 'chh', ज: 'j', झ: 'jh', ञ: 'n', ट: 't', ठ: 'th', ड: 'd', ढ: 'dh', ण: 'n', त: 't', थ: 'th', द: 'd', ध: 'dh', न: 'n', प: 'p', फ: 'ph', ब: 'b', भ: 'bh', म: 'm', य: 'y', र: 'r', ल: 'l', व: 'v', श: 'sh', ष: 'sh', स: 's', ह: 'h', ळ: 'l' };
@@ -70,7 +71,7 @@ export const spell = (text) => plain(text).replace(/[\u0900-\u097f]+/g, (w) => {
 
 // Word by word. `words` keeps what each one was.
 function read(text) {
-  const words = text.normalize('NFC').replace(/[०-९]/g, (d) => '०१२३४५६७८९'.indexOf(d)).replace(/([।!?,.])(?=\s|$)/g, ' $1').split(/\s+/).filter(Boolean);
+  const words = text.normalize('NFC').replace(/[०-९]/g, (d) => '०१२३४५६७८९'.indexOf(d)).replace(/([।!?,.:;])(?=\s|$)/g, ' $1').split(/\s+/).filter(Boolean);
   const out = []; // [read as, was said]
   let known = 0;
   let hindi = 0;
@@ -91,7 +92,7 @@ function read(text) {
     known += size;
     i += size - 1;
   }
-  return { text: out.map(([w]) => w).join(' ').replace(/ ([।!?,.])/g, '$1'), words: out, known, hindi };
+  return { text: out.map(([w]) => w).join(' ').replace(/ ([।!?,.:;])/g, '$1'), words: out, known, hindi };
 }
 
 const TEN = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
@@ -278,6 +279,25 @@ function understand(text) {
   return whole;
 }
 
+const ownWords = (words) => {
+  // The same run of words as it was said. Words that were moved are looked up one by one.
+  return (t) => {
+    const given = t.replace(/([।!?,.:;])(?=\s|$)/g, ' $1').split(/\s+/).filter(Boolean);
+    const want = given.map((w) => w.toLowerCase());
+    const flat = words.flatMap(([w, was]) => w.toLowerCase().split(' ').map((x, i) => [x, i ? '' : was]));
+    const join = (list) => list.filter(Boolean).join(' ').replace(/ ([।!?,.:;])/g, '$1');
+    for (let at = flat.length - want.length; at >= 0; at--) if (want.every((w, i) => flat[at + i][0] === w)) return join(flat.slice(at, at + want.length).map(([, was]) => was));
+    return join(want.map((w, i) => flat.find(([x]) => x === w)?.[1] ?? given[i]));
+  };
+};
+
+// Only the spelling changes here: no small words are dropped, and any length is fine. For lists of things to do.
+export function spoken(said) {
+  if (!HINDI.test(said)) return { text: said, own: (t) => t };
+  const lines = said.split('\n').map(read);
+  return { text: lines.map((l) => l.text).join('\n'), own: ownWords(lines.flatMap((l) => l.words)) };
+}
+
 // Gives the sentence in words XO knows, and `own`, which turns those words back into what was said.
 export function hear(input) {
   const said = String(input).trim();
@@ -288,15 +308,7 @@ export function hear(input) {
   // Marathi and Nepali use these letters too. XO's own small brain knows those better.
   if (hindi && heard.known * 2 < heard.hindi) return same;
   if (!hindi) return { ...same, text: understand(heard.text) };
-  // The same run of words as it was said. Words that were moved are looked up one by one.
-  const own = (t) => {
-    const given = t.replace(/([।!?,.])(?=\s|$)/g, ' $1').split(/\s+/).filter(Boolean);
-    const want = given.map((w) => w.toLowerCase());
-    const flat = heard.words.flatMap(([w, was]) => w.toLowerCase().split(' ').map((x, i) => [x, i ? '' : was]));
-    const join = (list) => list.filter(Boolean).join(' ').replace(/ ([।!?,.])/g, '$1');
-    for (let at = flat.length - want.length; at >= 0; at--) if (want.every((w, i) => flat[at + i][0] === w)) return join(flat.slice(at, at + want.length).map(([, was]) => was));
-    return join(want.map((w, i) => flat.find(([x]) => x === w)?.[1] ?? given[i]));
-  };
+  const own = ownWords(heard.words);
   // A name for a lookup or a contact, in English letters: रिया becomes Riya.
   const spelt = (t) => spell(t).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
   return { text: understand(heard.text), own, spelt };

@@ -14,6 +14,7 @@ import { hear } from './hindi.js';
 import { readIntent } from './intent.js';
 import { readLookup } from './lookup.js';
 import { asksForPaper } from './paper.js';
+import { readPlanning } from './plan-words.js';
 import { readPostCommand } from './posts.js';
 import { readProfileCheck } from './profile.js';
 import { readSiteCheck } from './site.js';
@@ -53,8 +54,13 @@ const SURE = 0.8;
 
 const MY_TASKS = /^(?:(?:what are|show|show me|list|read)\s+)?my (?:tasks|to-?do(?: list)?)\??$|^(?:mere|meri) (?:tasks?|list) (?:dikhao|batao|kya hai)$/i;
 
+// "What is my plan for today": asks to see a plan, not to make one.
+const MY_PLAN = /^(?:what(?:'s|s| is| are)|show(?: me)?|tell me|read)\s+(?:my|the)\s+plans?(?:\s+(?:for\s+)?(today|tomorrow|(?:this |the |my )?week))?[?.!]*$|^(?:mera |meri )?(?:(aaj|kal|is hafte|is week) (?:ka |ke liye )?)?(?:mera )?plan (?:kya hai|dikhao|batao|bata do|dikha do)[?.!]*$/i;
+const readMyPlan = (text) => { const m = String(text).trim().match(MY_PLAN); return m && ({ tomorrow: 1, kal: 1, today: 0, aaj: 0 }[(m[1] ?? m[2] ?? 'today').toLowerCase()] ?? 'week'); };
+const planTime = (d, day) => new Date(d).toLocaleString('en-IN', { ...(day && { weekday: 'short', day: 'numeric', month: 'short' }), hour: 'numeric', minute: '2-digit' });
+
 // True when only a brain such as Gemini could handle this message.
-export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
+export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !readPlanning(said, now) && readMyPlan(hear(said).text) === null && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
 const unknown = (text, sort, now) => !teaches(text) && !readCreate(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
@@ -71,7 +77,7 @@ const CREATING = {
 // What the chat says above a piece of writing.
 const wrote = (writing) => ({ type: 'write', writing, by: 'commands', text: needsTopic(writing) ? 'Yes. What is it about? Pick one, or type it.' : 'Here you go. You can change any word.' });
 
-export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, deduce = null, teacher = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
+export function createAgent({ gate, getBrain, getFacts = async () => [], getTasks = async () => [], getSkills = async () => [], getCity = async () => '', getSorter = null, lookup = null, bulletins = null, connectors = null, browser = null, deduce = null, teacher = null, planner = null, env = {}, findPhone = async () => '', now = () => new Date() }) {
   // Puts back the person's own words where another person or app will read them.
   const inOwnWords = ({ kind, params }, heard) => {
     const next = { ...params };
@@ -162,9 +168,14 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       const waitingTopic = step ? null : askedTopic;
       if (!step) askedTopic = null;
       const chat = smallTalk(text, now());
+      const isCommand = (t) => [t, heard.text].some((x) => readCommand(x, now()).type !== 'chat' || readLookup(x)?.kind === 'weather' || MY_TASKS.test(x.trim()) || readMyPlan(x) !== null);
+      // Planning a day comes early, because its list of things to do can hold any words. Danger still comes first.
+      if (!chat && readMyPlan(heard.text) === null && !inDanger(text) && !inDanger(heard.text)) {
+        const planned = await planner?.handle(sentence, (t) => isCommand(t) || isPlainQuestion(heard.text), signal);
+        if (planned) return planned;
+      }
       // While a lesson is open, an answer such as "danke" or a word such as "next" is for the teacher. Danger always comes first.
       if (!step && !inDanger(text)) {
-        const isCommand = (t) => [t, heard.text].some((x) => readCommand(x, now()).type !== 'chat' || readLookup(x)?.kind === 'weather' || MY_TASKS.test(x.trim()));
         const taught = await teacher?.follow(sentence, history, isCommand);
         if (taught) return taught;
       }
@@ -206,7 +217,8 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
       if (asksForPaper(text)) return { type: 'answer', text: 'Here is your newspaper.', by: 'commands', openScreen: 'paper' };
       // Calendar and email are handled before any brain, and what they hold never reaches one.
       const connected = await connectors?.(text, signal);
-      if (connected) return connected;
+      // XO's own plan is in the tasks too, so it can be shown before Google Calendar is connected.
+      if (connected && !(connected.offerConnect && readMyPlan(text) !== null)) return connected;
       const profile = readProfileCheck(sentence) ?? readProfileCheck(text);
       if (profile) return { type: 'answer', by: 'commands', text: profile.username ? `Let us look at @${profile.username}.` : profile.mine ? 'Let us look at your profile.' : 'Yes. I can check any profile you can open.', offerProfile: profile };
       const post = readPostCommand(text, now());
@@ -239,9 +251,17 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         return { type: 'answer', text: facts.length ? `You asked me to remember:\n${facts.map((f) => `• ${f}`).join('\n')}` : 'Nothing yet. Tell me with "remember that ...".', by: 'commands' };
       }
 
+      const which = readMyPlan(text);
+      if (which !== null) {
+        const start = new Date(now()); start.setHours(0, 0, 0, 0); if (which === 1) start.setDate(start.getDate() + 1);
+        const end = new Date(start); end.setDate(end.getDate() + (which === 'week' ? 7 : 1));
+        const name = which === 'week' ? 'the next 7 days' : which ? 'tomorrow' : 'today';
+        const list = (await getTasks()).filter((t) => !t.done && t.when && !t.allDay && new Date(t.when) >= start && new Date(t.when) < end).sort((a, b) => new Date(a.when) - new Date(b.when));
+        return { type: 'answer', by: 'commands', text: list.length ? `Your plan for ${name}:\n${list.map((t) => `• ${planTime(t.when, which === 'week')}: ${t.title}`).join('\n')}` : `Nothing is planned in XO for ${name} yet. Say "plan my ${which === 'week' ? 'week' : 'day'}" and what you need to do.` };
+      }
       if (MY_TASKS.test(text.trim())) {
         const open = (await getTasks()).filter((t) => !t.done).slice(-20);
-        return { type: 'answer', text: open.length ? `Your open tasks:\n${open.map((t) => `• ${t.title}`).join('\n')}` : 'You have no open tasks. Say "add task ..." to add one.', by: 'commands' };
+        return { type: 'answer', text: open.length ? `Your open tasks:\n${open.map((t) => `• ${t.title}${t.when && !t.allDay ? `, ${planTime(t.when, true)}` : ''}`).join('\n')}` : 'You have no open tasks. Say "add task ..." to add one.', by: 'commands' };
       }
       // Photo and video editing happens on its own screen, which opens at once.
       const design = readDesign(text);

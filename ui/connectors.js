@@ -46,7 +46,7 @@ export async function connectorSettings({ google, available }, { refresh, notice
         : el('a', { class: 'button', href: await google.signInLink(id), 'aria-label': `Connect ${c.name}` }, 'Connect')));
   }));
   box.append(el('ul', { class: 'list' }, rows),
-    el('p', { class: 'note' }, 'Connecting lets XO read when you ask. It still asks you every time before it adds, changes, deletes or sends. What it reads is only shown to you and never goes to an AI brain. It is not saved, except that your permission log keeps the name of an event you change or delete.'),
+    el('p', { class: 'note' }, 'Connecting lets XO read when you ask. It adds, changes and sends when you tell it to, and asks once before it deletes something of yours. What it reads is only shown to you and never goes to an AI brain. It is not saved, except that your permission log keeps the name of an event you change or delete.'),
     el('details', {}, el('summary', {}, 'If something does not work'),
       el('p', {}, 'Check that these are turned on in your Google project: ', away(CONNECTORS.calendar.turnOn, 'Calendar'), ' and ', away(CONNECTORS.mail.turnOn, 'Gmail'), '.'),
       el('p', {}, 'To end access on every device, remove XO in ', away('https://myaccount.google.com/connections', 'your Google account'), '.'),

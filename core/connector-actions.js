@@ -57,6 +57,21 @@ export function connectorActions({ clean, need, toDate, showTime }) {
       note: (p) => [p.allDay ? `It is on ${new Date(p.when).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, all day.` : `It is on ${showTime(p.when)}.`, p.repeats && 'Only this one goes, not the rest of the series.', 'Google does not email any guests about it.'].filter(Boolean).join(' '),
       done: 'Deleted from your Google Calendar',
     },
+    // A whole plan at once, made in core/planner.js. It can only take out events that XO itself put there for a plan.
+    calendar_plan: {
+      about: 'Put a plan in Google Calendar.', args: {}, required: [], internal: true, connector: 'calendar',
+      check: (p) => {
+        const own = (v) => { if (!/^[a-v0-9]{16,64}$/.test(String(v))) throw new Error('That plan could not be found.'); return String(v); };
+        const add = (Array.isArray(p.add) ? p.add : []).slice(0, 150).map((e) => ({ id: own(e.id), title: need(line(e.title, 200), 'The event'), when: toDate(e.when, true), minutes: lasts(e.minutes) }));
+        const remove = (Array.isArray(p.remove) ? p.remove : []).slice(0, 150).map(own);
+        need(add.length + remove.length, 'The plan');
+        return { add, remove };
+      },
+      title: ({ add, remove }) => (add.length && remove.length ? 'Move the plan in your Google Calendar' : add.length ? `Put ${add.length === 1 ? 'it' : `these ${add.length}`} in your Google Calendar` : 'Take the plan out of your Google Calendar'),
+      fields: [],
+      note: ({ add }) => (add.length ? 'Google Calendar alerts you 10 minutes before each one.' : 'Only what I had planned goes. Your own events stay.'),
+      done: 'Your Google Calendar is up to date',
+    },
     mail_send: {
       undo: 5,
       yes: 'Send',
