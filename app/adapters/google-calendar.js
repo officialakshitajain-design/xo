@@ -24,6 +24,20 @@ export function createCalendar(google) {
   });
   const one = (id) => `${EVENTS}/${encodeURIComponent(id)}`;
   const quiet = { sendUpdates: 'none' };
+  const MARK = { private: { xo: 'plan' } }; // on events from a plan, so Undo can never touch anything else
+
+  // XO chose the ids, so an event that is there already came from an earlier try.
+  async function putPlan(e) {
+    try {
+      await google.request('calendar', EVENTS, { method: 'POST', query: quiet, body: { id: e.id, summary: e.title, ...times(e), extendedProperties: MARK, reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] } } });
+    } catch (error) { if (error.status !== 409) throw error; }
+  }
+  async function takeOut(id) {
+    try {
+      const found = await google.request('calendar', one(id), { query: { fields: 'status,extendedProperties' } });
+      if (found?.status !== 'cancelled' && found?.extendedProperties?.private?.xo === 'plan') await google.request('calendar', one(id), { method: 'DELETE', query: quiet });
+    } catch (error) { if (error.status !== 404 && error.status !== 410) throw error; }
+  }
 
   return {
     read: {
@@ -37,6 +51,10 @@ export function createCalendar(google) {
         summary: p.title, ...(p.place && { location: p.place }), ...times(p),
         reminders: { useDefault: false, overrides: p.alert === 'none' ? [] : [{ method: 'popup', minutes: Number(p.alert) }] },
       } }),
+      async calendar_plan({ add, remove }) {
+        for (const id of remove) await takeOut(id);
+        for (const e of add) await putPlan(e);
+      },
       calendar_change: (p) => google.request('calendar', one(p.id), { method: 'PATCH', query: quiet, version: p.version, body: { summary: p.title, ...times(p) } }),
       calendar_delete: (p) => google.request('calendar', one(p.id), { method: 'DELETE', query: quiet, version: p.version }),
     },

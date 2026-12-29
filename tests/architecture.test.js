@@ -120,7 +120,7 @@ test('CONNECTORS: only the runner can change anything in a connected app', () =>
 
 test('CONNECTORS: changes are hidden from brains, so only the person\'s own words can start one', () => {
   const kinds = Object.keys(ACTIONS).filter((k) => ACTIONS[k].connector);
-  assert.deepEqual(kinds, ['calendar_add', 'calendar_change', 'calendar_delete', 'mail_send', 'post_share', 'post_schedule', 'post_cancel', 'ad_draft', 'ad_start', 'ad_pause', 'ad_budget']);
+  assert.deepEqual(kinds, ['calendar_add', 'calendar_change', 'calendar_delete', 'calendar_plan', 'mail_send', 'post_share', 'post_schedule', 'post_cancel', 'ad_draft', 'ad_start', 'ad_pause', 'ad_budget']);
   for (const k of kinds) { assert.equal(ACTIONS[k].internal, true, k); }
   for (const f of own.filter((x) => x.startsWith('adapters/brain-') || x === 'core/intent.js')) assert.ok(!imports(f).some((i) => /connector|google|mail|meta|ads|posts/.test(i)), f);
 });

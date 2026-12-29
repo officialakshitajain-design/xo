@@ -148,10 +148,10 @@ export function createGoogle({ settings, address, fetch = (...a) => globalThis.f
       if (response.status === 403 && /accessNotConfigured|SERVICE_DISABLED/.test(reasons)) throw problem(`${CONNECTORS[id].name} is not turned on in your Google project yet. Settings has the link to turn it on.`, { signIn: true });
       if (response.status === 403 && /insufficient/i.test(reasons)) throw problem(`Google has not allowed XO to do that. Connect ${CONNECTORS[id].name} again in Settings.`, { signIn: true });
       if (response.status === 429 || /rateLimitExceeded|quotaExceeded|dailyLimitExceeded/i.test(reasons)) throw problem('Google says there were too many requests. Please try again later.');
-      if (response.status === 404 || response.status === 410) throw problem('It is no longer there. It may have been deleted.');
+      if (response.status === 404 || response.status === 410) throw problem('It is no longer there. It may have been deleted.', { status: response.status });
       if (response.status === 412) throw problem('It was changed somewhere else in the meantime, so I left it alone. Ask me to show it again.');
       if (response.status >= 500 && method !== 'GET') throw problem(`Google had a problem, so I can't tell if it went through. Look in ${CONNECTORS[id].name} before you try again.`);
-      throw problem(`Google could not do that right now (${response.status}). Please try again.`);
+      throw problem(`Google could not do that right now (${response.status}). Please try again.`, { status: response.status });
     },
   };
 }

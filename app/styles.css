@@ -127,7 +127,11 @@ a.button { display: inline-grid; place-items: center; min-height: 44px; padding:
 .connectors details { margin: 1rem 0; }
 .connectors summary { cursor: pointer; min-height: 44px; display: list-item; padding: .6rem 0; font-weight: 600; }
 details.steps li { margin-bottom: .6rem; }
-.linked { width: 100%; }
+.linked, .plan { width: 100%; }
+.plan { max-width: 560px; }
+.plan h3 { margin: 1rem 0 .25rem; }
+.plan strong, .plan small { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.plan small { font-weight: 400; color: var(--soft); font-size: .875rem; }
 .mail { display: grid; gap: .5rem; justify-items: start; }
 .mail:empty { display: none; }
 .mail .body { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; margin: 0; width: 100%; }
