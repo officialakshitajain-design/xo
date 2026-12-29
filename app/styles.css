@@ -308,3 +308,9 @@ input[type=file]::file-selector-button { min-height: 44px; margin-right: .75rem;
 .quick { display: flex; flex-wrap: wrap; gap: .5rem; }
 .file.first { padding: 1rem; border: 2px dashed var(--gate); border-radius: 12px; }
 @media (min-width: 900px) { .sheets { grid-template-columns: 1fr 1fr; } }
+.create .two.wide { grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); } .create .row.wrap { margin-bottom: .75rem; }
+.create audio { display: block; width: 100%; margin: .5rem 0 1rem; } .create progress { width: 100%; margin-bottom: 1rem; }
+.times { margin: 0; padding: 0; list-style: none; } .times button { width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.create summary { min-height: 44px; display: list-item; padding: .6rem 0; cursor: pointer; }
+/* Five short names fit in one row on a phone. */
+@media (max-width: 480px) { .create .tabs { gap: .35rem; } .create .tabs button { flex: 1 1 auto; padding-inline: .3rem; } }

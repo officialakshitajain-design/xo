@@ -19,7 +19,14 @@ const imports = (f) => [...code(f).matchAll(/(?:from\s*|import\s*\(\s*|import\s+
   return path.posix.join(path.posix.dirname(f), m[1]);
 });
 const usedBy = (target) => own.filter((f) => imports(f).includes(target));
-const filesWith = (re) => own.filter((f) => re.test(code(f)));
+// A plain list of words is not code, although it holds words such as "window". The test below checks that it is only a list.
+const WORD_LIST = 'core/hinglish-words.js';
+const filesWith = (re) => own.filter((f) => f !== WORD_LIST && re.test(code(f)));
+
+test('the word list for Hinglish holds nothing but words', () => {
+  assert.match(read(WORD_LIST), /^(?:\/\/[^\n]*\n)+(?:export const [A-Z]+ = `[\p{L}\p{M}= \n]*`;\n)+$/u);
+  assert.match(read(WORD_LIST), /CC BY-SA 4\.0/);
+});
 
 test('the parts exist', () => {
   for (const f of ['core/gate.js', 'core/actions.js', 'core/agent.js', 'adapters/runner.js', 'ui/main.js', 'ui/card.js']) assert.ok(own.includes(f), f);
@@ -78,6 +85,7 @@ test('PERMISSION: brains and the agent cannot reach the runner or the screen', (
 test('LAYERS: core knows nothing about devices, screens or the internet', () => {
   for (const f of own.filter((x) => x.startsWith('core/'))) {
     for (const i of imports(f)) assert.ok(i.startsWith('core/'), `${f} imports ${i}`);
+    if (f === WORD_LIST) continue;
     if (/^core\/prototype-(?:kinds|tools|games)\.js$/.test(f)) continue; // holds the code of ready-made pages as text, which only the closed frame runs
     assert.ok(!/\bfetch\(|\bwindow\b|\bdocument\b|\bnavigator\b|indexedDB|localStorage/.test(code(f)), f);
   }
@@ -96,9 +104,9 @@ test('LAYERS: no circular imports', () => {
 });
 
 test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
-  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'adapters/poster.js', 'adapters/site.js', 'sw.js']);
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'adapters/poster.js', 'adapters/site.js', 'adapters/voice.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
-  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://hi.wikipedia.org', 'https://simple.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://r.jina.ai', 'https://pagespeedonline.googleapis.com', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com', 'https://script.google.com', 'https://script.googleusercontent.com'].sort());
+  assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://hi.wikipedia.org', 'https://simple.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://r.jina.ai', 'https://pagespeedonline.googleapis.com', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com', 'https://script.google.com', 'https://script.googleusercontent.com', 'https://officialakshitajain-design.github.io'].sort());
 });
 
 test('PRIVACY: the Gemini key is read only by the screen file and never in a backup', () => {
@@ -273,4 +281,26 @@ test('CREATE: pictures, videos, notes and logos are made on the device, and leav
 test('GAMES: the rules know nothing about screens, and are written into the finished file as they stand', () => {
   assert.deepEqual(imports('core/game-engine.js'), []);
   assert.deepEqual(usedBy('core/game-engine.js'), ['core/prototype-games.js']);
+});
+
+test('VOICE: a script is read on the device. Only the voice files are fetched, from one address, and each is checked', () => {
+  const get = code('adapters/voice.js');
+  assert.deepEqual(get.match(/fetch\([^)]*\)/g), ["fetch(address, { signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })"]);
+  assert.match(get, /const address = VOICE_PLACE \+ file;/);
+  assert.match(read('core/voices.js'), /VOICE_PLACE = 'https:\/\/officialakshitajain-design\.github\.io\/xo\/voice\/\d+\/';/);
+  assert.match(get, /if \(at !== bytes \|\| await hash\(out\) !== print\) throw/);
+  // The part that sees the words cannot go online, reach a brain, or store anything.
+  assert.deepEqual(imports('adapters/voice-worker.js'), ['vendor/ort.js']);
+  assert.ok(!/fetch|caches|indexedDB|XMLHttpRequest|https?:/.test(code('adapters/voice-worker.js')));
+  assert.deepEqual(usedBy('vendor/ort.js'), ['adapters/voice-worker.js']);
+  for (const f of ['adapters/voice.js', 'adapters/sound-file.js']) assert.deepEqual(usedBy(f), ['ui/create.js'], f);
+});
+
+test('VOICE: the voices are ready-made, nobody can be copied, and people are told to say that it is AI', () => {
+  assert.ok(!/clon|getUserMedia|microphone/i.test(code('adapters/voice.js') + code('adapters/voice-worker.js') + code('core/voices.js')));
+  assert.match(read('ui/create.js'), /say "AI voice" in your caption/);
+  // The voice files outlive a new version of XO, and the service worker does not keep a second copy.
+  assert.match(code('adapters/voice.js'), /const STORE = 'voice-1'/);
+  assert.match(read('sw.js'), /pathname\.includes\('\/voice\/'\)\) return;/);
+  assert.match(read('sw.js'), /startsWith\('xo-'\)/);
 });

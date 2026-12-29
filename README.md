@@ -83,6 +83,7 @@ no internet, and change by words. Anything else needs a brain that can write cod
 frame with no internet and no access to XO, and endless code is stopped. See `docs/prototypes.md` for the design and its known gaps.
 
 Pictures, videos with music, handwritten notes, logos and invented games are made on the device from a few words. See `docs/create.md`.
+Voiceovers in English, Hindi and Hinglish are read on the device and saved as sound files. See `docs/voiceovers.md`. The voice files live on `gh-pages` in `voice/1/`, not here.
 `tests/preview.e2e.test.js` tries to break out. `tests/prototypes.e2e.test.js` uses every ready-made one at three sizes; its Gemini is a stand-in.
 
 ## Photo and video editing

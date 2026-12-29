@@ -24,9 +24,22 @@ const OCCASION = { wedding: 'Wedding', anniversary: 'Anniversary', shaadi: 'Wedd
 export const MOODS = { happy: 'Happy', calm: 'Calm', festive: 'Festive', none: 'No music' };
 export const SHOT = 3.4; // seconds
 export const MOST_SHOTS = 12;
+export const VOICE_IN = 0.3; // seconds of a shot before the voice starts
 
 // Words that promise or sell something belong on the screen as they were written, not turned into a landscape.
 const OFFER = /\b(?:\d+\s?%|off|sale|discount|offer|open(?:ing)?|launch\w*|now|free|new|₹|rs\.?)\b|₹|%/iu;
+
+// Makes every shot last as long as the voice needs for its words. `lengths` has the seconds spoken over each shot.
+export function fitToVoice(story, lengths) {
+  let at = 0;
+  const shots = story.shots.map((shot, i) => {
+    const length = Math.max(lengths[i] ? 1.8 : 1.2, lengths[i] ? lengths[i] + VOICE_IN + 0.45 : Math.min(shot.length, 2.4));
+    const next = { ...shot, at, length };
+    at += length;
+    return next;
+  });
+  return { ...story, shots, total: at };
+}
 
 export function planStory({ about = '', words: full = about, lines = null, photos = 0, seed = null } = {}) {
   const said = String(about).trim().replace(/^(?:saying|that says)\s.*$/i, '');

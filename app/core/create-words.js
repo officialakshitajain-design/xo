@@ -1,5 +1,6 @@
 // Notices when a message asks for a picture, a video, handwritten notes or a new game, and what it should be about.
 import { POLITE, TAIL } from './commands.js';
+import { wantsVoice, withoutVoice } from './voice-words.js';
 
 const PICTURE = '(?:images?|pictures?|photos?|pics?|illustrations?|drawings?|sketch(?:es)?|paintings?|wall ?papers?|cartoons?|art ?work|art|scener(?:y|ies)|tasveer|tasvir|chitra|drowing)';
 const VIDEO = '(?:videos?|reels?|animations?|animated (?:video|clip|picture|image)|movies?|films?|short film|shorts|slide ?shows?|clips?|gifs?)';
@@ -41,6 +42,12 @@ function named(text, thing, thingHindi) {
 
 // Returns { make: 'picture' | 'logo' | 'video' | 'notes', about, photos } or null.
 export function readCreate(input) {
+  const voice = wantsVoice(tidy(input));
+  if (!voice) return readMade(input);
+  const made = readMade(withoutVoice(tidy(input)));
+  return made?.make === 'video' ? { ...made, voice } : null;
+}
+function readMade(input) {
   const text = tidy(input);
   if (!text || text.length > 600) return null;
   const notes = readNotes(text);

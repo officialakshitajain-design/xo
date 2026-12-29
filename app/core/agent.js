@@ -22,6 +22,7 @@ import { findSkill, readSkill } from './skills.js';
 import { acknowledges, asksWhatXoKnows, inDanger, smallTalk } from './smalltalk.js';
 import { readDesign, rulesText } from './design-words.js';
 import { readCreate } from './create-words.js';
+import { readVoice } from './voice-words.js';
 import { changeWords } from './scene.js';
 import { kindFor, readBuild } from './prototype.js';
 import { readStudio } from './studio.js';
@@ -61,7 +62,7 @@ const planTime = (d, day) => new Date(d).toLocaleString('en-IN', { ...(day && { 
 
 // True when only a brain such as Gemini could handle this message.
 export const needsBrain = (said, sort = null, now = new Date()) => (readBuild(said) ? !kindFor(said) : !smallTalk(said, now) && !readPlanning(said, now) && readMyPlan(hear(said).text) === null && !everydayReply(said) && !everydayReply(hear(said).text) && unknown(rephrase(hear(said).text), sort, now));
-const unknown = (text, sort, now) => !teaches(text) && !readCreate(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
+const unknown = (text, sort, now) => !teaches(text) && !readVoice(text) && !readCreate(text) && !readProfileCheck(text) && !readSiteCheck(text) && !readWriting(text) && !(readBuild(text) && kindFor(text)) && !smallTalk(text, now) && !readDesign(text) && !readStudio(text) && !readVideoCheck(text) && !MY_TASKS.test(text.trim()) && !quickAnswer(text, now) && readCommand(text, now).type === 'chat' && !readConnectorCommand(text, now) && !(readPostCommand(text, now)?.write === false) && !readLookup(text) && !asksForPaper(text) && !readBulletin(text) && !readHistory(text) && ['goal', undefined].includes(readBrowse(text)?.mode)
   && !(sort && !isPlainQuestion(text) && readIntent(sort(text), text, now).type !== 'chat');
 
 const CHANGES = /^(?:please |now |and |also )*(?:make|turn|change|add|put|remove|draw)\s|\s(?:kar do|karo|bana do|banao|hatao|hata do|jodo|jod do|कर दो|करो|बना दो|बनाओ|हटाओ|हटा दो|जोड़ो|जोड़ दो)$/iu;
@@ -71,6 +72,7 @@ const CREATING = {
   picture: ({ about }) => (about ? `Drawing it now: ${about}.` : 'Drawing something for you now.'),
   video: ({ about, photos }) => (photos ? 'Choose your photos, and I will turn them into a video straight away.' : about ? `Making the video now: ${about}.` : 'Making a short video now. Tell me what it should show, and I will make another.'),
   logo: () => 'Drawing a few logos now.',
+  voice: ({ script, about }) => (script ? 'Making the voiceover now.' : about ? `I wrote a short script about ${about}, and I am reading it now. You can change the words.` : 'Yes. Your script goes on the screen that just opened. If I wrote one for you just now, I am already reading it.'),
   notes: ({ about }) => (about ? `Writing the notes by hand now: ${about}.` : 'Yes. Which subject? Write it on the screen that just opened.'),
 };
 
@@ -162,6 +164,10 @@ export function createAgent({ gate, getBrain, getFacts = async () => [], getTask
         const skill = findSkill(text, skills) ?? findSkill(heard.text, skills);
         if (skill) return { type: 'skill', skill };
       }
+
+      // A script to read aloud can hold any words, so it is noticed before they are taken for a request. Danger comes first.
+      const voiceover = inDanger(text) ? null : readVoice(sentence);
+      if (voiceover) return { type: 'create', wish: voiceover, by: 'commands', text: CREATING.voice(voiceover) };
 
       const before = step ? '' : drawn;
       if (!step) drawn = '';

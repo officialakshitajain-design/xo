@@ -1,5 +1,5 @@
 // Runs XO in WebKit, the engine Safari uses on the iPad. Linux only.
-// Needs: apt install webkit2gtk-driver xvfb. Usage: xvfb-run -a node tests/webkit.check.js [model.gguf] [clip]
+// Needs: apt install webkit2gtk-driver xvfb. Usage: [VOICE=folder with the voice files] xvfb-run -a node tests/webkit.check.js [model.gguf] [clip]
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { serve } from './serve.js';
 
 const [model, clip] = process.argv.slice(2);
-const server = await serve({ ...(model && { '/model.gguf': path.resolve(model) }), ...(clip && { '/clip': path.resolve(clip) }) });
+const server = await serve({ ...(model && { '/model.gguf': path.resolve(model) }), ...(clip && { '/clip': path.resolve(clip) }), ...(process.env.VOICE && Object.fromEntries(fs.readdirSync(process.env.VOICE).map((f) => [`/voice-files/${f}`, path.resolve(process.env.VOICE, f)]))) });
 const port = 4600 + (process.pid % 300);
 const driver = spawn('WebKitWebDriver', [`--port=${port}`], { stdio: 'ignore' });
 await new Promise((r) => { setTimeout(r, 800); });
@@ -161,6 +161,14 @@ try {
   await step('draws logos', () => run(`${make} await tell('make a logo for my cafe called Chai Point'); await until(() => document.querySelectorAll('.logos canvas').length === 6, 20); return [...document.querySelectorAll('.logos canvas')].map(inks);`));
   await step('films a short video', () => run(`${make} await tell('make a 6 second video of a sailboat at sunset'); const v = await until(() => document.querySelector('video.made'), 70); return document.querySelector('.create .sheets .note').textContent;`));
   await step('invents a game', () => run(`${make} await tell('code a unique game'); await until(() => document.querySelector('.stage iframe'), 10); await new Promise(r => setTimeout(r, 2500)); const bad = document.querySelector('.build .problem')?.textContent; if (bad) throw new Error(bad); return document.querySelector('.build h1').textContent;`));
+  // The files are put where XO keeps them after the first download.
+  if (process.env.VOICE) await step('reads a line with the real voice', async () => {
+    await run(`const { FILES, VOICE_PLACE } = await import('./core/voices.js'); const kept = await caches.open('voice-1');
+      for (const [file] of Object.values(FILES).flat()) await kept.put(VOICE_PLACE + file, await fetch(args[0] + file)); return true;`, `${server.url}/voice-files/`);
+    return run(`${make} const t = performance.now(); await tell('make a voiceover: Aaj main aapko 3 simple tips bataungi.');
+      const player = await until(() => document.querySelector('.create audio'), 75); await until(() => player.duration > 0, 5);
+      if (player.duration < 1.5 || player.duration > 8) throw new Error(player.duration + ' seconds'); return { speech: player.duration, took: Math.round((performance.now() - t) / 1000), crossOriginIsolated };`);
+  });
   const shot = await call('GET', `${base}/screenshot`);
   fs.writeFileSync(process.env.SHOT || '/tmp/xo-webkit.png', Buffer.from(shot, 'base64'));
 } catch (e) { failed = true; console.log('FAILED ', e.message); } finally {
