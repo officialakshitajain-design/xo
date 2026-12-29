@@ -1,0 +1,5 @@
+These files are Supertonic 3 by Supertone Inc. (https://huggingface.co/Supertone/supertonic-3), under the BigScience Open RAIL-M
+License in LICENSE.txt. CHANGED: the weights were made smaller by XO's tools/voice_files.py (whole numbers in the text and
+estimator parts, half precision in the others), and the files were cut into pieces. Anyone who uses them must keep to the use
+restrictions in paragraph 5 and Attachment A of the license. Among other things: say that the voice is made by a machine, do not
+pretend to be a real person, and do not use it for medical advice, for harming people or for anything unlawful.
