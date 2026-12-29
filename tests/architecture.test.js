@@ -104,7 +104,7 @@ test('LAYERS: no circular imports', () => {
 });
 
 test('PRIVACY: only the brains and look-ups go online, and only to listed places', () => {
-  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meta.js', 'adapters/poster.js', 'adapters/site.js', 'adapters/voice.js', 'sw.js']);
+  assert.deepEqual(filesWith(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/), ['adapters/brain-device.js', 'adapters/brain-gemini.js', 'adapters/brain-ollama.js', 'adapters/bulletins.js', 'adapters/google.js', 'adapters/lookup.js', 'adapters/meaning.js', 'adapters/meta.js', 'adapters/poster.js', 'adapters/site.js', 'adapters/voice.js', 'sw.js']);
   const policy = read('index.html').match(/connect-src ([^;]+);/)[1].split(' ').sort();
   assert.deepEqual(policy, ["'self'", 'blob:', 'data:', 'http://localhost:11434', 'https://*.hf.co', 'https://*.huggingface.co', 'https://generativelanguage.googleapis.com', 'https://huggingface.co', 'https://en.wikipedia.org', 'https://hi.wikipedia.org', 'https://simple.wikipedia.org', 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://api.gdeltproject.org', 'https://india-disaster-alerts-api.vercel.app', 'https://earthquake.usgs.gov', 'https://r.jina.ai', 'https://pagespeedonline.googleapis.com', 'https://oauth2.googleapis.com', 'https://www.googleapis.com', 'https://gmail.googleapis.com', 'https://graph.facebook.com', 'https://script.google.com', 'https://script.googleusercontent.com', 'https://officialakshitajain-design.github.io'].sort());
 });
@@ -163,7 +163,7 @@ test('CONNECTORS: sign-ins stay in the settings, and no client details are in th
 
 test('PRIVACY: the website check asks first, and a page\'s words stay out of the chat and the brains', () => {
   assert.deepEqual(filesWith(/speedKey/), ['ui/site.js']);
-  assert.deepEqual(filesWith(/DOMParser/), ['adapters/bulletins.js', 'adapters/prototype-code.js', 'adapters/site.js']);
+  assert.deepEqual(filesWith(/DOMParser/), ['adapters/book-read.js', 'adapters/bulletins.js', 'adapters/prototype-code.js', 'adapters/site.js']);
   assert.deepEqual(filesWith(/createSiteReader/), ['adapters/site.js', 'ui/main.js']);
   for (const f of own.filter((x) => imports(x).some((i) => /(?:site|audit)\.js$/.test(i)))) assert.ok(['adapters/speed.js', 'core/agent.js', 'core/audit.js', 'ui/main.js', 'ui/site.js'].includes(f), f);
   assert.ok(!imports('ui/site.js').some((i) => /brain|agent|gate|runner/.test(i)));
@@ -186,7 +186,7 @@ test('PRIVACY: a video stays on the device, except small samples after a yes eac
 });
 
 test('PRIVACY: a profile\'s picture and words stay on the device, and out of the chat and the brains', () => {
-  assert.deepEqual(usedBy('adapters/read-words.js'), ['ui/profile.js']);
+  assert.deepEqual(usedBy('adapters/read-words.js'), ['ui/books.js', 'ui/profile.js']);
   assert.match(code('adapters/read-words.js'), /langPath: at\(''\), gzip: false, workerPath: at\([^)]+\), corePath: at\([^)]+\), workerBlobURL: false/); // else it would load from another site
   assert.deepEqual(usedBy('core/profile.js'), ['core/agent.js', 'ui/profile.js']);
   assert.deepEqual(imports('core/profile.js'), []);
@@ -242,7 +242,7 @@ test('ISOLATION: the Build screen cannot reach keys or the runner, and saving go
 });
 
 test('FREE: there is no server part and nothing to pay for', () => {
-  for (const f of all) assert.match(f, /\.(html|css|js|svg|png|webmanifest|wasm|txt|woff2|traineddata)$/, f);
+  for (const f of all) assert.match(f, /\.(html|css|js|svg|png|webmanifest|wasm|txt|woff2|traineddata|bin)$/, f);
   assert.deepEqual(filesWith(/require\(|from ['"]node:|process\.env/), []);
 });
 
@@ -276,6 +276,26 @@ test('CREATE: pictures, videos, notes and logos are made on the device, and leav
   assert.deepEqual(usedBy('adapters/scene.js').sort(), ['adapters/film.js', 'adapters/logo.js', 'ui/create.js']);
   for (const f of ['ui/create.js', 'adapters/film.js', 'adapters/hand.js', 'adapters/logo.js', 'adapters/scene.js']) assert.ok(!/\bfetch\(|https?:\/\/(?!www\.w3\.org)|getBrain|gemini/i.test(code(f)), f);
   assert.deepEqual(usedBy('vendor/art.js'), ['adapters/scene.js']);
+});
+
+test('BOOKS: a book stays on the device, out of the chat that brains are given, and out of the backup', () => {
+  const files = ['core/book.js', 'core/book-text.js', 'core/book-search.js', 'core/book-study.js', 'core/book-words.js', 'adapters/book-read.js', 'adapters/book-store.js', 'ui/books.js'];
+  for (const f of files) assert.ok(!imports(f).some((i) => /brain|gate|runner|lookup|google|meta\.js|poster|agent|adapters\/store/.test(i)), f);
+  for (const f of files) assert.ok(!/https?:\/\/|\bfetch\(/.test(code(f)), f);
+  // Only these can open the file or the place where books are kept.
+  for (const f of ['adapters/book-read.js', 'adapters/book-store.js']) assert.deepEqual(usedBy(f), ['ui/books.js'], f);
+  assert.deepEqual(filesWith(/xo-books/), ['adapters/book-store.js']);
+  assert.deepEqual(usedBy('core/book.js'), ['ui/main.js']);
+  assert.deepEqual(own.filter((f) => /vendor\/pdf/.test(code(f))).filter((f) => f !== 'sw.js'), ['adapters/book-read.js']);
+  for (const f of ['adapters/meaning.js', 'adapters/second-look.js']) assert.deepEqual(usedBy(f), ['ui/books.js'], f);
+  // The only address is that of the open model, at one fixed version. The question and the book are not part of it.
+  assert.deepEqual(code('adapters/second-look.js').match(/https:[^']+/g).map((u) => u.split('/').slice(2, 7).join('/')), ['huggingface.co/Mozilla/all-MiniLM-L6-v2-GGUF/resolve/d5af1fc4fa1fd5d247bde5b55610174c9586e4cd']);
+  assert.ok(!/\bfetch\(/.test(code('adapters/second-look.js')));
+  assert.deepEqual(code('adapters/meaning.js').match(/fetch\(.*?\)\)/g), ["fetch(new URL('../vendor/meaning.bin', import.meta.url))"]); // XO's own file, and nothing is sent
+  assert.match(code('adapters/book-read.js'), /isEvalSupported: false/);
+  // The chat shows passages, but an extra brain is given one line instead of them.
+  assert.match(code('ui/main.js'), /\(result\.type === 'book' \|\| result\.fromBook\) && \{ book: true \}/);
+  assert.match(code('core/agent.js'), /content: book \? '\(I answered from a book that stays on this device\.\)' : content/);
 });
 
 test('GAMES: the rules know nothing about screens, and are written into the finished file as they stand', () => {

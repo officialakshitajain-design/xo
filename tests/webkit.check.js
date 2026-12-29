@@ -1,5 +1,5 @@
 // Runs XO in WebKit, the engine Safari uses on the iPad. Linux only.
-// Needs: apt install webkit2gtk-driver xvfb. Usage: [VOICE=folder with the voice files] xvfb-run -a node tests/webkit.check.js [model.gguf] [clip]
+// Needs: apt install webkit2gtk-driver xvfb. Usage: [VOICE=folder with the voice files] [BOOK=a PDF with chapters] xvfb-run -a node tests/webkit.check.js [model.gguf] [clip]
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { serve } from './serve.js';
 
 const [model, clip] = process.argv.slice(2);
-const server = await serve({ ...(model && { '/model.gguf': path.resolve(model) }), ...(clip && { '/clip': path.resolve(clip) }), ...(process.env.VOICE && Object.fromEntries(fs.readdirSync(process.env.VOICE).map((f) => [`/voice-files/${f}`, path.resolve(process.env.VOICE, f)]))) });
+const server = await serve({ ...(model && { '/model.gguf': path.resolve(model) }), ...(clip && { '/clip': path.resolve(clip) }), ...(process.env.VOICE && Object.fromEntries(fs.readdirSync(process.env.VOICE).map((f) => [`/voice-files/${f}`, path.resolve(process.env.VOICE, f)]))), ...(process.env.BOOK && { '/book.pdf': path.resolve(process.env.BOOK) }) });
 const port = 4600 + (process.pid % 300);
 const driver = spawn('WebKitWebDriver', [`--port=${port}`], { stdio: 'ignore' });
 await new Promise((r) => { setTimeout(r, 800); });
@@ -161,6 +161,10 @@ try {
   await step('draws logos', () => run(`${make} await tell('make a logo for my cafe called Chai Point'); await until(() => document.querySelectorAll('.logos canvas').length === 6, 20); return [...document.querySelectorAll('.logos canvas')].map(inks);`));
   await step('films a short video', () => run(`${make} await tell('make a 6 second video of a sailboat at sunset'); const v = await until(() => document.querySelector('video.made'), 70); return document.querySelector('.create .sheets .note').textContent;`));
   await step('invents a game', () => run(`${make} await tell('code a unique game'); await until(() => document.querySelector('.stage iframe'), 10); await new Promise(r => setTimeout(r, 2500)); const bad = document.querySelector('.build .problem')?.textContent; if (bad) throw new Error(bad); return document.querySelector('.build h1').textContent;`));
+  if (process.env.BOOK) await step('reads a whole PDF book and sums up a chapter', () => run(`${make} await tell('read this book'); const input = await until(() => document.querySelector('.books input[type=file]'), 10);
+    const t = performance.now(); const pick = new DataTransfer(); pick.items.add(new File([await (await fetch(args[0])).blob()], 'Test book.pdf', { type: 'application/pdf' })); input.files = pick.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+    const about = await until(() => /(\\d[\\d,]*) pages, \\d+ chapters, [\\d.]+ MB/.exec(document.querySelector('.books').innerText)?.[0], 70); const took = Math.round((performance.now() - t) / 1000);
+    ${make.replaceAll('const until', 'const until2').replaceAll('const tell', 'const tell2').replaceAll('const inks', 'const inks2')} await tell2('summarise chapter 3'); const said = await until(() => [...document.querySelectorAll('.message')].map(m => m.innerText).findLast(x => /key sentences/.test(x)), 20); return { about, took, said: said.slice(0, 60) };`, `${server.url}/book.pdf`));
   // The files are put where XO keeps them after the first download.
   if (process.env.VOICE) await step('reads a line with the real voice', async () => {
     await run(`const { FILES, VOICE_PLACE } = await import('./core/voices.js'); const kept = await caches.open('voice-1');

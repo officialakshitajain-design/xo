@@ -61,6 +61,7 @@ Known: in WebKitGTK the on-device model loads but does not answer. It is unteste
 
 XO counts habits and works out vague requests ("same for Vivek", "call her", "the usual") from the history on the device. Rules and limits are in `docs/insight.md`.
 XO teaches: small steps, easier words, questions and fair marking, with no key. Sources, rules and limits are in `docs/teaching.md`.
+XO reads whole books, also of 1,000 pages and more, on the device: answers with the page, chapter summaries and quizzes. See `docs/books.md`.
 
 ## Graphic design
 
