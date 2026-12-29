@@ -45,7 +45,7 @@ const plain = (w) => w.normalize('NFD').replace(/\u093c/g, '').normalize('NFC').
 const LATIN = new Map();
 for (const [latin, list] of Object.entries(WORDS)) for (const w of list.split('|')) LATIN.set(plain(w), latin.replace('_', ' '));
 for (const [id, app] of Object.entries(APPS)) for (const a of app.aliases ?? []) if (/[\u0900-\u097f]/.test(a) && !LATIN.has(plain(a))) LATIN.set(plain(a), id === 'maps' ? 'google maps' : app.name.toLowerCase());
-const FIGURES = new Map(NUMBERS.split('|').flatMap((list, n) => list.split(',').map((w) => [plain(w), n])));
+export const FIGURES = new Map(NUMBERS.split('|').flatMap((list, n) => list.split(',').map((w) => [plain(w), n])));
 const LONGEST = Math.max(...[...LATIN.keys()].map((w) => w.split(' ').length));
 const HINDI = /[\u0900-\u097f]/;
 const COUNTED = /^(?:बजे|आवर|ऑवर|आवर्स|मिनट्स|घंटों|बार|मिनट|मिनिट|घंटे|घंटा|दिन|परसेंट|प्रतिशत|गुना|प्लस|माइनस|डॉलर|रुपए|रुपये|फीट|फुट|किलो|मीटर|किलोमीटर|सेंटीमीटर|सौ|हजार|लाख|तारीख)$/;

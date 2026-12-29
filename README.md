@@ -63,6 +63,8 @@ XO counts habits and works out vague requests ("same for Vivek", "call her", "th
 XO teaches: small steps, easier words, questions and fair marking, with no key. Sources, rules and limits are in `docs/teaching.md`.
 XO reads whole books, also of 1,000 pages and more, on the device: answers with the page, chapter summaries and quizzes. See `docs/books.md`.
 
+XO does maths exactly and checks its answers: algebra, calculus, interest, shapes, chance and short stories. Design, scores and limits are in `docs/maths.md`.
+
 ## Graphic design
 
 The Edit screen also makes graphics from words and a photo, and checks finished ones. See `docs/graphic-design.md`.

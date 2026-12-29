@@ -5,7 +5,7 @@ XO's own small brain only sorts sentences, so it never explains or marks anythin
 
 | Source | Where | Internet | How sure |
 |---|---|---|---|
-| Maths skills | `core/teach-maths.js` | no | Questions are made and marked by exact arithmetic, so practice never ends and marking is exact |
+| Maths skills | `core/teach-maths.js`, `core/teach-more-maths.js` | no | Questions are made and marked by exact arithmetic, so practice never ends and marking is exact |
 | Checked lessons, first words in German, French and Spanish, and 24 English words | `core/teach-lessons.js` | no | Written and read through by hand: steps, a simpler telling, an example, questions with set answers |
 | Any other topic | Wikipedia, through `lookup.article` | yes | Its own sentences with the source shown; questions blank out one word or number of them |
 

@@ -15,13 +15,14 @@ const WORDS = [[/\b(?:plus|add(?:ed to)?)\b/gi, '+'], [/\bminus\b/gi, '-'], [/\b
   [/\b(?:to the power(?: of)?|power)\b/gi, '^'], [/\bsquared\b/gi, '^2'], [/\bpercent\b/gi, '%'], [/%\s*of\b/gi, '% *'], [/(?<=\d)\s*[x×]\s*(?=[\d(])/gi, '*'], [/÷/g, '/'], [/[−–]/g, '-'], [/(?<=\d),(?=\d)/g, '']];
 
 // A tiny calculator that reads the sum piece by piece. Text is never run as code.
-function calculate(sum) {
+// With `as` set to BigInt, every digit of a long whole number is right.
+function calculate(sum, as = Number) {
   const parts = sum.match(/\d+(?:\.\d+)?|[-+*/^%()]/g) ?? [];
   let at = 0;
   const value = () => {
     const part = parts[at];
     let n;
-    if (part === '(') { at += 1; n = add(); if (parts[at] !== ')') return NaN; at += 1; } else { n = /^\d/.test(part ?? '') ? Number(part) : NaN; at += 1; }
+    if (part === '(') { at += 1; n = add(); if (parts[at] !== ')') return NaN; at += 1; } else { n = /^\d/.test(part ?? '') ? as(part) : NaN; at += 1; }
     while (parts[at] === '%') { n /= 100; at += 1; }
     return n;
   };
@@ -56,8 +57,9 @@ function sum(text) {
   const added = s.match(/^\s*(\d+(?:\.\d+)?)\s*([-+])\s*(\d+(?:\.\d+)?)\s*%\s*$/);
   const result = added ? Number(added[1]) * (1 + ((added[2] === '+' ? 1 : -1) * Number(added[3])) / 100) : calculate(s);
   if (Number.isNaN(result)) return null;
-  if (!Number.isFinite(result)) return 'That has no answer, because it divides by zero.';
-  return `${s.trim().replace(/\s*([-+*/^])\s*/g, ' $1 ').replace(/\*/g, '×').replace(/ \/ /g, ' ÷ ')} = ${number(result)}`;
+  if (!Number.isFinite(result)) return s.includes('/') ? 'That has no answer, because it divides by zero.' : null;
+  const long = Math.abs(result) > Number.MAX_SAFE_INTEGER && /^[\d\s+\-*^()]+$/.test(s) && !/\^\s*\(?-/.test(s) ? calculate(s, BigInt) : null;
+  return `${s.trim().replace(/\s*([-+*/^])\s*/g, ' $1 ').replace(/\*/g, '×').replace(/ \/ /g, ' ÷ ')} = ${long === null ? number(result) : long.toLocaleString('en-IN')}`;
 }
 
 function money(text) {
